@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.6.0 — huit emplacements, FM et wavetable en modules — version expérimentale**
+**1.6.1 — huit emplacements, FM et wavetable en modules — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 

@@ -1,4 +1,4 @@
-# Modular 1.6.0 — première étape du nouveau rack
+# Modular 1.6.1 — première étape du nouveau rack
 
 Huit emplacements libres, deux colonnes et quatre rangées sur une page, cadres et cellules de potards identiques. La page entière s’adapte à la fenêtre. Les emplacements vides sont transparents. Tout type peut être répété et déplacé. Huit emplacements ne constituent pas une garantie de huit traitements lourds simultanés sur tout ordinateur. Huit voix restent la valeur initiale, les projets sauvegardés gardent leur budget.
 
@@ -20,6 +20,8 @@ Exemples :
 |---|---|---|---|---|---|---|---|---|
 | FM | Rapport | Intensité | Feedback | Accord | Déclin modulation | Maintien modulation | Mix | Sortie |
 | Wavetable | Position table | Accord | Courbe / modulation d’entrée | Vitesse mouvement | Profondeur mouvement | Couleur | Mix | Sortie |
+
+Le changement de source, d’ordre ou d’activation d’un générateur passe par un fondu de routage. Le mode source calcule une seule onde mono, distribuée aux deux canaux ; les traitements conservent deux états indépendants.
 
 La FM réutilise notre moteur à deux opérateurs, à double fréquence avec filtre de décimation. En traitement, le signal entrant remplace le modulateur interne ; rapport/feedback agissent donc principalement en mode source. L’enveloppe de modulation reste active. L’enveloppe globale attaque/relâchement et la vélocité gouvernent les sources du rack.
 

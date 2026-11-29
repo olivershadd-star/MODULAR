@@ -160,7 +160,7 @@ public:
   for(int i=0;i<16;++i){float x=float(260+i*47),y=float(8+(i%4)*8);juce::Path trace;trace.startNewSubPath(x,0);trace.lineTo(x,y);trace.lineTo(x+12,y+12);trace.lineTo(x+47,y+12);g.setColour(juce::Colour(0xffe33d49).withAlpha(.07f));g.strokePath(trace,juce::PathStrokeType(.7f));g.drawEllipse(x+45,y+10,4,4,.7f);}
   juce::Path mark;mark.startNewSubPath(14,38);mark.lineTo(29,6);mark.lineTo(36,6);mark.lineTo(23,38);mark.closeSubPath();mark.startNewSubPath(32,38);mark.lineTo(44,12);mark.lineTo(58,38);mark.lineTo(49,38);mark.lineTo(44,27);mark.lineTo(40,38);mark.closeSubPath();g.setColour(juce::Colour(0xffe33d49));g.fillPath(mark);
   g.setColour(juce::Colour(0xffded6c7));g.setFont(juce::Font{juce::FontOptions{25.f,juce::Font::bold}});g.drawText("MODULAR",70,2,210,30,juce::Justification::centredLeft);
-  g.setColour(juce::Colour(0xffa59992));g.setFont(9);g.drawText("ANKS  /  SIX SLOT SYNTHESIS SYSTEM  /  1.5.1",72,30,350,14,juce::Justification::centredLeft);
+  g.setColour(juce::Colour(0xffa59992));g.setFont(9);g.drawText("ANKS  /  EIGHT SLOT SYNTHESIS SYSTEM  /  1.6.1",72,30,350,14,juce::Justification::centredLeft);
   g.setColour(juce::Colour(0xffd7b75d));g.setFont(12);g.drawText(meter>1e-5?juce::String(20*std::log10(meter),1)+" dBFS":"silence",1090,8,96,28,juce::Justification::centredRight);
   g.setColour(juce::Colour(0xff433137));g.drawHorizontalLine(49,12,1188.f);
  }
