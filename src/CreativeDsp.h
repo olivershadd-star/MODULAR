@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <cstdint>
 #include <complex>
 #include <cmath>
 #include <algorithm>
@@ -27,10 +28,14 @@ class SpectralHold {
  std::array<std::complex<double>,n> frame{};
  std::array<double,n> previousWindow{};bool pendingAnalysis=false;
  std::array<double,bins> previous{},magnitude{},advance{},phase{};
- int position=0,tick=0,filled=0;bool analysed=false;double lastDry=0;bool captured=false,lastHold=false;
+ int position=0,tick=0,filled=0,resetPhase=0;uint64_t frameCount=0;bool analysed=false;double lastDry=0;bool captured=false,lastHold=false;
  static double wrap(double x){return x-2*pi*std::floor((x+pi)/(2*pi));}
  void fft(bool inverse){for(int i=0;i<n;++i)if(i<tables->reverse[size_t(i)])std::swap(frame[size_t(i)],frame[size_t(tables->reverse[size_t(i)])]);for(int size=2;size<=n;size*=2)for(int base=0;base<n;base+=size)for(int j=0;j<size/2;++j){auto w=tables->twiddle[size_t(j*n/size)];if(inverse)w=std::conj(w);auto a=frame[size_t(base+j)],b=frame[size_t(base+j+size/2)]*w;frame[size_t(base+j)]=a+b;frame[size_t(base+j+size/2)]=a-b;}if(inverse)for(auto&x:frame)x/=n;}
  void processFrame(bool hold){
+  ++frameCount;
+  // In live mode IFFT(FFT(windowed input)) is the same windowed signal.
+  // Keep the window needed for a later capture, without doing two transforms.
+  if(!hold){for(int i=0;i<n;++i){double v=input[size_t((position+i)%n)]*tables->window[size_t(i)];previousWindow[size_t(i)]=v;output[size_t((position+i)%n)]+=v*tables->window[size_t(i)]*(2.0/3.0);}pendingAnalysis=true;analysed=true;return;}
   const bool take=hold&&!captured&&analysed;
   if(hold&&captured){
    // Keep the last input window, but avoid its FFT while the frozen spectrum is used.
@@ -53,7 +58,9 @@ class SpectralHold {
 
 public:
  void prepare(){tables=&sharedTables();reset();}
- void reset(){input.fill(0);output.fill(0);previous.fill(0);magnitude.fill(0);advance.fill(0);phase.fill(0);position=tick=filled=0;captured=lastHold=analysed=pendingAnalysis=false;lastDry=0;}
+ void setHopPhase(int phase){resetPhase=phase&255;}
+ uint64_t processedFrames()const{return frameCount;}
+ void reset(){input.fill(0);output.fill(0);previous.fill(0);magnitude.fill(0);advance.fill(0);phase.fill(0);position=filled=0;tick=resetPhase;frameCount=0;captured=lastHold=analysed=pendingAnalysis=false;lastDry=0;}
  double dry()const{return lastDry;}
  double next(double x,bool hold){if(hold!=lastHold){if(!hold)captured=false;lastHold=hold;}double y=output[size_t(position)];output[size_t(position)]=0;lastDry=input[size_t(position)];input[size_t(position)]=x;position=(position+1)%n;filled=std::min(n,filled+1);if(++tick==hop){tick=0;if(filled==n)processFrame(hold);}return y;}
 };

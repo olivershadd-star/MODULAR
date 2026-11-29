@@ -1,6 +1,6 @@
 MODULAR — COMPILATION WINDOWS
 
-Ouvrir Actions > VST3 Windows > Run workflow, ou pousser les sources.
-Quand la compilation reussit, telecharger Modular-V1-4-Alpha-3-Windows
-puis extraire l'archive. Elle contient Modular.vst3 et Standalone/Modular.exe.
-Les mesures, rapports de tests et captures d'interface sont des artifacts separes.
+Actions > VST3 Windows, ou pousser les sources. CMake indique la version.
+Le workflow valide les tests, fabrique les produits et publie une Release
+pour un nouveau numero sur main. La 1.4.1 est une version experimentale.
+Les artifacts separes contiennent les rapports, mesures et captures.

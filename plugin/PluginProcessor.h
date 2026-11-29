@@ -8,7 +8,7 @@ class ModularProcessor final:public juce::AudioProcessor {
 public:
  ModularProcessor();
  const juce::String getName()const override{return "Modular";}
- void prepareToPlay(double,int)override;void releaseResources()override{engine.panic();sequence.reset();}
+ void prepareToPlay(double,int)override;void releaseResources()override{engine.panic();sequence.reset();activeVoiceCount.store(0);}
  bool isBusesLayoutSupported(const BusesLayout&l)const override{return l.getMainOutputChannelSet()==juce::AudioChannelSet::stereo();}
  bool acceptsMidi()const override{return true;}bool producesMidi()const override{return false;}
  double getTailLengthSeconds()const override{return 35;}
@@ -26,7 +26,7 @@ public:
  juce::AudioProcessorValueTreeState state;
  juce::MidiKeyboardState keyboard;
  std::atomic<float>currentBpm{120};
- std::atomic<int> sequenceStep{-1},clockStatus{0};
+ std::atomic<int> sequenceStep{-1},clockStatus{0},activeVoiceCount{0};
  std::atomic<float>audioLoad{0},audioLoadPeak{0};std::atomic<uint64_t>lateCallbacks{0},blockedCallbacks{0};
  std::atomic<float> meterPeak{0};std::atomic<bool>clipLatch{false};
  void setRouteOrder(const std::array<int,3>&);
@@ -34,7 +34,7 @@ public:
 private:
  bool restoreState(const void*,int);void readRack();
  std::array<std::atomic<float>*,11>fmPointers{};
- std::atomic<float>*rackEnabled=nullptr,*rackOrder=nullptr,*wavePointer=nullptr;
+ std::atomic<float>*rackEnabled=nullptr,*rackOrder=nullptr,*wavePointer=nullptr,*polyphonyPointer=nullptr;
  std::array<std::atomic<float>*,6>rackTypes{};std::array<std::array<std::atomic<float>*,anks::rackFields.size()>,6>rackPointers{};
  double freePpq=0,audioRate=48000;
  static juce::AudioProcessorValueTreeState::ParameterLayout layout();

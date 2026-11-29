@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.4 alpha 3 — six emplacements, treize traitements**
+**1.4.1 — gestion des voix et charge spectrale — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
@@ -27,6 +27,8 @@
 
 ---
 
+**Modular est un instrument de sound design très expérimental.** La source et l’ordre des traitements font partie de la création : certaines combinaisons donnent des textures riches, d’autres un résultat brouillé, excessif ou saturé. Il ne garantit pas un résultat musical avec chaque source et chaque chaîne. Les fichiers personnels importés permettent d’explorer d’autres matières que la banque intégrée.
+
 Modular est un instrument C++17 / JUCE 8.0.6, VST3 et application autonome Windows x64. Une source unique alimente une chaîne de six traitements : WAV personnel, banque de 36 excitations, onde interne ou FM à deux opérateurs. Les modules traitent le signal reçu et n’ajoutent pas automatiquement une seconde source.
 
 ## Interface
@@ -38,6 +40,14 @@ Une seule page affiche les six modules, les réglages de source, le séquenceur 
 La fenêtre s’ouvre au maximum à 960×640, ou plus petite selon l’écran. La barre de l’application autonome conserve **réduire, agrandir/restaurer et fermer**. Le clavier reste fixé en bas et la page est cadrée au-dessus, avec des marges pour empêcher tout recouvrement. Les panneaux secondaires FM et de détails gardent les mêmes potards et la même échelle que la page. Sur une petite fenêtre, tous les contrôles de la page diminuent ensemble.
 
 Le compteur Audio indique le temps de calcul par rapport au budget du bloc. Pic et retards repartent de zéro à la préparation audio ; ce compteur ne mesure pas les pertes du pilote. Les modules OFF suspendent leur DSP après le fondu. ON repart avec une mémoire propre. Les raccords granulaires de l’alpha précédente sont conservés.
+
+## Charge et polyphonie
+
+Le menu **Polyphonie** du panneau inférieur limite le nombre de voix complètes calculées, de 1 à 16. Le compteur inclut les notes et leurs queues. Commencer par **8**, ou **4** avec une chaîne lourde sur un PC modeste, puis comparer avec les mêmes réglages audio. La valeur initiale reste 16 et les anciens projets sans ce réglage retrouvent 16 : aucune réduction cachée de leur capacité.
+
+Les nouveaux déclenchements remplacent en priorité une voix relâchée, puis la plus ancienne. Une transition de 3 ms relie sa dernière contribution à la nouvelle voix. Réduire la limite peut donc raccourcir des queues, y compris un freeze audible. Il n’y a pas de seconde chaîne complète ajoutée pendant le fondu.
+
+Le freeze en direct utilise une reconstruction équivalente sans FFT/IFFT. Quand il est maintenu, les traitements spectraux sont répartis entre les voix et les emplacements. Le coût moyen d’un maintien n’est pas supprimé. Le décalage de la grille d’analyse peut changer l’instant de capture de moins de 256 échantillons (5,33 ms à 48 kHz) ; le retard du chemin live reste de 1024 échantillons après démarrage. Voir [la validation et les limites](docs/PERFORMANCES_1_4_1.md).
 
 ## Bibliothèque
 
@@ -73,6 +83,6 @@ Les indices et identifiants des anciens paramètres restent en place, les nouvea
 
 ## Compilation et vérification
 
-Lancer `Construire_Windows.ps1` avec CMake et Visual Studio C++/SDK Windows, ou le workflow **VST3 Windows**. JUCE 8.0.6 est épinglé à son commit. L’artifact **Modular-V1-4-Alpha-3-Windows** contient `Modular.vst3`, `Standalone/Modular.exe` et les diagnostics. Les rapports de tests, mesures et deux aperçus de l’interface sont publiés séparément.
+Lancer `Construire_Windows.ps1` avec CMake et Visual Studio C++/SDK Windows, ou le workflow **VST3 Windows**. JUCE 8.0.6 est épinglé à son commit. L’artifact **Modular-Windows-1.4.1** contient `Modular.vst3`, `Standalone/Modular.exe` et les diagnostics. Les rapports de tests, mesures et deux aperçus de l’interface sont publiés séparément.
 
-Les tests couvrent le moteur, le séquenceur, les effets, la FM, le vrai bypass des treize traitements, les 720 ordres, la conservation des 24 anciens ordres, les mémoires stéréo, l’absence d’allocation pendant le rendu et les presets du plugin. Le banc inclut FM + six traitements mixtes et six résonateurs. Six emplacements ne garantissent pas six traitements lourds sans dépassement sur tout PC : le buffer, la polyphonie, les queues et les réglages comptent. Voir [les changements](docs/EVOLUTION_V1_4_ALPHA_3.md) et les protocoles dans `docs/PERFORMANCES.md`.
+Les tests couvrent le moteur, le séquenceur, les effets, la FM, le vrai bypass des treize traitements, les 720 ordres, la conservation des 24 anciens ordres, les mémoires stéréo, l’absence d’allocation pendant le rendu et les presets du plugin. Le banc inclut FM + six traitements mixtes et six résonateurs. Six emplacements ne garantissent pas six traitements lourds sans dépassement sur tout PC : le buffer, la polyphonie, les queues et les réglages comptent. Voir [les changements](docs/PERFORMANCES_1_4_1.md) et les protocoles dans `docs/PERFORMANCES.md`.

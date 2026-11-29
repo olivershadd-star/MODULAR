@@ -32,6 +32,7 @@ struct PeakEq {
 class RackModule {
  struct Grain {double read=0,start=0,end=1,step=1,attackDenom=1,releaseDenom=1,span=1,seam=0,period=1;int age=0,length=1;bool active=false;};
 public:
+ void setSpectralPhase(int phase){freeze.setHopPhase(phase);}
  bool isSuspended()const{return sleeping;}
  void setGate(bool gate){semi.setGate(gate);}
  void prepare(double sr,bool right=false){shifter.prepare(sr);freeze.prepare();semi.prepare(sr);rightChannel=right;rate=sr;slew=1-std::exp(-1/(sr*.01));for(auto&r:body)r.prepare(sr);history.prepare(size_t(sr*2.1)+8);reset();}
@@ -135,6 +136,7 @@ namespace anks {
 // Independent channel states preserve stereo from a chorus through the later blocks.
 class StereoRackModule {
 public:
+ void setSpectralPhase(int phase){left.setSpectralPhase(phase);right.setSpectralPhase(phase);}
  void setGate(bool gate){left.setGate(gate);right.setGate(gate);}
  void prepare(double sr){left.prepare(sr);right.prepare(sr,true);}
  void reset(){left.reset();right.reset();}

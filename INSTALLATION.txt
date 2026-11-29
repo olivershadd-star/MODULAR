@@ -1,18 +1,16 @@
-MODULAR 1.4 ALPHA 3 — WINDOWS x64
+MODULAR 1.4.1 — WINDOWS x64 — VERSION EXPERIMENTALE
 
-Telecharger Modular-V1-4-Alpha-3-Windows dans les artifacts du workflow VST3 Windows,
-puis extraire le ZIP Windows qui s'y trouve.
+Telecharger le ZIP MODULAR-Windows-x64-1.4.1 depuis Releases et extraire tout.
+Fermer les hotes avant remplacement du bundle Modular.vst3 dans
+C:\Program Files\Common Files\VST3\ puis relancer le scan.
+Standalone/Modular.exe est l'application autonome.
 
-1. Fermer les hotes et sauvegarder une copie des projets existants.
-2. Retirer l'ancien bundle du dossier VST3 scanne : le code du plugin reste Arlc,
-   deux bundles avec la meme identite ne doivent pas cohabiter dans le scan.
-3. Copier le dossier ENTIER Modular.vst3 dans C:\Program Files\Common Files\VST3\.
-4. Relancer le scan et charger Modular sur une piste MIDI.
-5. Pour l'application autonome, lancer Standalone/Modular.exe et choisir
-   le pilote, le buffer et le peripherique MIDI dans les reglages audio/MIDI.
+Nouveau : Polyphonie dans le panneau inferieur. Le compteur comprend les queues.
+Essayer 8 voix, ou 4 pour une chaine lourde sur un PC modeste. Les anciens projets
+restent a 16 tant que ce choix n'est pas change. Une limite atteinte remplace une
+ancienne voix avec un fondu court, et peut donc raccourcir une queue audible.
+Garder le meme pilote et buffer pour comparer les performances.
 
-36 excitations integrees, aucune banque WAV a installer a cote.
-Les anciens presets restent lisibles. Verifier les automations normalisees des
-listes de types et d'ordre, et la restauration des projets dans votre hote.
-Les emplacements A-F sont en serie ; glisser leurs en-tetes change l'ordre.
-Le compteur Audio affiche le budget de calcul, pas les pertes du pilote.
+Instrument de sound design tres experimental : le resultat depend fortement
+du fichier de depart, de l'ordre des modules et des reglages. Les combinaisons
+peuvent aussi donner des sons brouilles ou satures.

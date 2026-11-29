@@ -61,7 +61,7 @@ jobs:
       - name: Telecharger le VST3
         uses: actions/upload-artifact@v4
         with:
-          name: Modular-V1-4-Alpha-3-Windows
+          name: Modular-Windows-${{ steps.version.outputs.version }}
           path: Livraison/*.zip
           if-no-files-found: error
       - name: Rapports de tests
@@ -75,14 +75,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Modular-Audio-Performance-V1-4-Alpha-3
+          name: Modular-Audio-Performance-${{ steps.version.outputs.version }}
           path: '**/build-win/performance.csv'
           if-no-files-found: ignore
 
       - name: Apercus interface Modular
         uses: actions/upload-artifact@v4
         with:
-          name: Modular-Interface-V1-4-Alpha-3
+          name: Modular-Interface-${{ steps.version.outputs.version }}
           path: '**/build-win/Modular-preview*.png'
           if-no-files-found: error
 
@@ -96,7 +96,9 @@ jobs:
           prerelease: true
           files: Livraison/*.zip
           body: |
-            **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Version de test : à essayer, pas encore une version finale.
+            **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
+
+            **Gestion de charge :** freeze libre allégé, calculs de maintien répartis entre voix, menu Polyphonie 1–16 et compteur des voix actives. Essayer 8 voix, ou 4 pour une chaîne lourde sur un PC modeste. Les anciens projets restent à 16 tant que ce réglage n’est pas changé.
 
             1. Télécharge `MODULAR-Windows-x64-${{ steps.version.outputs.version }}.zip` ci-dessous (rubrique *Assets*) et fais clic droit → **Extraire tout**.
             2. **Plugin pour Ableton** : copie le dossier `Modular.vst3` dans `C:\Program Files\Common Files\VST3`.
