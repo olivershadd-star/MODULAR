@@ -1,0 +1,26 @@
+control,mode,proposed_cc,destination,status
+K1,CC,16,Focused module cell 1,proposal not factory default
+K2,CC,17,Focused module cell 2,proposal not factory default
+K3,CC,18,Focused module cell 3,proposal not factory default
+K4,CC,19,Focused module cell 4,proposal not factory default
+K5,CC,20,Focused module cell 5,proposal not factory default
+K6,CC,21,Focused module cell 6,proposal not factory default
+K7,CC,22,Focused module Mix,proposal not factory default
+K8,CC,23,Focused module Output,proposal not factory default
+A Pad 1,CC,102,Select current rack position 1,proposal
+A Pad 2,CC,103,Select current rack position 2,proposal
+A Pad 3,CC,104,Select current rack position 3,proposal
+A Pad 4,CC,105,Select current rack position 4,proposal
+A Pad 5,CC,106,Select current rack position 5,proposal
+A Pad 6,CC,107,Select current rack position 6,proposal
+A Pad 7,CC,108,Previous module,optional after press-release validation
+A Pad 8,CC,109,Next module,optional after press-release validation
+B Pad 1,CC,110,Reserved,optional future controls
+B Pad 2,CC,111,Reserved,optional future controls
+B Pad 3,CC,112,Reserved,optional future controls
+B Pad 4,CC,113,Reserved,optional future controls
+B Pad 5,CC,114,Reserved,optional future controls
+B Pad 6,CC,115,Reserved,optional future controls
+B Pad 7,CC,116,Reserved,optional future controls
+B Pad 8,CC,117,Reserved,optional future controls
+A and B Pads 1-8,Note,,Keep sixteen note assignments for external sequencer,not internal Modular sequencing
