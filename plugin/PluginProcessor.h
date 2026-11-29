@@ -1,14 +1,13 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Engine.h"
-#include "Sequencer.h"
 #include "RackSchema.h"
 #include "FactorySources.h"
 class ModularProcessor final:public juce::AudioProcessor {
 public:
  ModularProcessor();
  const juce::String getName()const override{return "Modular";}
- void prepareToPlay(double,int)override;void releaseResources()override{engine.panic();sequence.reset();activeVoiceCount.store(0);}
+ void prepareToPlay(double,int)override;void releaseResources()override{engine.panic();activeVoiceCount.store(0);}
  bool isBusesLayoutSupported(const BusesLayout&l)const override{return l.getMainOutputChannelSet()==juce::AudioChannelSet::stereo();}
  bool acceptsMidi()const override{return true;}bool producesMidi()const override{return false;}
  double getTailLengthSeconds()const override{return 35;}
@@ -24,9 +23,8 @@ public:
  juce::String loadFactory(int);juce::String loadSampleBytes(juce::MemoryBlock,const juce::String&);
  juce::String loadSample(const juce::File&);juce::String sampleLabel();
  juce::AudioProcessorValueTreeState state;
- juce::MidiKeyboardState keyboard;
  std::atomic<float>currentBpm{120};
- std::atomic<int> sequenceStep{-1},clockStatus{0},activeVoiceCount{0};
+ std::atomic<int>activeVoiceCount{0};
  std::atomic<float>audioLoad{0},audioLoadPeak{0};std::atomic<uint64_t>lateCallbacks{0},blockedCallbacks{0};
  std::atomic<float> meterPeak{0};std::atomic<bool>clipLatch{false};
  void setRouteOrder(const std::array<int,3>&);
@@ -39,12 +37,9 @@ private:
  double freePpq=0,audioRate=48000;
  static juce::AudioProcessorValueTreeState::ParameterLayout layout();
  float value(const char*id)const{return state.getRawParameterValue(id)->load();}
- anks::SequenceConfig readSequence()const;
  void updateParameters();void handle(const juce::MidiMessage&);void render(juce::AudioBuffer<float>&,int,int);
  juce::String decode(const juce::MemoryBlock&,std::unique_ptr<anks::Sample>&);
  std::array<std::array<std::atomic<float>*,7>,2>bodyPointers{};std::array<std::atomic<float>*,15>sharedPointers{};
- std::array<std::array<std::atomic<float>*,4>,16>stepPointers{};std::array<std::atomic<float>*,7>sequencePointers{};
- anks::StepSequencer sequence;
  anks::Engine engine;std::unique_ptr<anks::Sample> source;
  juce::CriticalSection sampleStateLock;bool droppedBlock=false;
  juce::MemoryBlock sourceBytes;juce::String sourceName="Impact synthetique interne";

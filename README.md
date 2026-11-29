@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.4.3 — réglages granulaires affinés et optimisation des modules — version expérimentale**
+**1.4.4 — MIDI externe, interface épurée — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
@@ -35,9 +35,9 @@ Modular est un instrument C++17 / JUCE 8.0.6, VST3 et application autonome Windo
 
 Noir graphite, rouge profond, accents jaune mat et blanc cassé. Logo géométrique ANKS, circuits gravés discrets et potards à traits fins.
 
-Une seule page affiche les six modules, les réglages de source, le séquenceur et le clavier. Les six cadres sont identiques, en grille fixe de deux colonnes et trois rangées. Tous les potards utilisent la même cellule de 70×88 dans le dessin de référence, quelle que soit la quantité de commandes du module. Les cases non utilisées restent libres. La page entière est mise à l’échelle uniformément pour entrer dans la fenêtre ; elle ne défile pas et les modules ne sont pas redimensionnés séparément.
+Une seule page affiche les six modules, les réglages de source et une barre de polyphonie. Les six cadres sont identiques, en grille fixe de deux colonnes et trois rangées. Tous les potards utilisent la même cellule de 70×88 dans le dessin de référence, quelle que soit la quantité de commandes du module. Les cases non utilisées restent libres. La page entière est mise à l’échelle uniformément pour entrer dans la fenêtre ; elle ne défile pas et les modules ne sont pas redimensionnés séparément.
 
-La fenêtre s’ouvre au maximum à 960×640, ou plus petite selon l’écran. La barre de l’application autonome conserve **réduire, agrandir/restaurer et fermer**. Le clavier reste fixé en bas et la page est cadrée au-dessus, avec des marges pour empêcher tout recouvrement. Les panneaux secondaires FM et de détails gardent les mêmes potards et la même échelle que la page. Sur une petite fenêtre, tous les contrôles de la page diminuent ensemble.
+La fenêtre s’ouvre au maximum à 960×640, ou plus petite selon l’écran. La barre de l’application autonome conserve **réduire, agrandir/restaurer et fermer**. Le séquenceur interne et le clavier à l’écran sont retirés. La page compacte reste cadrée dans la fenêtre. Les panneaux secondaires FM et de détails gardent les mêmes potards et la même échelle que la page. Sur une petite fenêtre, tous les contrôles de la page diminuent ensemble.
 
 Le compteur Audio indique le temps de calcul par rapport au budget du bloc. Pic et retards repartent de zéro à la préparation audio ; ce compteur ne mesure pas les pertes du pilote. Les modules OFF suspendent leur DSP après le fondu. ON repart avec une mémoire propre. Les raccords granulaires de l’alpha précédente sont conservés.
 
@@ -73,7 +73,7 @@ Les quatre nouveaux effets sont des implémentations propres à Modular, sans co
 
 Importer un WAV ou choisir une excitation intégrée sélectionne la source WAV. FM sélectionne la source FM en amont de toute la chaîne. Les sources ne sont pas additionnées. La FM propose rapport, intensité, feedback, sensibilité à la vélocité et enveloppes de modulation/volume. Son suréchantillonnage 2× réduit l’aliasing sans l’éliminer aux réglages extrêmes.
 
-Le séquenceur possède seize pas, vélocité et durée par pas. En autonome : Sequence, horloge Interne, PLAY. Dans un hôte : horloge Hôte et transport de l’hôte. Le menu de presets propose création complète, chaîne ou module A–F. Les créations complètes embarquent leur WAV ; les chaînes conservent la source et le séquenceur actuels.
+Les notes viennent du MIDI externe : clips Ableton, générateur MIDI ou contrôleur connecté. En autonome, sélectionner une entrée MIDI dans les réglages audio/MIDI. Le tempo de l’hôte reste utilisé par les effets synchronisés ; sans hôte, le tempo de référence est 120 BPM. Le menu de presets propose création complète, chaîne ou module A–F. Les créations complètes embarquent leur WAV ; les chaînes conservent la source actuelle. Les anciens paramètres de séquence restent des emplacements inertes pour préserver les indices d’automation, mais aucun séquenceur ne tourne.
 
 ## Compatibilité
 
@@ -85,7 +85,7 @@ Les indices et identifiants des anciens paramètres restent en place, les nouvea
 
 Lancer `Construire_Windows.ps1` avec CMake et Visual Studio C++/SDK Windows, ou le workflow **VST3 Windows**. JUCE 8.0.6 est épinglé à son commit. L’artifact **Modular-Windows-1.4.1** contient `Modular.vst3`, `Standalone/Modular.exe` et les diagnostics. Les rapports de tests, mesures et deux aperçus de l’interface sont publiés séparément.
 
-Les tests couvrent le moteur, le séquenceur, les effets, la FM, le vrai bypass des treize traitements, les 720 ordres, la conservation des 24 anciens ordres, les mémoires stéréo, l’absence d’allocation pendant le rendu et les presets du plugin. Le banc inclut FM + six traitements mixtes et six résonateurs. Six emplacements ne garantissent pas six traitements lourds sans dépassement sur tout PC : le buffer, la polyphonie, les queues et les réglages comptent. Voir [les changements](docs/PERFORMANCES_1_4_1.md) et les protocoles dans `docs/PERFORMANCES.md`.
+Les tests couvrent le moteur, le MIDI externe, les effets, la FM, le vrai bypass des treize traitements, les 720 ordres, la conservation des 24 anciens ordres, les mémoires stéréo, l’absence d’allocation pendant le rendu et les presets du plugin. Le banc inclut FM + six traitements mixtes et six résonateurs. Six emplacements ne garantissent pas six traitements lourds sans dépassement sur tout PC : le buffer, la polyphonie, les queues et les réglages comptent. Voir [les changements](docs/PERFORMANCES_1_4_1.md) et les protocoles dans `docs/PERFORMANCES.md`.
 
 ## Révision 1.4.3 des modules
 
@@ -94,3 +94,9 @@ Le granulaire donne davantage de course aux petites valeurs de taille, densité,
 Les transitions granulaires sont lissées sur 10 ms et les attaques de grains adoucies (jusqu’à 5 ms) ; le résultat granulaire peut donc différer des anciennes versions. Le double corps utilise un calcul d’accord direct, vérifié contre la recherche précédente. Le LFO du semi-modulaire évite un calcul trigonométrique par échantillon. Aucune réduction du nombre de modes, des six emplacements ou de la polyphonie maximale.
 
 Le dossier Diagnostics contient aussi `bench_modules.exe`, un banc isolant les treize types de modules avec une et neuf voix stéréo, réglages fixes puis balayés. Ce banc ne reproduit pas toute la charge d’Ableton. Voir [le détail et les limites de la révision](docs/MODULES_1_4_2.md).
+
+## Base épurée 1.4.4
+
+Suppression du moteur de séquence, de son interface et du clavier logiciel. Le rendu ne parcourt plus les pas à chaque échantillon et ne fusionne plus de file MIDI de clavier. Les six cadres et la taille logique des potards restent identiques ; le dessin complet passe de 1200×866 avec clavier séparé à 1200×732 sans clavier. Le rafraîchissement des mesures ne demande plus de repeindre toute la fenêtre. Cela simplifie le produit sans garantir un fort gain sur le calcul des modules.
+
+L’[analyse d’enrichissement des treize modules](docs/ANALYSE_MODULES.md) est une proposition : les nouveaux contrôles décrits ne sont pas encore implémentés dans cette livraison.
