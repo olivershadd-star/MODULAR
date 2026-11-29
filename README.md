@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.4.1 — gestion des voix et charge spectrale — version expérimentale**
+**1.4.2 — réglages granulaires affinés et optimisation des modules — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
@@ -86,3 +86,11 @@ Les indices et identifiants des anciens paramètres restent en place, les nouvea
 Lancer `Construire_Windows.ps1` avec CMake et Visual Studio C++/SDK Windows, ou le workflow **VST3 Windows**. JUCE 8.0.6 est épinglé à son commit. L’artifact **Modular-Windows-1.4.1** contient `Modular.vst3`, `Standalone/Modular.exe` et les diagnostics. Les rapports de tests, mesures et deux aperçus de l’interface sont publiés séparément.
 
 Les tests couvrent le moteur, le séquenceur, les effets, la FM, le vrai bypass des treize traitements, les 720 ordres, la conservation des 24 anciens ordres, les mémoires stéréo, l’absence d’allocation pendant le rendu et les presets du plugin. Le banc inclut FM + six traitements mixtes et six résonateurs. Six emplacements ne garantissent pas six traitements lourds sans dépassement sur tout PC : le buffer, la polyphonie, les queues et les réglages comptent. Voir [les changements](docs/PERFORMANCES_1_4_1.md) et les protocoles dans `docs/PERFORMANCES.md`.
+
+## Révision 1.4.2 des modules
+
+Le granulaire donne davantage de course aux petites valeurs de taille, densité, recul et dispersion. Les potards concernés demandent un geste plus long ; leurs plages complètes restent accessibles. Les pas de taille/recul passent à 0,1 ms et la densité à 0,01 grain/s. La courbe des paramètres envoyés par Ableton et les valeurs enregistrées restent inchangées : cette nouvelle répartition est celle des potards de Modular.
+
+Les transitions granulaires sont lissées sur 10 ms et les attaques de grains adoucies (jusqu’à 5 ms) ; le résultat granulaire peut donc différer des anciennes versions. Le double corps utilise un calcul d’accord direct, vérifié contre la recherche précédente. Le LFO du semi-modulaire évite un calcul trigonométrique par échantillon. Aucune réduction du nombre de modes, des six emplacements ou de la polyphonie maximale.
+
+Le dossier Diagnostics contient aussi `bench_modules.exe`, un banc isolant les treize types de modules avec une et neuf voix stéréo, réglages fixes puis balayés. Ce banc ne reproduit pas toute la charge d’Ableton. Voir [le détail et les limites de la révision](docs/MODULES_1_4_2.md).

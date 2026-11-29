@@ -2,5 +2,5 @@ MODULAR — COMPILATION WINDOWS
 
 Actions > VST3 Windows, ou pousser les sources. CMake indique la version.
 Le workflow valide les tests, fabrique les produits et publie une Release
-pour un nouveau numero sur main. La 1.4.1 est une version experimentale.
+pour un nouveau numero sur main. La 1.4.2 est une version experimentale.
 Les artifacts separes contiennent les rapports, mesures et captures.

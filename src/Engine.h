@@ -36,9 +36,15 @@ public:
   hz=std::clamp(hz,20.0,rate/8);targetBright=std::clamp(p.brightness,0.05,1.0);
   const double w=2*pi*hz/rate,q=1-targetBright;
   const double phase=std::atan2(q*std::sin(w),1-q*std::cos(w));
-  double lo=1,hi=std::min(double(capacity-2),rate/hz+2);
-  for(int i=0;i<36;++i){double d=(lo+hi)*0.5,n=std::floor(d),f=d-n;double lag=n*w+std::atan2(f*std::sin(w),1-f+f*std::cos(w))+phase;if(lag<(p.odd?pi:2*pi))lo=d;else hi=d;}
-  targetDelay=(lo+hi)*0.5;targetFeedback=std::pow(0.001,(p.odd?0.5:1)/(hz*std::clamp(p.decay,0.05,8.0)));
+  // Solve the fractional-delay phase directly. The previous 36-step search
+  // repeatedly evaluated atan2 while a knob was moving, for every voice.
+  const double cycles=p.odd?pi:2*pi;
+  const double integer=std::floor((cycles-phase)/w);
+  const double residual=std::clamp(cycles-phase-integer*w,0.0,w);
+  const double numerator=std::sin(residual);
+  const double fraction=numerator/(numerator+std::sin(w-residual));
+  targetDelay=std::clamp(integer+fraction,1.0,std::min(double(capacity-2),rate/hz+2));
+  targetFeedback=std::pow(0.001,(p.odd?0.5:1)/(hz*std::clamp(p.decay,0.05,8.0)));
   targetPosition=std::clamp(p.position,0.02,0.48);polarity=p.odd?-1:1;
   if(first){delay=targetDelay;bright=targetBright;feedback=targetFeedback;position=targetPosition;first=false;}
  }

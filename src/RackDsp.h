@@ -35,8 +35,8 @@ public:
  void setSpectralPhase(int phase){freeze.setHopPhase(phase);}
  bool isSuspended()const{return sleeping;}
  void setGate(bool gate){semi.setGate(gate);}
- void prepare(double sr,bool right=false){shifter.prepare(sr);freeze.prepare();semi.prepare(sr);rightChannel=right;rate=sr;slew=1-std::exp(-1/(sr*.01));for(auto&r:body)r.prepare(sr);history.prepare(size_t(sr*2.1)+8);reset();}
- void reset(){sleeping=false;shifter.reset();if(params.type==8)freeze.reset();semi.reset();if(params.type==1)for(auto&r:body)r.reset();for(auto&e:eq)e.reset();history.reset();for(auto&g:grains)g.active=false;sv1=sv2=toneState=0;phase=0;fxSin=0;fxCos=1;fxState.fill(0);fxFeedbackState=fxHeld=0;fxCounter=0;fxRenorm=0;spawn=0;firstGrain=true;random=0x9182ab31u;}
+ void prepare(double sr,bool right=false){shifter.prepare(sr);freeze.prepare();semi.prepare(sr);rightChannel=right;rate=sr;slew=1-std::exp(-1/(sr*.01));grainSlew=1-std::exp(-16/(sr*.01));for(auto&r:body)r.prepare(sr);history.prepare(size_t(sr*2.1)+8);reset();}
+ void reset(){sleeping=false;shifter.reset();if(params.type==8)freeze.reset();semi.reset();if(params.type==1)for(auto&r:body)r.reset();for(auto&e:eq)e.reset();history.reset();for(auto&g:grains)g.active=false;sv1=sv2=toneState=0;phase=0;fxSin=0;fxCos=1;fxState.fill(0);fxFeedbackState=fxHeld=0;fxCounter=0;fxRenorm=0;spawn=0;grainControlCounter=0;firstGrain=true;random=0x9182ab31u;}
  void configure(const RackParameters&p,double hz,double bpm,double ppq,bool first=false,bool updateClock=true,const RackModule*tuningReference=nullptr){
   const bool resume=sleeping&&p.on&&p.type!=0;
   if(resume){reset();first=true;}
@@ -56,7 +56,7 @@ public:
   if(updateEq&&p.type==2&&p.filterMode==4)for(size_t i=0;i<4;++i)eq[i].configure(rate,p.eqFrequency[i],p.eqGain[i],p.eqQ[i]);
   for(size_t i=0;i<2;++i){bodyEnabledTarget[i]=p.body[i].on?1:0;if(first){bodyLevel[i]=bodyLevelTarget[i];bodyEnabled[i]=bodyEnabledTarget[i];}}
   speed=p.lfoSync?bpm/(60*p.lfoBeats):p.lfoRate;if(p.lfoSync&&updateClock)phase=ppq/p.lfoBeats-std::floor(ppq/p.lfoBeats);
-  target=p.on&&p.type!=0?1:0;if(first){wet=target;mix=p.mix;balance=p.balance;cutoff=p.cutoff;drive=dbGain(p.drive);level=dbGain(p.level);delay=p.type==13?rate/std::clamp(p.fxFrequency,20.,4000.):p.time*rate;sleeping=target==0;if(resume)wet=0;}
+  target=p.on&&p.type!=0?1:0;if(first){wet=target;grainSize=p.grainSize;grainDensity=p.density;grainPosition=p.position;grainScatter=p.scatter;mix=p.mix;balance=p.balance;cutoff=p.cutoff;drive=dbGain(p.drive);level=dbGain(p.level);delay=p.type==13?rate/std::clamp(p.fxFrequency,20.,4000.):p.time*rate;sleeping=target==0;if(resume)wet=0;}
  }
  double next(double x){
   if(params.type==0||sleeping)return x;
@@ -87,26 +87,28 @@ public:
     double v=x+std::tanh(fxFeedbackState)*params.fxFeedback;for(auto&z:fxState){double out=-fxCoefficient*v+z;z=v+fxCoefficient*out;v=out;}fxFeedbackState=v;y=(x+v)*.5;break;}
    case ModuleType::Comb:{double requested=rate/std::clamp(params.fxFrequency,20.,4000.);delay+=slew*(requested-delay);y=history.behind(delay);history.push(x+std::tanh(y)*params.fxFeedback);break;}
    case ModuleType::Granular:{
+    if(--grainControlCounter<=0){grainControlCounter=16;grainSize+=grainSlew*(params.grainSize-grainSize);grainDensity+=grainSlew*(params.density-grainDensity);grainPosition+=grainSlew*(params.position-grainPosition);grainScatter+=grainSlew*(params.scatter-grainScatter);}
     history.push(x);
     // Capture real recorded fragments. Never start a grain in negative/unwritten history.
     // A 5 ms capture gives an impact an audible wet onset without a dry bypass.
     const double recorded=double(history.count());
     if(recorded>=rate*.005&&(--spawn<=0||firstGrain)){
-     spawn=rate/std::max(1.,params.density);firstGrain=false;
+     spawn=rate/std::max(1.,grainDensity);firstGrain=false;
      for(auto&g:grains)if(!g.active){
-      g.active=true;g.age=0;g.length=std::max(2,int(params.grainSize*rate));g.step=std::exp2(params.pitch/12);
+      g.active=true;g.age=0;g.length=std::max(2,int(grainSize*rate));g.step=std::exp2(params.pitch/12);
       double oldest=std::max(0.,recorded-rate*2.0),latest=recorded-1;
-      double jitter=(rand01()*2-1)*params.scatter*.25*rate;
-      double desired=latest-params.position*rate+jitter;
+      double jitter=(rand01()*2-1)*grainScatter*.25*rate;
+      double desired=latest-grainPosition*rate+jitter;
       // At startup the requested lookback is clamped to the material actually available.
       double minimum=std::max(2.,std::min({rate*.005,g.length*g.step,latest-oldest}));
       g.start=std::clamp(desired-g.length*g.step,oldest,std::max(oldest,latest-minimum));
-      g.end=std::min(latest,g.start+g.length*g.step);g.read=g.start;g.span=std::max(1.,g.end-g.start);g.seam=std::min(rate*.002,g.span*.25);g.period=g.span-g.seam;g.attackDenom=std::max(1.,std::min(rate*.001,g.length*.1));g.releaseDenom=std::max(1.,g.length*.25);break;
+      g.end=std::min(latest,g.start+g.length*g.step);g.read=g.start;g.span=std::max(1.,g.end-g.start);g.seam=std::min(rate*.002,g.span*.25);g.period=g.span-g.seam;g.attackDenom=std::max(1.,std::min(rate*.005,g.length*.25));g.releaseDenom=std::max(1.,g.length*.25);break;
      }
     }
     y=0;double weight=0;
     for(auto&g:grains)if(g.active){
      double w=std::min(1.,double(g.age+1)/g.attackDenom)*std::min(1.,double(g.length-g.age)/g.releaseDenom);
+     w=w*w*(3-2*w); // Smooth endpoints reduce the hard edge of short grains.
      double sample=history.absolute(g.read);
      if(g.read>g.end-g.seam){double progress=(g.read-(g.end-g.seam))/g.seam;double head=history.absolute(g.start+g.read-(g.end-g.seam));sample+=progress*(head-sample);}
      y+=sample*w;weight+=w;
@@ -128,6 +130,7 @@ private:
  bool rightChannel=false,firstGrain=true,sleeping=false;
  FrequencyShift shifter;SpectralHold freeze;SemiModular semi;
  RackParameters params;std::array<Resonator,2>body;std::array<PeakEq,4>eq;History history;std::array<Grain,16>grains{};
+ int grainControlCounter=0;double grainSlew=.03,grainSize=.08,grainDensity=20,grainPosition=.3,grainScatter=.1;
  double rate=48000,slew=.001,frequency=0,wet=1,target=1,mix=.8,balance=.5,cutoff=6000,drive=2,level=1,delay=12000,sv1=0,sv2=0,toneState=0,phase=0,speed=.5,spawn=0;uint32_t random=0x9182ab31u;
 };
 }

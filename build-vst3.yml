@@ -43,9 +43,12 @@ jobs:
           Copy-Item -Path "$standalonePath/*.exe" -Destination $appPath
           Copy-Item -Path (Join-Path $projectPath 'INSTALLATION.txt') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'README.md') -Destination $stagePath
+          Copy-Item -Path (Join-Path $projectPath 'docs') -Destination $stagePath -Recurse
           $diagnosticsPath = Join-Path $stagePath 'Diagnostics'
           New-Item -ItemType Directory -Force $diagnosticsPath | Out-Null
           Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_audio.exe') -Destination $diagnosticsPath
+          Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_modules.exe') -Destination $diagnosticsPath
+          Copy-Item -Path (Join-Path $projectPath 'build-win/performance-modules.csv') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'tools/Mesurer_Performances.cmd') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'docs/DIAGNOSTIC_WINDOWS.txt') -Destination $diagnosticsPath
           $deliveryPath = Join-Path $env:GITHUB_WORKSPACE 'Livraison'
