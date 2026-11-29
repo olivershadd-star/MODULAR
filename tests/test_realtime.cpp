@@ -26,7 +26,7 @@ int main(){
  check(error<1e-8,"rapid spectral recapture changed tone phase");
  // Preparation is outside the callback. MIDI bursts and live topology must not allocate.
  used->parameters=anks::Parameters{};used->parameters.rack.enabled=true;used->parameters.fm.enabled=true;used->prepare(48000);allocations=0;track=true;bool finite=true;
- for(int block=0;block<40;++block){used->parameters.polyphony=1+block%16;for(int j=0;j<4;++j){auto&m=used->parameters.rack.modules[size_t(j)];m.type=(block+j)%10;m.body[0].brightness=.3+.01*block;m.freezeHold=block%3!=0;}used->parameters.rack.order=block%24;if(block%4==0)for(int v=0;v<16;++v)used->noteOn(36+v,1,.02);used->beginBlock();for(int i=0;i<512;++i){auto y=used->nextStereo();finite=finite&&std::isfinite(y.left)&&std::isfinite(y.right);}if(block%4==3)for(int v=0;v<16;++v)used->noteOff(36+v,1);}
+ for(int block=0;block<40;++block){used->parameters.polyphony=1+block%16;for(int j=0;j<4;++j){auto&m=used->parameters.rack.modules[size_t(j)];m.type=(block+j)%14;m.body[0].brightness=.3+.01*block;m.freezeHold=block%3!=0;m.motionDepth=.8;m.motionRate=3;m.ringShape=block%3;m.color=1000;m.crushDither=.5;m.crushJitter=.5;m.freezeAttack=.1;m.freezeRelease=.1;m.phaserSpread=.8;m.phaserStereo=1;}used->parameters.rack.order=block%24;if(block%4==0)for(int v=0;v<16;++v)used->noteOn(36+v,1,.02);used->beginBlock();for(int i=0;i<512;++i){auto y=used->nextStereo();finite=finite&&std::isfinite(y.left)&&std::isfinite(y.right);}if(block%4==3)for(int v=0;v<16;++v)used->noteOff(36+v,1);}
  track=false;check(finite,"live topology nonfinite");check(allocations==0,"audio rendering allocated memory");
  std::cout<<"PASS: reset equivalence for 13 modules, rapid spectral recapture, no allocations during note bursts/topology/render.\n";
 }

@@ -2,7 +2,7 @@
 #include <array>
 namespace anks {
 struct RackField {const char*id;const char*label;float min,max,step,initial;int group;float skew;};
-inline constexpr std::array<RackField,74> rackFields{{
+inline constexpr std::array<RackField,103> rackFields{{
  {"on","Actif",0.0f,1.0f,1.0f,1.0f,0,1.0f},
  {"mix","Melange",0.0f,1.0f,0.001f,0.8f,0,1.0f},
  {"level","Sortie dB",-24.0f,12.0f,0.1f,0.0f,0,1.0f},
@@ -77,5 +77,34 @@ inline constexpr std::array<RackField,74> rackFields{{
  {"fx_feedback","Feedback FX",-0.95f,0.95f,0.001f,0.3f,100,1.f},
  {"fx_bits","Resolution bits",2.f,16.f,0.1f,10.f,111,1.f},
  {"fx_hold","Reduction echantillonnage",1.f,64.f,1.f,4.f,111,0.5f},
+ {"fine_hz","Accord fin Hz",-20.0f,20.0f,0.001f,0.0f,114,1.0f},
+ {"color","Couleur Hz",30.0f,18000.0f,1.0f,18000.0f,114,0.25f},
+ {"motion_rate","Mouvement Hz",0.02f,20.0f,0.01f,0.5f,114,0.4f},
+ {"motion_depth","Profondeur mouvement",0.0f,1.0f,0.001f,0.0f,114,0.5f},
+ {"ring_shape","Forme porteuse",0.0f,2.0f,1.0f,0.0f,110,1.0f},
+ {"ring_offset","Ring vers AM",0.0f,1.0f,0.001f,0.0f,110,1.0f},
+ {"crush_jitter","Instabilite horloge",0.0f,1.0f,0.001f,0.0f,111,0.5f},
+ {"crush_dither","Dither",0.0f,1.0f,0.001f,0.0f,111,0.5f},
+ {"crush_drive","Entree crusher dB",-12.0f,24.0f,0.1f,0.0f,111,1.0f},
+ {"filter_morph","Morphologie",-1.0f,1.0f,0.001f,0.0f,2,1.0f},
+ {"filter_follow","Suivi entree octaves",-4.0f,4.0f,0.001f,0.0f,2,1.0f},
+ {"eq_shift","Deplacement EQ demi-tons",-24.0f,24.0f,0.1f,0.0f,12,1.0f},
+ {"eq_width","Largeur EQ",0.25f,4.0f,0.01f,1.0f,12,0.5f},
+ {"disto_bias","Biais",-0.8f,0.8f,0.001f,0.0f,3,1.0f},
+ {"disto_asym","Asymetrie",-0.8f,0.8f,0.001f,0.0f,3,1.0f},
+ {"input_hp","Coupe-bas avant disto Hz",20.0f,2000.0f,1.0f,20.0f,3,0.3f},
+ {"grain_softness","Douceur enveloppe",0.0f,1.0f,0.001f,1.0f,4,1.0f},
+ {"delay_spread","Ecart stereo delay",-0.3f,0.3f,0.001f,0.0f,5,1.0f},
+ {"delay_sat","Saturation boucle",0.0f,1.0f,0.001f,1.0f,5,1.0f},
+ {"chorus_delay","Delai chorus s",0.005f,0.05f,0.0001f,0.014f,6,0.5f},
+ {"chorus_width","Largeur chorus",0.0f,1.0f,0.001f,1.0f,6,1.0f},
+ {"chorus_balance","Repartition chorus",-1.0f,1.0f,0.001f,0.0f,6,1.0f},
+ {"chorus_feedback","Feedback chorus",-0.8f,0.8f,0.001f,0.0f,6,1.0f},
+ {"phaser_spread","Etalement etages",0.0f,1.0f,0.001f,0.0f,112,1.0f},
+ {"phaser_stereo","Decalage stereo",0.0f,1.0f,0.001f,0.0f,112,1.0f},
+ {"freeze_attack","Fondu capture s",0.0f,0.25f,0.001f,0.0f,8,0.5f},
+ {"freeze_release","Fondu liberation s",0.0f,1.0f,0.001f,0.0f,8,0.5f},
+ {"freeze_hp","Coupe-bas freeze Hz",20.0f,2000.0f,1.0f,20.0f,8,0.3f},
+ {"shift_feedback","Feedback shifter",-0.8f,0.8f,0.001f,0.0f,7,1.0f},
 }};
 }

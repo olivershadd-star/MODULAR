@@ -7,6 +7,9 @@ struct Stereo {double left=0,right=0;double mono()const{return (left+right)*.5;}
 enum class ModuleType:int {Empty,Resonator,Filter,Saturation,Granular,Delay,Chorus,FrequencyShifter,SpectralFreeze,SemiModular,RingMod,BitCrusher,Phaser,Comb};
 struct RackBody {double decay=1.5,brightness=.8,position=.2,detune=0,level=0;bool on=true,odd=false;};
 struct RackParameters {
+ double shiftFeedback=0,fineHz=0,color=18000,motionRate=.5,motionDepth=0,ringOffset=0,crushJitter=0,crushDither=0,crushDrive=0;int ringShape=0;
+ double filterMorph=0,filterFollow=0,eqShift=0,eqWidth=1,distoBias=0,distoAsym=0,inputHighpass=20,grainSoftness=1;
+ double delaySpread=0,delaySaturation=1,chorusDelay=.014,chorusWidth=1,chorusBalance=0,chorusFeedback=0,phaserSpread=0,phaserStereo=0,freezeAttack=0,freezeRelease=0,freezeHighpass=20;
  double fxFrequency=220,fxFeedback=.3,fxBits=10,fxHold=4;
  int type=0,filterMode=0,lfoShape=0,distoMode=0;bool on=true,lfoSync=false;
  double mix=.8,balance=.5,cutoff=6000,q=.707,drive=6,tone=6000,level=0;

@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.4.4 — MIDI externe, interface épurée — version expérimentale**
+**1.5.0 — modules enrichis, huit emplacements de commandes et calculs optimisés — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
@@ -99,4 +99,14 @@ Le dossier Diagnostics contient aussi `bench_modules.exe`, un banc isolant les t
 
 Suppression du moteur de séquence, de son interface et du clavier logiciel. Le rendu ne parcourt plus les pas à chaque échantillon et ne fusionne plus de file MIDI de clavier. Les six cadres et la taille logique des potards restent identiques ; le dessin complet passe de 1200×866 avec clavier séparé à 1200×732 sans clavier. Le rafraîchissement des mesures ne demande plus de repeindre toute la fenêtre. Cela simplifie le produit sans garantir un fort gain sur le calcul des modules.
 
-L’[analyse d’enrichissement des treize modules](docs/ANALYSE_MODULES.md) est une proposition : les nouveaux contrôles décrits ne sont pas encore implémentés dans cette livraison.
+L’[analyse initiale des treize modules](docs/ANALYSE_MODULES.md) a servi de base à la révision 1.5.0. Le [détail des réglages livrés et des mesures](docs/MODULES_1_5_0.md) distingue les ajouts réalisés des pistes encore ouvertes.
+
+## Modules enrichis 1.5.0
+
+Huit cellules identiques par module, avec **Mix** et **Sortie dB** toujours aux deux dernières positions. Les six premiers emplacements accueillent les réglages propres au traitement ; les cellules inutilisées restent vides. Les cadres, potards et six emplacements du rack gardent leurs dimensions. Pas de retour du séquenceur ou du clavier à l’écran.
+
+Peigne : accord fin, amortissement et mouvement ; ring mod : formes sinus/triangle/carré, passage Ring/AM et mouvement ; bitcrusher : instabilité d’horloge, dither dosable, drive d’entrée et couleur. Le granulaire ajoute la douceur de fenêtre ; le delay la couleur de boucle et l’écart temporel stéréo ; le chorus le délai moyen, la largeur, la répartition des trois voix et le feedback. Le phaser conserve six étages avec étalement et déphasage stéréo. Filtre/EQ, saturation, shifter et freeze ont également de nouveaux réglages ; le semi-modulaire expose davantage de ses fonctions existantes. Voir le [guide complet](docs/MODULES_1_5_0.md).
+
+Les nouveaux contrôles démarrent au neutre pour les anciens projets. Les IDs et indices des paramètres existants restent conservés ; les nouveaux paramètres sont ajoutés à la fin. Les créations et recettes anciennes restent chargeables. Les recettes 1.5 utilisent le schéma 5, que les versions antérieures ne savent pas nécessairement lire.
+
+Pour découvrir le peigne : essayer un Mix proche de 50 %, puis monter progressivement le feedback et jouer sur l’amortissement. À 100 % traité et feedback nul, il reste un retard pur. Le dither produit volontairement du bruit quand on le monte ; il est nul au départ. Les réglages extrêmes restent expérimentaux et peuvent saturer les traitements suivants.
