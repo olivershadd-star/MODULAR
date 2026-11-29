@@ -1,4 +1,5 @@
 #include "RackGenerators.h"
+#include "SurgeEffects.h"
 #pragma once
 #include "RackTypes.h"
 #include "CreativeDsp.h"
@@ -78,7 +79,7 @@ public:
   wet+=slew*(target-wet);mix+=slew*(params.mix-mix);level+=slew*(levelTarget-level);
   double y=x,alignedDry=x;
   switch(static_cast<ModuleType>(params.type)){
-   case ModuleType::Empty:case ModuleType::Fm:case ModuleType::Wavetable:break;
+   case ModuleType::Empty:case ModuleType::Fm:case ModuleType::Wavetable:case ModuleType::SurgeWaveshaper:case ModuleType::SurgeTreemonster:case ModuleType::SurgeRotary:case ModuleType::SurgeCombulator:break;
    case ModuleType::Resonator:{balance+=slew*(params.balance-balance);for(size_t i=0;i<2;++i){bodyLevel[i]+=slew*(bodyLevelTarget[i]-bodyLevel[i]);bodyEnabled[i]+=slew*(bodyEnabledTarget[i]-bodyEnabled[i]);}double a=0,b=0;for(size_t i=0;i<2;++i){if(!params.body[i].on&&bodyEnabled[i]<1e-7){bodyEnabled[i]=0;bodySleeping[i]=true;}else{double v=body[i].next(x)*bodyLevel[i];if(i==0)a=v;else b=v;}}double wa=bodyEnabled[0]*(1-balance*bodyEnabled[1]),wb=bodyEnabled[1]*(1-(1-balance)*bodyEnabled[0]);double active=bodyEnabled[0]+bodyEnabled[1]-bodyEnabled[0]*bodyEnabled[1];y=wa*a+wb*b+(1-active)*x;break;}
    case ModuleType::Filter:{
     const double oldPhase=phase;phase+=speed/rate;phase-=std::floor(phase);
@@ -176,15 +177,17 @@ class StereoRackModule {
 public:
  void setSpectralPhase(int phase){left.setSpectralPhase(phase);right.setSpectralPhase(phase);}
  void setGate(bool gate){left.setGate(gate);right.setGate(gate);}
- void prepare(double sr){left.prepare(sr);right.prepare(sr,true);generator.prepare(sr);}
- void reset(){left.reset();right.reset();generator.reset();}
+ void prepare(double sr){left.prepare(sr);right.prepare(sr,true);generator.prepare(sr);surge.prepare(sr);}
+ void reset(){left.reset();right.reset();generator.reset();surge.reset();}
  void setSourceEnvelope(double value){generator.setEnvelope(value);}
- void configure(const RackParameters&p,double hz,double bpm,double ppq,bool first=false,bool clock=true){bool changed=type!=p.type;type=p.type;if(isGenerator(type)){generator.configure(p,hz,first||changed);return;}left.configure(p,hz,bpm,ppq,first,clock);right.configure(p,hz,bpm,ppq,first,clock,&left);}
- Stereo next(Stereo x){if(isGenerator(type))return generator.next(x);return {left.next(x.left),right.next(x.right)};}
-private: RackModule left,right;RackGenerator generator;int type=0;
+ void configure(const RackParameters&p,double hz,double bpm,double ppq,bool first=false,bool clock=true){bool changed=type!=p.type;type=p.type;if(isSurge(type)){surge.configure(p,first||changed);return;}if(isGenerator(type)){generator.configure(p,hz,first||changed);return;}left.configure(p,hz,bpm,ppq,first,clock);right.configure(p,hz,bpm,ppq,first,clock,&left);}
+ Stereo next(Stereo x){if(isSurge(type))return surge.next(x);if(isGenerator(type))return generator.next(x);return {left.next(x.left),right.next(x.right)};}
+private: RackModule left,right;RackGenerator generator;SurgeEffects surge;int type=0;
 };
 inline double rackTailSeconds(const RackConfig&r){
  double seconds=0;for(auto&p:r.modules)if(p.on){
+  if(p.type==17||p.type==18)seconds+=1;
+  if(p.type==19)seconds+=4;
   if((p.type==7||p.type==8||p.type==10||p.type==11)&&p.color<18000)seconds+=.1;
   if(p.type==5){double repeats=p.feedback<.001?1:1+std::log(1e-5)/std::log(std::min(.95,p.feedback));seconds+=std::min(30.,p.time*(1+std::abs(p.delaySpread))*repeats);}
   else if(p.type==4)seconds+=p.position+p.grainSize+.05;

@@ -3,9 +3,9 @@
 #include "Engine.h"
 #include "RackSchema.h"
 #include "FactorySources.h"
-class ModularProcessor final:public juce::AudioProcessor {
+class ModularProcessor final:public juce::AudioProcessor,private juce::Timer {
 public:
- ModularProcessor();
+ ModularProcessor();~ModularProcessor()override{stopTimer();}
  const juce::String getName()const override{return "Modular";}
  void prepareToPlay(double,int)override;void releaseResources()override{engine.panic();activeVoiceCount.store(0);}
  bool isBusesLayoutSupported(const BusesLayout&l)const override{return l.getMainOutputChannelSet()==juce::AudioChannelSet::stereo();}
@@ -31,10 +31,11 @@ public:
  void setRouteOrder(const std::array<int,3>&);
  void editBodyParameter(size_t,float);
 private:
+ void timerCallback()override;void updateLatency();
  bool restoreState(const void*,int);void readRack();
  std::array<std::atomic<float>*,11>fmPointers{};
  std::atomic<float>*rackEnabled=nullptr,*rackOrder=nullptr,*wavePointer=nullptr,*polyphonyPointer=nullptr,*noSourcePointer=nullptr,*rackOrder8=nullptr;
- std::array<std::atomic<float>*,anks::rackSlotCount>rackTypes{},rackKinds{};std::array<std::array<std::atomic<float>*,anks::rackFields.size()>,anks::rackSlotCount>rackPointers{};
+ std::array<std::atomic<float>*,anks::rackSlotCount>rackTypes{},rackKinds{},surgeKinds{};std::array<std::array<std::atomic<float>*,anks::rackFields.size()>,anks::rackSlotCount>rackPointers{};
  double freePpq=0,audioRate=48000;
  static juce::AudioProcessorValueTreeState::ParameterLayout layout();
  float value(const char*id)const{return state.getRawParameterValue(id)->load();}

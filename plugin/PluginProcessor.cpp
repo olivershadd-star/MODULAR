@@ -14,10 +14,11 @@ ModularProcessor::ModularProcessor():AudioProcessor(BusesProperties().withOutput
  for(size_t i=0;i<15;++i)sharedPointers[i]=state.getRawParameterValue(ids[i]);
  const char*fmIds[]={"fm_on","fm_ratio","fm_index","fm_feedback","fm_mod_attack","fm_mod_decay","fm_mod_sustain","fm_mod_release","fm_velocity","fm_amp_decay","fm_amp_sustain"};for(size_t i=0;i<fmPointers.size();++i)fmPointers[i]=state.getRawParameterValue(fmIds[i]);
  polyphonyPointer=state.getRawParameterValue("polyphony");rackEnabled=state.getRawParameterValue("rack_on");rackOrder=state.getRawParameterValue("rack_order");wavePointer=state.getRawParameterValue("waveform");noSourcePointer=state.getRawParameterValue("source_none");rackOrder8=state.getRawParameterValue("rack_order8");
- for(size_t i=0;i<8;++i){auto prefix="m"+juce::String(int(i+1))+"_";rackTypes[i]=state.getRawParameterValue(prefix+"type");rackKinds[i]=state.getRawParameterValue(prefix+"kind");for(size_t j=0;j<anks::rackFields.size();++j)rackPointers[i][j]=state.getRawParameterValue(prefix+anks::rackFields[j].id);}
+ for(size_t i=0;i<8;++i){auto prefix="m"+juce::String(int(i+1))+"_";rackTypes[i]=state.getRawParameterValue(prefix+"type");rackKinds[i]=state.getRawParameterValue(prefix+"kind");surgeKinds[i]=state.getRawParameterValue(prefix+"surge_kind");for(size_t j=0;j<anks::rackFields.size();++j)rackPointers[i][j]=state.getRawParameterValue(prefix+anks::rackFields[j].id);}
 
+ startTimerHz(20);
 }
-void ModularProcessor::prepareToPlay(double sr,int){activeVoiceCount.store(0);audioLoad.store(0);audioLoadPeak.store(0);lateCallbacks.store(0);blockedCallbacks.store(0);freePpq=0;audioRate=sr;updateParameters();engine.prepare(sr);}
+void ModularProcessor::prepareToPlay(double sr,int){activeVoiceCount.store(0);audioLoad.store(0);audioLoadPeak.store(0);lateCallbacks.store(0);blockedCallbacks.store(0);freePpq=0;audioRate=sr;updateParameters();updateLatency();engine.prepare(sr);}
 juce::AudioProcessorEditor*ModularProcessor::createEditor(){return new RackEditor(*this);}
 juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout(){
  juce::AudioProcessorValueTreeState::ParameterLayout l;
@@ -78,8 +79,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout(){
  for(int i=0;i<8;++i){auto prefix="m"+juce::String(i+1)+"_",title="Instance "+juce::String(i+1)+" ";
   if(i>=6){l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{prefix+"type",1},title+"module",juce::StringArray{"Vide","Double corps","Filtre / EQ","Saturation","Granulaire","Delay","Chorus","Decalage de frequence","Freeze spectral","Semi-modulaire","Ring mod","Bitcrusher","Phaser","Peigne / Comb"},0));for(size_t j=0;j<103;++j){auto&f=anks::rackFields[j];add(prefix+f.id,title+f.label,f.min,f.max,f.step,f.initial,f.skew);}}
   add(prefix+"kind",title+"type etendu (-1 ancien)",-1,15,1,-1);
-  for(size_t j=103;j<anks::rackFields.size();++j){auto&f=anks::rackFields[j];add(prefix+f.id,title+f.label,f.min,f.max,f.step,f.initial,f.skew);}
+  for(size_t j=103;j<113;++j){auto&f=anks::rackFields[j];add(prefix+f.id,title+f.label,f.min,f.max,f.step,f.initial,f.skew);}
  }
+ for(int i=0;i<8;++i){auto pre="m"+juce::String(i+1)+"_";add(pre+"surge_kind","Type Surge (-1 autre)",-1,19,1,-1);for(size_t j=113;j<anks::rackFields.size();++j){auto&f=anks::rackFields[j];add(pre+f.id,pre+f.label,f.min,f.max,f.step,f.initial,f.skew);}}
  return l;
 }
 void ModularProcessor::updateParameters(){
@@ -137,7 +139,7 @@ juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes,const juc
 juce::String ModularProcessor::loadFactory(int index){int size=0;auto*data=anks::factory::bytes(index,size);if(!data||size<=0)return "Excitation interne absente.";auto error=loadSampleBytes(juce::MemoryBlock(data,size),anks::factory::name(index));if(error.isEmpty()){auto*p=state.getParameter("root");p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(float(anks::factory::root(index))));p->endChangeGesture();}return error;}
 juce::String ModularProcessor::sampleLabel(){const juce::ScopedLock lock(sampleStateLock);return sourceName;}
 void ModularProcessor::getStateInformation(juce::MemoryBlock&dest){
- auto snapshot=state.copyState();snapshot.setProperty("anksSuiteSchema",6,nullptr);snapshot.setProperty("instrumentVersion","1.6.1",nullptr);{const juce::ScopedLock lock(sampleStateLock);snapshot.setProperty("sourceName",sourceName,nullptr);snapshot.setProperty("audioBase64",sourceBytes.toBase64Encoding(),nullptr);}
+ auto snapshot=state.copyState();snapshot.setProperty("anksSuiteSchema",7,nullptr);snapshot.setProperty("instrumentVersion","1.7.0",nullptr);{const juce::ScopedLock lock(sampleStateLock);snapshot.setProperty("sourceName",sourceName,nullptr);snapshot.setProperty("audioBase64",sourceBytes.toBase64Encoding(),nullptr);}
  auto xml=snapshot.createXml();copyXmlToBinary(*xml,dest);
 }
 void ModularProcessor::setStateInformation(const void*data,int size){restoreState(data,size);}
@@ -160,7 +162,7 @@ void ModularProcessor::readRack(){
  auto&r=engine.parameters.rack;r.enabled=rackEnabled->load()>.5f;r.order=rackOrderIndex();engine.parameters.waveform=int(wavePointer->load());
  for(size_t i=0;i<8;++i){auto&p=r.modules[i];p.type=moduleType(int(i));auto v=[&](size_t n){return rackPointers[i][n]->load();};
   p.on=v(0)>.5f;p.fxFrequency=v(70);p.fxFeedback=v(71);p.fxBits=v(72);p.fxHold=v(73);
-  p.fineHz=v(74);p.color=v(75);p.motionRate=v(76);p.motionDepth=v(77);p.ringShape=int(v(78));p.ringOffset=v(79);p.crushJitter=v(80);p.crushDither=v(81);p.crushDrive=v(82);p.filterMorph=v(83);p.filterFollow=v(84);p.eqShift=v(85);p.eqWidth=v(86);p.distoBias=v(87);p.distoAsym=v(88);p.inputHighpass=v(89);p.grainSoftness=v(90);p.delaySpread=v(91);p.delaySaturation=v(92);p.chorusDelay=v(93);p.chorusWidth=v(94);p.chorusBalance=v(95);p.chorusFeedback=v(96);p.phaserSpread=v(97);p.phaserStereo=v(98);p.freezeAttack=v(99);p.freezeRelease=v(100);p.freezeHighpass=v(101);p.shiftFeedback=v(102);p.genTune=v(103);p.genRatio=v(104);p.genIndex=v(105);p.genFeedback=v(106);p.genDecay=v(107);p.genSustain=v(108);p.wtPosition=v(109);p.wtRate=v(110);p.wtDepth=v(111);p.wtColor=v(112);
+  p.fineHz=v(74);p.color=v(75);p.motionRate=v(76);p.motionDepth=v(77);p.ringShape=int(v(78));p.ringOffset=v(79);p.crushJitter=v(80);p.crushDither=v(81);p.crushDrive=v(82);p.filterMorph=v(83);p.filterFollow=v(84);p.eqShift=v(85);p.eqWidth=v(86);p.distoBias=v(87);p.distoAsym=v(88);p.inputHighpass=v(89);p.grainSoftness=v(90);p.delaySpread=v(91);p.delaySaturation=v(92);p.chorusDelay=v(93);p.chorusWidth=v(94);p.chorusBalance=v(95);p.chorusFeedback=v(96);p.phaserSpread=v(97);p.phaserStereo=v(98);p.freezeAttack=v(99);p.freezeRelease=v(100);p.freezeHighpass=v(101);p.shiftFeedback=v(102);p.genTune=v(103);p.genRatio=v(104);p.genIndex=v(105);p.genFeedback=v(106);p.genDecay=v(107);p.genSustain=v(108);p.wtPosition=v(109);p.wtRate=v(110);p.wtDepth=v(111);p.wtColor=v(112);p.sgThreshold=v(113);p.sgSpeed=v(114);p.sgPitch=v(115);p.sgRing=v(116);p.sgLow=v(117);p.sgHigh=v(118);p.sgDrive=v(119);p.sgShape=int(v(120));p.sgBias=v(121);p.sgAsym=v(122);p.sgRate=v(123);p.sgRotor=v(124);p.sgDoppler=v(125);p.sgTremolo=v(126);p.sgWidth=v(127);p.sgFrequency=v(128);p.sgOffset2=v(129);p.sgOffset3=v(130);p.sgFeedback=v(131);p.sgNoise=v(132);p.sgSpread=v(133);
   p.mix=v(1);
   p.level=v(2);
   p.balance=v(3);
@@ -222,19 +224,19 @@ void ModularProcessor::swapRackSlots(int from,int to){
 void ModularProcessor::convertLegacy(){
  auto put=[&](juce::String id,float v){auto*p=state.getParameter(id);p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(v));p->endChangeGesture();};
  for(int i=0;i<8;++i)for(auto&f:anks::rackFields)put("m"+juce::String(i+1)+"_"+f.id,f.initial);
- for(int i=0;i<8;++i)put("m"+juce::String(i+1)+"_kind",-1);
+ for(int i=0;i<8;++i){put("m"+juce::String(i+1)+"_kind",-1);put("m"+juce::String(i+1)+"_surge_kind",-1);}
  for(int i=0;i<8;++i)put("m"+juce::String(i+1)+"_type",float(i==0?1:i==1?2:i==2?3:0));
  const char*fields[]={"decay","brightness","position","detune","level","on","odd"};for(int b=0;b<2;++b)for(auto*f:fields)put("m1_b"+juce::String(b+1)+"_"+f,value((juce::String(b==0?"a_":"b_")+f).toRawUTF8()));
  put("m1_mix",value("mix"));put("m1_balance",value("balance"));put("m1_on",value("bodies_on"));put("m2_cutoff",value("cutoff"));put("m2_mix",1);put("m2_on",value("filter_on"));put("m3_drive",value("drive"));put("m3_tone",18000);put("m3_mix",1);put("m3_on",value("drive_on"));
  auto old=anks::routes[size_t(juce::jlimit(0,5,int(value("route"))))];std::array<int,8>order{{(old[0]+1)%3,(old[1]+1)%3,(old[2]+1)%3,3,4,5,6,7}};for(size_t i=0;i<anks::rackOrderCount;++i)if(anks::rackOrders()[i]==order)setRackOrder(int(i));put("rack_on",1);
 }
 bool ModularProcessor::saveRecipe(const juce::File&file,bool module,int identity){
- if(identity<0||identity>7)return false;auto tree=state.copyState();juce::XmlElement xml("ANKS_RECIPE");xml.setAttribute("schema",6);xml.setAttribute("kind",module?"module":"chain");auto prefix="m"+juce::String(identity+1)+"_";
+ if(identity<0||identity>7)return false;auto tree=state.copyState();juce::XmlElement xml("ANKS_RECIPE");xml.setAttribute("schema",7);xml.setAttribute("kind",module?"module":"chain");auto prefix="m"+juce::String(identity+1)+"_";
  for(int i=0;i<tree.getNumChildren();++i){auto c=tree.getChild(i);auto id=c.getProperty("id").toString();if((module&&id.startsWith(prefix))||(!module&&(id.startsWith("m1_")||id.startsWith("m2_")||id.startsWith("m3_")||id.startsWith("m4_")||id.startsWith("m5_")||id.startsWith("m6_")||id.startsWith("m7_")||id.startsWith("m8_")||id=="rack_order8"||id=="rack_order"||id=="input"||id=="output"))){auto*e=xml.createNewChildElement("PARAM");e->setAttribute("id",module?id.substring(prefix.length()):id);e->setAttribute("value",double(c.getProperty("value")));}}
  return file.replaceWithText(xml.toString());
 }
 bool ModularProcessor::loadRecipe(const juce::File&file,bool module,int identity){
- if(identity<0||identity>7||file.getSize()>1024*1024)return false;auto xml=juce::XmlDocument::parse(file);if(!xml||!xml->hasTagName("ANKS_RECIPE")||(xml->getIntAttribute("schema")<1||xml->getIntAttribute("schema")>6)||xml->getStringAttribute("kind")!=(module?"module":"chain"))return false;
+ if(identity<0||identity>7||file.getSize()>1024*1024)return false;auto xml=juce::XmlDocument::parse(file);if(!xml||!xml->hasTagName("ANKS_RECIPE")||(xml->getIntAttribute("schema")<1||xml->getIntAttribute("schema")>7)||xml->getStringAttribute("kind")!=(module?"module":"chain"))return false;
  std::vector<std::pair<juce::RangedAudioParameter*,float>>pending;juce::StringArray seen;auto prefix="m"+juce::String(identity+1)+"_";
  for(auto*e:xml->getChildIterator()){auto key=e->getStringAttribute("id");if(seen.contains(key))return false;seen.add(key);auto id=module?prefix+key:key;
  bool allowed=module?id.startsWith(prefix):(id.startsWith("m1_")||id.startsWith("m2_")||id.startsWith("m3_")||id.startsWith("m4_")||id.startsWith("m5_")||id.startsWith("m6_")||id.startsWith("m7_")||id.startsWith("m8_")||id=="rack_order8"||id=="rack_order"||id=="input"||id=="output");auto*p=state.getParameter(id);double v=e->getDoubleAttribute("value",std::numeric_limits<double>::quiet_NaN());if(!allowed||!p||!std::isfinite(v)||v<p->getNormalisableRange().start||v>p->getNormalisableRange().end)return false;pending.emplace_back(p,float(v));}
@@ -245,17 +247,21 @@ bool ModularProcessor::loadRecipe(const juce::File&file,bool module,int identity
  if(xml->getIntAttribute("schema")<5)for(int i=0;i<(module?1:6);++i)for(size_t j=74;j<103;++j){auto&f=anks::rackFields[j];auto key=module?juce::String(f.id):"m"+juce::String(i+1)+"_"+f.id;if(!seen.contains(key))pending.emplace_back(state.getParameter(module?prefix+key:key),f.initial);}
  if(xml->getIntAttribute("schema")<6){
   for(int i=0;i<(module?1:8);++i){auto pre=module?prefix:"m"+juce::String(i+1)+"_";auto append=[&](juce::String suffix,float value){auto key=module?suffix:pre+suffix;if(!seen.contains(key))pending.emplace_back(state.getParameter(pre+suffix),value);};
-   append("kind",-1);for(size_t j=103;j<anks::rackFields.size();++j)append(anks::rackFields[j].id,anks::rackFields[j].initial);
+   append("kind",-1);for(size_t j=103;j<113;++j)append(anks::rackFields[j].id,anks::rackFields[j].initial);
    if(!module&&i>=6){append("type",0);for(size_t j=0;j<103;++j)append(anks::rackFields[j].id,anks::rackFields[j].initial);}
   }if(!module&&!seen.contains("rack_order8"))pending.emplace_back(state.getParameter("rack_order8"),-1.f);
  }
- const int required=module?int(anks::rackFields.size()+2):int(8*(anks::rackFields.size()+2)+4);if(int(pending.size())!=required)return false;
+ if(xml->getIntAttribute("schema")<7)for(int i=0;i<(module?1:8);++i){auto pre=module?prefix:"m"+juce::String(i+1)+"_";auto append=[&](juce::String suffix,float value){auto key=module?suffix:pre+suffix;if(!seen.contains(key))pending.emplace_back(state.getParameter(pre+suffix),value);};append("surge_kind",-1);for(size_t j=113;j<anks::rackFields.size();++j)append(anks::rackFields[j].id,anks::rackFields[j].initial);}
+ const int required=module?int(anks::rackFields.size()+3):int(8*(anks::rackFields.size()+3)+4);if(int(pending.size())!=required)return false;
  const juce::ScopedLock lock(getCallbackLock());engine.panic();for(auto&entry:pending){entry.first->beginChangeGesture();entry.first->setValueNotifyingHost(entry.first->convertTo0to1(entry.second));entry.first->endChangeGesture();}state.getParameter("rack_on")->setValueNotifyingHost(1);return true;
 }
 
 int ModularProcessor::rackOrderIndex()const{int extended=int(rackOrder8->load());return extended>=0?juce::jlimit(0,anks::rackOrderCount-1,extended):juce::jlimit(0,719,int(rackOrder->load()));}
-int ModularProcessor::moduleType(int identity)const{int kind=int(rackKinds[size_t(identity)]->load());return kind>=14?kind:int(rackTypes[size_t(identity)]->load());}
-void ModularProcessor::setModuleType(int identity,int type){if(identity<0||identity>=8||type<0||type>15)return;auto prefix="m"+juce::String(identity+1)+"_";auto put=[&](juce::String id,float value){auto*p=state.getParameter(id);p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();};put(prefix+"type",float(type<14?type:0));put(prefix+"kind",float(type>=14?type:-1));}
+int ModularProcessor::moduleType(int identity)const{int surge=int(surgeKinds[size_t(identity)]->load());if(surge>=16)return surge;int kind=int(rackKinds[size_t(identity)]->load());return kind>=14?kind:int(rackTypes[size_t(identity)]->load());}
+void ModularProcessor::setModuleType(int identity,int type){if(identity<0||identity>=8||type<0||type>19)return;auto prefix="m"+juce::String(identity+1)+"_";auto put=[&](juce::String id,float value){auto*p=state.getParameter(id);p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();};put(prefix+"type",float(type<14?type:0));put(prefix+"kind",float(type==14||type==15?type:-1));put(prefix+"surge_kind",float(type>=16?type:-1));updateLatency();}
 void ModularProcessor::setRackOrder(int order){auto put=[&](const char*id,float value){auto*p=state.getParameter(id);p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();};if(order<720){put("rack_order",float(order));put("rack_order8",-1);}else put("rack_order8",float(order));}
 
 bool ModularProcessor::moduleHasInput(int identity)const{bool connected=state.getRawParameterValue("source_none")->load()<.5f||state.getRawParameterValue("fm_on")->load()>.5f;for(int id:anks::rackOrders()[size_t(rackOrderIndex())]){if(id==identity)return connected;if(anks::isGenerator(moduleType(id))&&state.getRawParameterValue("m"+juce::String(id+1)+"_on")->load()>.5f)connected=true;}return connected;}
+
+void ModularProcessor::updateLatency(){int latency=0;for(int i=0;i<8;++i)if(moduleHasInput(i))latency+=anks::surgeLatency(moduleType(i));if(state.getRawParameterValue("rack_on")->load()<.5f)latency=0;if(latency!=getLatencySamples())setLatencySamples(latency);}
+void ModularProcessor::timerCallback(){updateLatency();}

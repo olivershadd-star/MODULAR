@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.6.1 — huit emplacements, FM et wavetable en modules — version expérimentale**
+**1.7.0 — quatre effets issus de Surge — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
@@ -29,7 +29,7 @@
 
 **Modular est un instrument de sound design très expérimental.** La source et l’ordre des traitements font partie de la création : certaines combinaisons donnent des textures riches, d’autres un résultat brouillé, excessif ou saturé. Il ne garantit pas un résultat musical avec chaque source et chaque chaîne. Les fichiers personnels importés permettent d’explorer d’autres matières que la banque intégrée.
 
-Modular est un instrument C++17 / JUCE 8.0.6, VST3 et application autonome Windows x64. Une source unique alimente une chaîne de huit emplacements : WAV personnel, banque de 36 excitations, onde interne ou FM à deux opérateurs. Les modules traitent le signal reçu et n’ajoutent pas automatiquement une seconde source.
+Modular est un instrument C++20 / JUCE 8.0.6, VST3 et application autonome Windows x64. Une source unique alimente une chaîne de huit emplacements : WAV personnel, banque de 36 excitations, onde interne ou FM à deux opérateurs. Les modules traitent le signal reçu et n’ajoutent pas automatiquement une seconde source.
 
 ## Interface
 
@@ -118,3 +118,9 @@ Le budget initial passe à huit voix pour les nouveaux instruments ; les queues 
 ## Rack 1.6.0
 
 Huit emplacements libres A–H, 40 320 ordres. Les nouveaux modules FM et Wavetable deviennent sources si aucune source n’est routée en amont, et traitements sinon. Le menu d’entrée distingue explicitement « Aucune : source dans le rack », WAV et onde simple. Une entrée silencieuse ne change jamais de rôle. La wavetable native contient quatre formes interpolées ; l’import de tables externes n’est pas encore disponible. Voir [le guide 1.6.0](docs/MODULES_1_6_0.md).
+
+## Effets Surge 1.7.0
+
+Quatre nouveaux choix : Surge Waveshaper, Surge Treemonster, Surge Rotary et Surge Combulator adapté. Chaque module conserve huit commandes, Mix et Sortie en positions 7/8. Les délais de traitement de Treemonster/Rotary (16 échantillons chacun) sont déclarés à l’hôte. Les sources 1.6 et les projets antérieurs restent compatibles. Voir [le guide](docs/MODULES_1_7_0.md).
+
+La distribution intégrant Surge est sous **GPLv3 ou ultérieure** ; les versions des sources tierces et leurs licences sont incluses. Voir [les crédits](THIRD_PARTY_NOTICES.md).

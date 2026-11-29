@@ -5,9 +5,10 @@
 namespace anks {
 struct Stereo {double left=0,right=0;double mono()const{return (left+right)*.5;}};
 
-enum class ModuleType:int {Empty,Resonator,Filter,Saturation,Granular,Delay,Chorus,FrequencyShifter,SpectralFreeze,SemiModular,RingMod,BitCrusher,Phaser,Comb,Fm,Wavetable};
+enum class ModuleType:int {Empty,Resonator,Filter,Saturation,Granular,Delay,Chorus,FrequencyShifter,SpectralFreeze,SemiModular,RingMod,BitCrusher,Phaser,Comb,Fm,Wavetable,SurgeWaveshaper,SurgeTreemonster,SurgeRotary,SurgeCombulator};
 struct RackBody {double decay=1.5,brightness=.8,position=.2,detune=0,level=0;bool on=true,odd=false;};
 struct RackParameters {
+ double sgThreshold=-60,sgSpeed=.5,sgPitch=0,sgRing=1,sgLow=40,sgHigh=12000,sgDrive=0,sgBias=0,sgAsym=0,sgRate=.7,sgRotor=.6,sgDoppler=.5,sgTremolo=.3,sgWidth=1,sgFrequency=110,sgOffset2=7,sgOffset3=12,sgFeedback=.5,sgNoise=0,sgSpread=.7;int sgShape=0;
  bool inputConnected=true;
  double genTune=0,genRatio=2,genIndex=2,genFeedback=0,genDecay=.6,genSustain=.5,wtPosition=0,wtRate=.3,wtDepth=0,wtColor=12000;
  double shiftFeedback=0,fineHz=0,color=18000,motionRate=.5,motionDepth=0,ringOffset=0,crushJitter=0,crushDither=0,crushDrive=0;int ringShape=0;

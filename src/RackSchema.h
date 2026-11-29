@@ -2,7 +2,7 @@
 #include <array>
 namespace anks {
 struct RackField {const char*id;const char*label;float min,max,step,initial;int group;float skew;};
-inline constexpr std::array<RackField,113> rackFields{{
+inline constexpr std::array<RackField,134> rackFields{{
  {"on","Actif",0.0f,1.0f,1.0f,1.0f,0,1.0f},
  {"mix","Melange",0.0f,1.0f,0.001f,0.8f,0,1.0f},
  {"level","Sortie dB",-24.0f,12.0f,0.1f,0.0f,0,1.0f},
@@ -116,5 +116,26 @@ inline constexpr std::array<RackField,113> rackFields{{
  {"wt_rate","Wavetable mouvement Hz",.02f,10.f,.001f,.3f,115,.4f},
  {"wt_depth","Wavetable mouvement profondeur",0.f,1.f,.001f,0.f,115,.5f},
  {"wt_color","Wavetable couleur Hz",30.f,18000.f,1.f,12000.f,115,.25f},
+ {"sg_threshold","Seuil detection dB",-96.000000f,0.000000f,0.100000f,-60.000000f,117,1.000000f},
+ {"sg_speed","Vitesse suivi",0.000000f,1.000000f,0.001000f,0.500000f,117,1.000000f},
+ {"sg_pitch","Transposition suivie",-24.000000f,24.000000f,0.010000f,0.000000f,117,1.000000f},
+ {"sg_ring","Sinus / Ring",0.000000f,1.000000f,0.001000f,1.000000f,117,1.000000f},
+ {"sg_low","Coupe-bas Hz",20.000000f,2000.000000f,1.000000f,40.000000f,116,0.300000f},
+ {"sg_high","Coupe-haut Hz",200.000000f,18000.000000f,1.000000f,12000.000000f,116,0.300000f},
+ {"sg_drive","Drive fin dB",0.000000f,24.000000f,0.010000f,0.000000f,116,0.500000f},
+ {"sg_shape","Forme Surge",0.000000f,7.000000f,1.000000f,0.000000f,116,1.000000f},
+ {"sg_bias","Biais",-0.500000f,0.500000f,0.001000f,0.000000f,116,1.000000f},
+ {"sg_asym","Asymetrie",-0.800000f,0.800000f,0.001000f,0.000000f,116,1.000000f},
+ {"sg_rate","Rotation Hz",0.050000f,10.000000f,0.001000f,0.700000f,118,0.400000f},
+ {"sg_rotor","Rapport rotor",0.100000f,2.000000f,0.001000f,0.600000f,118,1.000000f},
+ {"sg_doppler","Doppler",0.000000f,1.000000f,0.001000f,0.500000f,118,1.000000f},
+ {"sg_tremolo","Tremolo",0.000000f,1.000000f,0.001000f,0.300000f,118,1.000000f},
+ {"sg_width","Largeur",0.000000f,2.000000f,0.001000f,1.000000f,118,1.000000f},
+ {"sg_frequency","Accord fondamental Hz",30.000000f,2000.000000f,0.100000f,110.000000f,119,0.300000f},
+ {"sg_offset2","Accord peigne 2",-24.000000f,24.000000f,0.010000f,7.000000f,119,1.000000f},
+ {"sg_offset3","Accord peigne 3",-24.000000f,24.000000f,0.010000f,12.000000f,119,1.000000f},
+ {"sg_feedback","Resonance peignes",-0.950000f,0.950000f,0.001000f,0.500000f,119,0.500000f},
+ {"sg_noise","Bruit suivi",0.000000f,1.000000f,0.001000f,0.000000f,119,0.500000f},
+ {"sg_spread","Ecart stereo",0.000000f,1.000000f,0.001000f,0.700000f,119,1.000000f},
 }};
 }
