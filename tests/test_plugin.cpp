@@ -35,7 +35,7 @@ void checkWindowLayout(ModularProcessor&p,bool extra=false){
 }
 int runTests(){
  juce::ScopedJuceInitialiser_GUI init;
- auto p=std::make_unique<ModularProcessor>();set(*p,"rack_on",0);p->prepareToPlay(48000,512);
+ auto p=std::make_unique<ModularProcessor>();check(get(*p,"polyphony")==8,"new instrument does not default to eight voices");set(*p,"rack_on",0);p->prepareToPlay(48000,512);
  set(*p,"edit",0);p->editBodyParameter(1,0.25f);check(std::abs(get(*p,"a_brightness")-0.25f)<0.001f,"A edit");check(get(*p,"b_brightness")>0.5f,"B changed while editing A");
  set(*p,"edit",1);p->editBodyParameter(1,0.7f);check(std::abs(get(*p,"a_brightness")-0.25f)<0.001f,"A changed while editing B");
  set(*p,"edit",2);check(get(*p,"a_brightness")!=get(*p,"b_brightness"),"link activation destroyed difference");p->editBodyParameter(1,0.35f);check(std::abs(get(*p,"a_brightness")-get(*p,"b_brightness"))<1e-7f,"linked edit");
@@ -104,6 +104,7 @@ int runTests(){
   check(image.getPixelAt(0,0)==juce::Colour(0xff111114),"software preview did not paint editor background");
   juce::File fileOut{juce::String(preview)};fileOut.deleteFile();auto stream=fileOut.createOutputStream();check(stream!=nullptr,"preview output");check(juce::PNGImageFormat{}.writeImageToStream(image,*stream),"preview rendering");
  }
+ {juce::MemoryBlock voices16;set(*q,"polyphony",16);q->getStateInformation(voices16);set(*p,"polyphony",8);p->setStateInformation(voices16.getData(),int(voices16.getSize()));check(get(*p,"polyphony")==16,"explicit saved 16-voice project was changed");}
  // New controls must not shift any pre-1.5 parameter, including polyphony.
  for(int i=1;i<=6;++i)for(size_t j=74;j<anks::rackFields.size();++j)check(p->state.getParameter("m"+juce::String(i)+"_"+anks::rackFields[j].id)->getParameterIndex()>p->state.getParameter("polyphony")->getParameterIndex(),"new control inserted before existing parameters");
  recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-v14",".ankschain");check(p->saveRecipe(recipe,false),"save v4 fixture");{auto x=juce::XmlDocument::parse(recipe);x->setAttribute("schema",4);for(auto*e=x->getFirstChildElement();e;){auto*next=e->getNextElement();auto id=e->getStringAttribute("id");bool added=false;for(size_t j=74;j<anks::rackFields.size();++j)added=added||id.endsWith("_"+juce::String(anks::rackFields[j].id));if(added)x->removeChildElement(e,true);e=next;}check(recipe.replaceWithText(x->toString()),"write v4 fixture");}

@@ -69,7 +69,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout(){
  add("fm_amp_sustain","FM volume maintien",0.0f,1.0f,0.001f,1.0f,1.0f);
  for(int i=4;i<6;++i){auto prefix="m"+juce::String(i+1)+"_",title="Instance "+juce::String(i+1)+" ";l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{prefix+"type",1},title+"module",juce::StringArray{"Vide","Double corps","Filtre / EQ","Saturation","Granulaire","Delay","Chorus","Decalage de frequence","Freeze spectral","Semi-modulaire","Ring mod","Bitcrusher","Phaser","Peigne / Comb"},0));for(size_t j=0;j<70;++j){auto&f=anks::rackFields[j];add(prefix+f.id,title+f.label,f.min,f.max,f.step,f.initial,f.skew);}}
  for(int i=0;i<6;++i)for(size_t j=70;j<74;++j){auto&f=anks::rackFields[j];add("m"+juce::String(i+1)+"_"+f.id,"Instance "+juce::String(i+1)+" "+f.label,f.min,f.max,f.step,f.initial,f.skew);}
- l.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{"polyphony",1},"Polyphonie",1,16,16));
+ l.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{"polyphony",1},"Polyphonie",1,16,8));
  // New controls are appended after polyphony: every pre-1.5 parameter index is stable.
  for(int i=0;i<6;++i)for(size_t j=74;j<anks::rackFields.size();++j){auto&f=anks::rackFields[j];add("m"+juce::String(i+1)+"_"+f.id,"Instance "+juce::String(i+1)+" "+f.label,f.min,f.max,f.step,f.initial,f.skew);}
  return l;
@@ -129,7 +129,7 @@ juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes,const juc
 juce::String ModularProcessor::loadFactory(int index){int size=0;auto*data=anks::factory::bytes(index,size);if(!data||size<=0)return "Excitation interne absente.";auto error=loadSampleBytes(juce::MemoryBlock(data,size),anks::factory::name(index));if(error.isEmpty()){auto*p=state.getParameter("root");p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(float(anks::factory::root(index))));p->endChangeGesture();}return error;}
 juce::String ModularProcessor::sampleLabel(){const juce::ScopedLock lock(sampleStateLock);return sourceName;}
 void ModularProcessor::getStateInformation(juce::MemoryBlock&dest){
- auto snapshot=state.copyState();snapshot.setProperty("anksSuiteSchema",5,nullptr);snapshot.setProperty("instrumentVersion","1.5.0",nullptr);{const juce::ScopedLock lock(sampleStateLock);snapshot.setProperty("sourceName",sourceName,nullptr);snapshot.setProperty("audioBase64",sourceBytes.toBase64Encoding(),nullptr);}
+ auto snapshot=state.copyState();snapshot.setProperty("anksSuiteSchema",5,nullptr);snapshot.setProperty("instrumentVersion","1.5.1",nullptr);{const juce::ScopedLock lock(sampleStateLock);snapshot.setProperty("sourceName",sourceName,nullptr);snapshot.setProperty("audioBase64",sourceBytes.toBase64Encoding(),nullptr);}
  auto xml=snapshot.createXml();copyXmlToBinary(*xml,dest);
 }
 void ModularProcessor::setStateInformation(const void*data,int size){restoreState(data,size);}
@@ -141,7 +141,7 @@ bool ModularProcessor::restoreState(const void*data,int size){
  const auto encoded=tree.getProperty("audioBase64").toString();
  if(encoded.isNotEmpty()&&(!bytes.fromBase64Encoding(encoded)||decode(bytes,s).isNotEmpty()))return false;
  // Append missing new parameters; a legacy state always retains the classic motor.
- for(auto*param:getParameters())if(auto*ranged=dynamic_cast<juce::RangedAudioParameter*>(param))if(!tree.getChildWithProperty("id",ranged->paramID).isValid()){juce::ValueTree v("PARAM");v.setProperty("id",ranged->paramID,nullptr);v.setProperty("value",ranged->paramID=="rack_on"?0.f:ranged->convertFrom0to1(ranged->getDefaultValue()),nullptr);tree.addChild(v,-1,nullptr);}
+ for(auto*param:getParameters())if(auto*ranged=dynamic_cast<juce::RangedAudioParameter*>(param))if(!tree.getChildWithProperty("id",ranged->paramID).isValid()){juce::ValueTree v("PARAM");v.setProperty("id",ranged->paramID,nullptr);v.setProperty("value",ranged->paramID=="rack_on"?0.f:ranged->paramID=="polyphony"?16.f:ranged->convertFrom0to1(ranged->getDefaultValue()),nullptr);tree.addChild(v,-1,nullptr);}
  const juce::ScopedLock lock(getCallbackLock());const juce::ScopedLock metadataLock(sampleStateLock);engine.panic();source=std::move(s);engine.sample=source.get();freePpq=0;sourceBytes=std::move(bytes);sourceName=tree.getProperty("sourceName","Impact synthetique interne").toString();tree.removeProperty("audioBase64",nullptr);tree.removeProperty("sourceName",nullptr);state.replaceState(tree);return true;
 }
 bool ModularProcessor::savePreset(const juce::File&file){juce::MemoryBlock data;getStateInformation(data);return file.replaceWithData(data.getData(),data.getSize());}

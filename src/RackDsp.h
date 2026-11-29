@@ -35,40 +35,41 @@ public:
  void setSpectralPhase(int phase){freeze.setHopPhase(phase);}
  bool isSuspended()const{return sleeping;}
  void setGate(bool gate){semi.setGate(gate);}
- void prepare(double sr,bool right=false){shifter.prepare(sr);freeze.prepare();semi.prepare(sr);rightChannel=right;rate=sr;slew=1-std::exp(-1/(sr*.01));grainSlew=1-std::exp(-16/(sr*.01));dcCoefficient=1-std::exp(-2*pi*10/sr);for(auto&r:body)r.prepare(sr);history.prepare(size_t(sr*2.1)+8);reset();}
+ void prepare(double sr,bool right=false){tangent=&TangentTable::shared();shifter.prepare(sr);freeze.prepare();semi.prepare(sr);rightChannel=right;rate=sr;slew=1-std::exp(-1/(sr*.01));grainSlew=1-std::exp(-16/(sr*.01));dcCoefficient=1-std::exp(-2*pi*10/sr);neutralColor=1-std::exp(-2*pi*std::min(18000.,sr*.45)/sr);neutralHp=1-std::exp(-2*pi*20/sr);for(auto&r:body)r.prepare(sr);history.prepare(size_t(sr*2.1)+8);reset();}
  void reset(){sleeping=false;shifter.reset();if(params.type==8)freeze.reset();semi.reset();if(params.type==1)for(auto&r:body)r.reset();for(auto&e:eq)e.reset();history.reset();for(auto&g:grains)g.active=false;grainCount=0;dryHistoryRemaining=0;bodySleeping.fill(false);colorState=hpState=dcState=0;colorWet=hpWet=0;captureBlend=0;motionSin=0;motionCos=1;motionCounter=0;motionRenorm=0;fxPhase=0;fxCoefficients.fill(0);bias=asym=ringOffset=ringShape=0;morph=0;filterFollowState=0;filterModeFade=0;lastFilterOut=0;sv1=sv2=toneState=0;phase=0;fxSin=0;fxCos=1;fxState.fill(0);fxFeedbackState=fxHeld=0;fxCounter=0;fxRenorm=0;spawn=0;grainControlCounter=0;firstGrain=true;random=0x9182ab31u;}
  void configure(const RackParameters&p,double hz,double bpm,double ppq,bool first=false,bool updateClock=true,const RackModule*tuningReference=nullptr){
   const bool resume=sleeping&&p.on&&p.type!=0;
   if(resume){reset();first=true;}
   if(p.type!=params.type){reset();if(p.type==8)freeze.reset();if(p.type==1)for(auto&r:body)r.reset();first=true;}
+  if(p.type==0||(!p.on&&(first||sleeping))){params=p;wet=target=0;sleeping=true;return;}
   if(!first&&p.type==2&&params.type==2&&p.filterMode!=params.filterMode){filterModeFade=std::max(1,int(rate*.003));filterModeFadeLength=filterModeFade;filterModeFrom=lastFilterOut;if(params.filterMode==4)sv1=sv2=0;}
   std::array<bool,2>tuneBody{};
   if(p.type==1)for(size_t i=0;i<2;++i){const auto&a=p.body[i];const auto&b=params.body[i];const bool waking=p.body[i].on&&bodySleeping[i];if(waking){body[i].reset();bodySleeping[i]=false;}tuneBody[i]=waking||first||hz!=frequency||a.decay!=b.decay||a.brightness!=b.brightness||a.position!=b.position||a.detune!=b.detune||a.odd!=b.odd;}
-  const bool updateEq=first||p.type!=params.type||p.filterMode!=params.filterMode||p.eqFrequency!=params.eqFrequency||p.eqGain!=params.eqGain||p.eqQ!=params.eqQ||p.eqShift!=params.eqShift||p.eqWidth!=params.eqWidth;
-  if(first||p.fxFrequency!=params.fxFrequency||p.fineHz!=params.fineHz||p.motionDepth!=params.motionDepth||p.rate!=params.rate||p.type!=params.type){double f=(p.type==12||p.type==6)?p.rate:p.fxFrequency+p.fineHz;fxStep=f/rate;double a=2*pi*std::min(f,rate*.45)/rate;fxRotateSin=std::sin(a);fxRotateCos=std::cos(a);}
-  if(first||p.motionRate!=params.motionRate){double a=2*pi*p.motionRate/rate;motionRotateSin=std::sin(a);motionRotateCos=std::cos(a);}
-  if(first||p.color!=params.color)colorTarget=1-std::exp(-2*pi*std::clamp(p.color,30.,rate*.45)/rate);
+  const bool updateEq=p.type==2&&p.filterMode==4&&(first||p.type!=params.type||p.filterMode!=params.filterMode||p.eqFrequency!=params.eqFrequency||p.eqGain!=params.eqGain||p.eqQ!=params.eqQ||p.eqShift!=params.eqShift||p.eqWidth!=params.eqWidth);
+  if((p.type==6||p.type==10||p.type==12)&&(first||p.fxFrequency!=params.fxFrequency||p.fineHz!=params.fineHz||p.motionDepth!=params.motionDepth||p.rate!=params.rate||p.type!=params.type)){double f=(p.type==12||p.type==6)?p.rate:p.fxFrequency+p.fineHz;fxStep=f/rate;double a=2*pi*std::min(f,rate*.45)/rate;fxRotateSin=std::sin(a);fxRotateCos=std::cos(a);}
+  if((p.type==7||p.type==10||p.type==13)&&p.motionDepth!=0&&(first||params.motionDepth==0||p.motionRate!=params.motionRate)){double a=2*pi*p.motionRate/rate;motionRotateSin=std::sin(a);motionRotateCos=std::cos(a);}
+  if((p.type==7||p.type==8||p.type==10||p.type==11||p.type==13)&&(first||p.color!=params.color))colorTarget=p.color>=18000?neutralColor:1-std::exp(-2*pi*std::clamp(p.color,30.,rate*.45)/rate);
   const double hp=p.type==8?p.freezeHighpass:p.inputHighpass,oldHp=params.type==8?params.freezeHighpass:params.inputHighpass;
-  if(first||hp!=oldHp)hpTarget=1-std::exp(-2*pi*std::clamp(hp,20.,rate*.4)/rate);
-  if(first||p.crushDrive!=params.crushDrive)crushDriveTarget=dbGain(p.crushDrive);
-  if(first||p.freezeAttack!=params.freezeAttack)captureAttack=p.freezeAttack<=0?1:1-std::exp(-1/(rate*p.freezeAttack));
-  if(first||p.freezeRelease!=params.freezeRelease)captureRelease=p.freezeRelease<=0?1:1-std::exp(-1/(rate*p.freezeRelease));
-  if(first||p.chorusWidth!=params.chorusWidth){double a=rightChannel?p.chorusWidth*pi*.5:0;chorusSin=std::sin(a);chorusCos=std::cos(a);}
-  if(first||p.phaserStereo!=params.phaserStereo){double a=rightChannel?p.phaserStereo*pi:0;phaserSin=std::sin(a);phaserCos=std::cos(a);}
-  if(p.type==13)combTarget=rate/std::clamp(p.fxFrequency+p.fineHz,20.,4000.);
+  if((p.type==3||p.type==5||p.type==8)&&(first||hp!=oldHp))hpTarget=hp<=20?neutralHp:1-std::exp(-2*pi*std::clamp(hp,20.,rate*.4)/rate);
+  if(p.type==11&&(first||p.crushDrive!=params.crushDrive))crushDriveTarget=p.crushDrive==0?1:dbGain(p.crushDrive);
+  if(p.type==8&&(first||p.freezeAttack!=params.freezeAttack))captureAttack=p.freezeAttack<=0?1:1-std::exp(-1/(rate*p.freezeAttack));
+  if(p.type==8&&(first||p.freezeRelease!=params.freezeRelease))captureRelease=p.freezeRelease<=0?1:1-std::exp(-1/(rate*p.freezeRelease));
+  if(p.type==6&&(first||p.chorusWidth!=params.chorusWidth)){double a=rightChannel?p.chorusWidth*pi*.5:0;chorusSin=std::sin(a);chorusCos=std::cos(a);}
+  if(p.type==12&&(first||p.phaserStereo!=params.phaserStereo)){double a=rightChannel?p.phaserStereo*pi:0;phaserSin=std::sin(a);phaserCos=std::cos(a);}
+  if(p.type==13&&(first||p.fxFrequency!=params.fxFrequency||p.fineHz!=params.fineHz))combTarget=rate/std::clamp(p.fxFrequency+p.fineHz,20.,4000.);
   if(p.type==10&&p.ringShape!=params.ringShape&&p.ringShape!=0){fxPhase=std::atan2(fxSin,fxCos)/(2*pi);fxPhase-=std::floor(fxPhase);}
   frequency=hz;
-  if(first||p.fxBits!=params.fxBits)fxScale=std::exp2(p.fxBits-1);
-  if(first||p.drive!=params.drive)driveTarget=dbGain(p.drive);
-  if(first||p.level!=params.level)levelTarget=dbGain(p.level);
-  if(first||p.tone!=params.tone)toneTarget=1-std::exp(-2*pi*std::clamp(p.tone,30.,rate*.45)/rate);
-  for(size_t i=0;i<2;++i)if(first||p.body[i].level!=params.body[i].level)bodyLevelTarget[i]=dbGain(p.body[i].level);
+  if(p.type==11&&(first||p.fxBits!=params.fxBits))fxScale=std::exp2(p.fxBits-1);
+  if(p.type==3&&(first||p.drive!=params.drive))driveTarget=dbGain(p.drive);
+  if(first||p.level!=params.level)levelTarget=p.level==0?1:dbGain(p.level);
+  if((p.type==3||p.type==5)&&(first||p.tone!=params.tone))toneTarget=1-std::exp(-2*pi*std::clamp(p.tone,30.,rate*.45)/rate);
+  if(p.type==1)for(size_t i=0;i<2;++i)if(first||p.body[i].level!=params.body[i].level)bodyLevelTarget[i]=p.body[i].level==0?1:dbGain(p.body[i].level);
   params=p;if(p.type==9)semi.configure(p);
   if(p.type==1)for(size_t i=0;i<2;++i)if(tuneBody[i]){if(tuningReference){body[i].adoptTuning(tuningReference->body[i]);continue;}const auto&b=p.body[i];BodyParameters bp;bp.decay=b.decay;bp.brightness=b.brightness;bp.position=b.position;bp.detune=b.detune;bp.odd=b.odd;body[i].tune(hz*std::exp2(b.detune/1200),bp);}
   if(updateEq&&p.type==2&&p.filterMode==4)for(size_t i=0;i<4;++i)eq[i].configure(rate,p.eqFrequency[i]*std::exp2(p.eqShift/12),p.eqGain[i],p.eqQ[i]/p.eqWidth);
-  for(size_t i=0;i<2;++i){bodyEnabledTarget[i]=p.body[i].on?1:0;if(first){bodyLevel[i]=bodyLevelTarget[i];bodyEnabled[i]=bodyEnabledTarget[i];}}
-  speed=p.lfoSync?bpm/(60*p.lfoBeats):p.lfoRate;if(p.lfoSync&&updateClock)phase=ppq/p.lfoBeats-std::floor(ppq/p.lfoBeats);
-  target=p.on&&p.type!=0?1:0;if(first){wet=target;toneCoefficient=toneTarget;colorCoefficient=colorTarget;hpCoefficient=hpTarget;colorWet=p.color<18000?1:0;hpWet=hp>20?1:0;bias=p.distoBias;asym=p.distoAsym;ringOffset=p.ringOffset;ringShape=p.ringShape;morph=p.filterMorph;crushDrive=crushDriveTarget;grainSize=p.grainSize;grainDensity=p.density;grainPosition=p.position;grainScatter=p.scatter;mix=p.mix;balance=p.balance;cutoff=p.cutoff;drive=dbGain(p.drive);level=dbGain(p.level);delay=p.type==13?combTarget:p.time*rate;sleeping=target==0;if(resume)wet=0;}
+  if(p.type==1)for(size_t i=0;i<2;++i){bodyEnabledTarget[i]=p.body[i].on?1:0;if(first){bodyLevel[i]=bodyLevelTarget[i];bodyEnabled[i]=bodyEnabledTarget[i];}}
+  if(p.type==2){speed=p.lfoSync?bpm/(60*p.lfoBeats):p.lfoRate;if(p.lfoSync&&updateClock)phase=ppq/p.lfoBeats-std::floor(ppq/p.lfoBeats);}
+  target=p.on&&p.type!=0?1:0;if(first){wet=target;toneCoefficient=toneTarget;colorCoefficient=colorTarget;hpCoefficient=hpTarget;colorWet=p.color<18000?1:0;hpWet=hp>20?1:0;bias=p.distoBias;asym=p.distoAsym;ringOffset=p.ringOffset;ringShape=p.ringShape;morph=p.filterMorph;crushDrive=crushDriveTarget;grainSize=p.grainSize;grainDensity=p.density;grainPosition=p.position;grainScatter=p.scatter;mix=p.mix;balance=p.balance;cutoff=p.cutoff;drive=driveTarget;level=levelTarget;delay=p.type==13?combTarget:p.time*rate;sleeping=target==0;if(resume)wet=0;}
  }
  double next(double x){
   if(params.type==0||sleeping)return x;
@@ -84,7 +85,7 @@ public:
     cutoff+=slew*(params.cutoff-cutoff);
     double modulation=0;if(params.lfoDepth!=0){double lfo=params.lfoShape==1?1-4*std::abs(oldPhase-.5):std::sin(2*pi*oldPhase);modulation=params.lfoDepth*lfo;}
     if(params.filterFollow!=0){filterFollowState+=slew*(std::min(1.,std::abs(x))-filterFollowState);modulation+=params.filterFollow*filterFollowState;}
-    double fc=std::clamp(modulation==0?cutoff:cutoff*std::exp2(modulation),20.,rate*.45),g=std::tan(pi*fc/rate),k=1/std::max(.5,params.q),a1=1/(1+g*(g+k));
+    double fc=std::clamp(modulation==0?cutoff:cutoff*std::exp2(modulation),20.,rate*.45),g=tangent->at(fc/rate),k=1/std::max(.5,params.q),a1=1/(1+g*(g+k));
     double v1=a1*(sv1+g*(x-sv2)),v2=sv2+g*v1;sv1=2*v1-sv1;sv2=2*v2-sv2;
     const double responses[]={v2,x-k*v1-v2,v1,x-k*v1};int mode=std::clamp(params.filterMode,0,3);y=responses[mode];
     morph+=slew*(params.filterMorph-morph);if(std::abs(morph)>1e-7){int alternate=(mode+(morph>0?1:2))%3;y+=std::abs(morph)*(responses[alternate]-y);}break;}
@@ -148,6 +149,7 @@ public:
   return std::clamp(x+wet*(mix*(y-x)+(level-1)*(x+mix*(y-x))),-16.,16.);
  }
 private:
+ const TangentTable*tangent=nullptr;
  double shape(double x)const{if(params.distoMode==1)return std::clamp(x,-1.,1.);if(params.distoMode==2){double p=(x+1)*.25;p-=std::floor(p);return 1-std::abs(4*p-2);}return std::tanh(x);}
  double highpass(double x){double hp=params.type==8?params.freezeHighpass:params.inputHighpass;if(hp<=20&&hpWet==0){hpState=x;return x;}hpWet+=slew*((hp>20?1.:0.)-hpWet);if(hpWet<1e-7){hpWet=0;hpState=x;return x;}hpCoefficient+=slew*(hpTarget-hpCoefficient);hpState+=hpCoefficient*(x-hpState);return x-hpWet*hpState;}
  double colorize(double x){if(params.color>=18000&&colorWet==0){colorState=x;return x;}colorWet+=slew*((params.color<18000?1.:0.)-colorWet);if(colorWet<1e-7){colorWet=0;colorState=x;return x;}colorCoefficient+=slew*(colorTarget-colorCoefficient);colorState+=colorCoefficient*(x-colorState);return x+colorWet*(colorState-x);}
@@ -155,7 +157,7 @@ private:
  void advanceFx(){double s=fxSin*fxRotateCos+fxCos*fxRotateSin;fxCos=fxCos*fxRotateCos-fxSin*fxRotateSin;fxSin=s;if((++fxRenorm&4095)==0){double inv=1/std::sqrt(std::max(1e-20,fxSin*fxSin+fxCos*fxCos));fxSin*=inv;fxCos*=inv;}}
  std::array<double,6>fxCoefficients{},fxState{};std::array<bool,2>bodySleeping{};int dryHistoryRemaining=0,grainCount=0,motionCounter=0,filterModeFade=0,filterModeFadeLength=1;double filterModeFrom=0,lastFilterOut=0;unsigned motionRenorm=0;
  double combTarget=100,fxStep=0,fxPhase=0,motionSin=0,motionCos=1,motionRotateSin=0,motionRotateCos=1,chorusSin=0,chorusCos=1,phaserSin=0,phaserCos=1;
- double dcCoefficient=.001,colorState=0,colorWet=0,colorCoefficient=1,colorTarget=1,hpState=0,hpWet=0,hpCoefficient=0,hpTarget=0,dcState=0,bias=0,asym=0,ringOffset=0,ringShape=0,morph=0,filterFollowState=0,crushDrive=1,crushDriveTarget=1,captureBlend=0,captureAttack=1,captureRelease=1;
+ double neutralColor=1,neutralHp=0,dcCoefficient=.001,colorState=0,colorWet=0,colorCoefficient=1,colorTarget=1,hpState=0,hpWet=0,hpCoefficient=0,hpTarget=0,dcState=0,bias=0,asym=0,ringOffset=0,ringShape=0,morph=0,filterFollowState=0,crushDrive=1,crushDriveTarget=1,captureBlend=0,captureAttack=1,captureRelease=1;
  double fxSin=0,fxCos=1,fxRotateSin=0,fxRotateCos=1,fxCoefficient=0,fxFeedbackState=0,fxHeld=0,fxScale=512;int fxCounter=0;unsigned fxRenorm=0;
  double rand01(){random^=random<<13;random^=random>>17;random^=random<<5;return random/4294967295.;}
  double driveTarget=2,levelTarget=1,toneCoefficient=.5,toneTarget=.5;std::array<double,2>bodyLevel{{1,1}},bodyLevelTarget{{1,1}},bodyEnabled{{1,1}},bodyEnabledTarget{{1,1}};

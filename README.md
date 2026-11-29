@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.5.0 — modules enrichis, huit emplacements de commandes et calculs optimisés — version expérimentale**
+**1.5.1 — huit voix par défaut et coût audio affiné — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
@@ -43,7 +43,7 @@ Le compteur Audio indique le temps de calcul par rapport au budget du bloc. Pic 
 
 ## Charge et polyphonie
 
-Le menu **Polyphonie** du panneau inférieur limite le nombre de voix complètes calculées, de 1 à 16. Le compteur inclut les notes et leurs queues. Commencer par **8**, ou **4** avec une chaîne lourde sur un PC modeste, puis comparer avec les mêmes réglages audio. La valeur initiale reste 16 et les anciens projets sans ce réglage retrouvent 16 : aucune réduction cachée de leur capacité.
+Le menu **Polyphonie** du panneau inférieur limite le nombre de voix complètes calculées, de 1 à 16. Le compteur inclut les notes et leurs queues. Commencer par **8**, ou **4** avec une chaîne lourde sur un PC modeste, puis comparer avec les mêmes réglages audio. Les nouveaux instruments démarrent à **8 voix**. Un projet qui enregistre 4, 8 ou 16 conserve son choix. Les très anciens projets sans ce réglage retrouvent 16 pour préserver leur capacité initiale.
 
 Les nouveaux déclenchements remplacent en priorité une voix relâchée, puis la plus ancienne. Une transition de 3 ms relie sa dernière contribution à la nouvelle voix. Réduire la limite peut donc raccourcir des queues, y compris un freeze audible. Il n’y a pas de seconde chaîne complète ajoutée pendant le fondu.
 
@@ -110,3 +110,7 @@ Peigne : accord fin, amortissement et mouvement ; ring mod : formes sinus/triang
 Les nouveaux contrôles démarrent au neutre pour les anciens projets. Les IDs et indices des paramètres existants restent conservés ; les nouveaux paramètres sont ajoutés à la fin. Les créations et recettes anciennes restent chargeables. Les recettes 1.5 utilisent le schéma 5, que les versions antérieures ne savent pas nécessairement lire.
 
 Pour découvrir le peigne : essayer un Mix proche de 50 %, puis monter progressivement le feedback et jouer sur l’amortissement. À 100 % traité et feedback nul, il reste un retard pur. Le dither produit volontairement du bruit quand on le monte ; il est nul au départ. Les réglages extrêmes restent expérimentaux et peuvent saturer les traitements suivants.
+
+## Optimisation 1.5.1
+
+Le budget initial passe à huit voix pour les nouveaux instruments ; les queues comptent toujours. Les réglages sauvegardés ne sont pas remplacés. Les préparations inutiles des emplacements vides/OFF et des fonctions non utilisées sont évitées, et la fréquence de note n’est plus recalculée pour chaque étage de la même voix. Le filtre et le semi-modulaire ont des chemins de calcul plus rapides, vérifiés numériquement contre les précédents. Aucun réglage du rack n’est retiré. Voir [les mesures et précisions](docs/PERFORMANCES_1_5_1.md).

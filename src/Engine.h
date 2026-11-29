@@ -72,14 +72,14 @@ struct Voice{
   random=uint32_t(n+1)*747796405u+uint32_t(ch);for(auto&r:bodies)r.reset();bend=pitch;params=p;legacyPending=p.rack.enabled;legacyInitial=p.body;legacyNote=note+bend;
   input=dbGain(p.inputDb);mix=p.bodyMix;balance=p.balance;filterWet=p.filterOn?1:0;driveWet=p.driveOn?1:0;bodyWet=p.bodiesOn?1:0;drive=dbGain(p.driveDb);
   for(size_t i=0;i<2;++i){level[i]=dbGain(p.body[i].levelDb);enabled[i]=p.body[i].enabled?1:0;}
-  fm.reset();fm.configure(midiHz(note+bend),p.fm,p.attack,p.release,velocity,true);tailAge=0;targets();filterCoefficient=filterTarget;refresh();oscPhase=0;for(size_t i=0;i<rackSlotCount;++i){rackModules[i].setSpectralPhase(int((p.spectralClock+uint64_t(spectralPhase)+i*37)&255));rackModules[i].reset();rackModules[i].configure(p.rack.modules[i],midiHz(note+bend),p.rack.clockRunning?p.rack.bpm:0,p.rack.ppq,true);}
+  const double hz=midiHz(note+bend);fm.reset();fm.configure(hz,p.fm,p.attack,p.release,velocity,true);tailAge=0;targets();filterCoefficient=filterTarget;refresh();oscPhase=0;for(size_t i=0;i<rackSlotCount;++i){rackModules[i].setSpectralPhase(int((p.spectralClock+uint64_t(spectralPhase)+i*37)&255));rackModules[i].reset();rackModules[i].configure(p.rack.modules[i],hz,p.rack.clockRunning?p.rack.bpm:0,p.rack.ppq,true);}
  }
  void apply(const Parameters&p){
-  bool dirty=!(params.body[0]==p.body[0])||!(params.body[1]==p.body[1])||params.rack.enabled!=p.rack.enabled;params=p;targets();if(dirty)refresh();if(p.fm.enabled)fm.configure(midiHz(note+bend),p.fm,p.attack,p.release,velocity);
+  bool dirty=!(params.body[0]==p.body[0])||!(params.body[1]==p.body[1])||params.rack.enabled!=p.rack.enabled;params=p;targets();if(dirty)refresh();const double hz=(p.fm.enabled||p.rack.enabled)?midiHz(note+bend):0;if(p.fm.enabled)fm.configure(hz,p.fm,p.attack,p.release,velocity);
   step=(sample?sample->rate/rate:1)*std::exp2((note+bend-params.root)/12);
-  if(p.rack.enabled)for(size_t i=0;i<rackSlotCount;++i){rackModules[i].setSpectralPhase(int((p.spectralClock+uint64_t(spectralPhase)+i*37)&255));rackModules[i].configure(p.rack.modules[i],midiHz(note+bend),p.rack.clockRunning?p.rack.bpm:0,p.rack.ppq);}
+  if(p.rack.enabled)for(size_t i=0;i<rackSlotCount;++i){rackModules[i].setSpectralPhase(int((p.spectralClock+uint64_t(spectralPhase)+i*37)&255));rackModules[i].configure(p.rack.modules[i],hz,p.rack.clockRunning?p.rack.bpm:0,p.rack.ppq);}
  }
- void pitch(double semitones){bend=semitones;refresh();if(params.fm.enabled)fm.configure(midiHz(note+bend),params.fm,params.attack,params.release,velocity);if(params.rack.enabled)for(size_t i=0;i<rackSlotCount;++i)rackModules[i].configure(params.rack.modules[i],midiHz(note+bend),params.rack.clockRunning?params.rack.bpm:0,params.rack.ppq,false,false);}
+ void pitch(double semitones){bend=semitones;refresh();const double hz=(params.fm.enabled||params.rack.enabled)?midiHz(note+bend):0;if(params.fm.enabled)fm.configure(hz,params.fm,params.attack,params.release,velocity);if(params.rack.enabled)for(size_t i=0;i<rackSlotCount;++i)rackModules[i].configure(params.rack.modules[i],hz,params.rack.clockRunning?params.rack.bpm:0,params.rack.ppq,false,false);}
  void release(){held=false;}
  Stereo nextStereo(){
   if(!active)return {};

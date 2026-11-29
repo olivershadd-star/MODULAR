@@ -1,4 +1,5 @@
 #pragma once
+#include "ControlMath.h"
 #include <array>
 #include <cstdint>
 #include <complex>
@@ -83,10 +84,10 @@ public:
   follow+=(std::abs(x)-follow)*followStep;
   double cutoffMod=0,ampMod=0;
   for(int r=0;r<2;++r){double source=p.smSource[size_t(r)]==1?wave:p.smSource[size_t(r)]==2?env:p.smSource[size_t(r)]==3?std::min(1.,follow):0;double value=source*p.smAmount[size_t(r)];if(p.smDestination[size_t(r)]==0)cutoffMod+=value*5;else ampMod+=value;}
-  double target=std::clamp(p.smCutoff*std::exp2(std::clamp(cutoffMod,-10.,10.)),20.,rate*.4);frequency+=(target-frequency)*cutoffStep;
+  double target=std::clamp(p.smCutoff*(cutoffMod==0?1:std::exp2(std::clamp(cutoffMod,-10.,10.))),20.,rate*.4);frequency+=(target-frequency)*cutoffStep;
   double g=std::tan(pi*frequency/rate),k=2-1.9*p.smResonance,c=1/(1+g*(g+k));
   auto filter=[&](double in,double&s1,double&s2){double v1=c*(s1+g*(in-s2)),v2=s2+g*v1;s1=2*v1-s1;s2=2*v2-s2;return p.smHighpass?in-k*v1-v2:v2;};
-  double y=filter(std::tanh(x*driveGain),a1,a2);y=filter(y,b1,b2);
+  double y=filter(softClip(x*driveGain),a1,a2);y=filter(y,b1,b2);
   double amplitude=std::clamp((p.smDrone?1.:env)+ampMod,0.,1.);return y*amplitude;
  }
 };
