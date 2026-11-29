@@ -2,7 +2,7 @@
 #include <array>
 namespace anks {
 struct RackField {const char*id;const char*label;float min,max,step,initial;int group;float skew;};
-inline constexpr std::array<RackField,103> rackFields{{
+inline constexpr std::array<RackField,113> rackFields{{
  {"on","Actif",0.0f,1.0f,1.0f,1.0f,0,1.0f},
  {"mix","Melange",0.0f,1.0f,0.001f,0.8f,0,1.0f},
  {"level","Sortie dB",-24.0f,12.0f,0.1f,0.0f,0,1.0f},
@@ -106,5 +106,15 @@ inline constexpr std::array<RackField,103> rackFields{{
  {"freeze_release","Fondu liberation s",0.0f,1.0f,0.001f,0.0f,8,0.5f},
  {"freeze_hp","Coupe-bas freeze Hz",20.0f,2000.0f,1.0f,20.0f,8,0.3f},
  {"shift_feedback","Feedback shifter",-0.8f,0.8f,0.001f,0.0f,7,1.0f},
+ {"gen_tune","Accord demi-tons",-24.f,24.f,.01f,0.f,114,1.f},
+ {"gen_ratio","FM rapport",.125f,16.f,.001f,2.f,114,.5f},
+ {"gen_index","FM / entree intensite",0.f,12.f,.001f,2.f,114,.5f},
+ {"gen_feedback","FM feedback",0.f,.95f,.001f,0.f,114,.5f},
+ {"gen_decay","FM declin modulation s",.005f,8.f,.001f,.6f,114,.4f},
+ {"gen_sustain","FM maintien modulation",0.f,1.f,.001f,.5f,114,1.f},
+ {"wt_position","Wavetable position",0.f,1.f,.001f,0.f,115,1.f},
+ {"wt_rate","Wavetable mouvement Hz",.02f,10.f,.001f,.3f,115,.4f},
+ {"wt_depth","Wavetable mouvement profondeur",0.f,1.f,.001f,0.f,115,.5f},
+ {"wt_color","Wavetable couleur Hz",30.f,18000.f,1.f,12000.f,115,.25f},
 }};
 }

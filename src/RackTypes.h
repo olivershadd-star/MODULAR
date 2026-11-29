@@ -1,12 +1,15 @@
 #pragma once
 #include <array>
 #include <algorithm>
+#include <vector>
 namespace anks {
 struct Stereo {double left=0,right=0;double mono()const{return (left+right)*.5;}};
 
-enum class ModuleType:int {Empty,Resonator,Filter,Saturation,Granular,Delay,Chorus,FrequencyShifter,SpectralFreeze,SemiModular,RingMod,BitCrusher,Phaser,Comb};
+enum class ModuleType:int {Empty,Resonator,Filter,Saturation,Granular,Delay,Chorus,FrequencyShifter,SpectralFreeze,SemiModular,RingMod,BitCrusher,Phaser,Comb,Fm,Wavetable};
 struct RackBody {double decay=1.5,brightness=.8,position=.2,detune=0,level=0;bool on=true,odd=false;};
 struct RackParameters {
+ bool inputConnected=true;
+ double genTune=0,genRatio=2,genIndex=2,genFeedback=0,genDecay=.6,genSustain=.5,wtPosition=0,wtRate=.3,wtDepth=0,wtColor=12000;
  double shiftFeedback=0,fineHz=0,color=18000,motionRate=.5,motionDepth=0,ringOffset=0,crushJitter=0,crushDither=0,crushDrive=0;int ringShape=0;
  double filterMorph=0,filterFollow=0,eqShift=0,eqWidth=1,distoBias=0,distoAsym=0,inputHighpass=20,grainSoftness=1;
  double delaySpread=0,delaySaturation=1,chorusDelay=.014,chorusWidth=1,chorusBalance=0,chorusFeedback=0,phaserSpread=0,phaserStereo=0,freezeAttack=0,freezeRelease=0,freezeHighpass=20;
@@ -24,13 +27,17 @@ struct RackParameters {
  std::array<RackBody,2>body{};
  std::array<double,4>eqFrequency{{150,650,2500,8000}},eqGain{},eqQ{{.707,.707,.707,.707}};
 };
-inline constexpr size_t rackSlotCount=6;
-inline constexpr int rackOrderCount=720;
-// The first 24 entries retain the original four-slot orders, followed by E/F.
-inline const std::array<std::array<int,6>,720>& rackOrders(){
- static const auto orders=[] {std::array<std::array<int,6>,720>o{};std::array<int,4>legacy{{0,1,2,3}};size_t n=0;
- do{o[n++]={legacy[0],legacy[1],legacy[2],legacy[3],4,5};}while(std::next_permutation(legacy.begin(),legacy.end()));
- std::array<int,6>a{{0,1,2,3,4,5}};do{if(a[4]==4&&a[5]==5)continue;o[n++]=a;}while(std::next_permutation(a.begin(),a.end()));return o;}();return orders;
+inline constexpr size_t rackSlotCount=8;
+inline constexpr int rackOrderCount=40320;
+// First 720 indices are the unchanged six-slot orders, extended by G/H.
+inline const std::vector<std::array<int,8>>& rackOrders(){
+ static const auto orders=[] {std::vector<std::array<int,8>>o(rackOrderCount);std::array<int,4>legacy{{0,1,2,3}};size_t n=0;
+ do{o[n++]={legacy[0],legacy[1],legacy[2],legacy[3],4,5,6,7};}while(std::next_permutation(legacy.begin(),legacy.end()));
+ std::array<int,6>a{{0,1,2,3,4,5}};do{if(a[4]==4&&a[5]==5)continue;o[n++]={a[0],a[1],a[2],a[3],a[4],a[5],6,7};}while(std::next_permutation(a.begin(),a.end()));
+ std::array<int,8>b{{0,1,2,3,4,5,6,7}};do{if(b[6]==6&&b[7]==7)continue;o[n++]=b;}while(std::next_permutation(b.begin(),b.end()));return o;}();return orders;
 }
-struct RackConfig {bool enabled=false,clockRunning=true;int order=0;double bpm=120,ppq=0;std::array<RackParameters,6>modules{};};
+inline bool isGenerator(int type){return type==14||type==15;}
+// Connectivity is structural: silence and a bypassed processor never invent a source.
+struct RackConfig {bool enabled=false,clockRunning=true;int order=0;double bpm=120,ppq=0;std::array<RackParameters,rackSlotCount>modules{};};
+inline bool generatorHasInput(const RackConfig&r,int identity,bool external){bool connected=external;for(int id:rackOrders()[size_t(std::clamp(r.order,0,rackOrderCount-1))]){if(id==identity)return connected;const auto&p=r.modules[size_t(id)];if(p.on&&isGenerator(p.type))connected=true;}return connected;}
 }

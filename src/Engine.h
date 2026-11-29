@@ -23,14 +23,14 @@ struct Parameters{
  int polyphony=16;uint64_t spectralClock=0;
  double preparedTail=-1; // Derived by Engine::snapshot, never a saved parameter.
  bool filterOn=false,driveOn=false,bodiesOn=true,useSample=false,loop=false;
- int route=0;int waveform=0;RackConfig rack;FmParameters fm;
+ int route=0;int waveform=0;RackConfig rack;FmParameters fm;bool noSource=false;
 };
 // Orders refer to real signal flow: filter, saturation, double resonator.
 inline constexpr std::array<std::array<int,3>,6> routes{{{{0,1,2}},{{0,2,1}},{{1,0,2}},{{1,2,0}},{{2,0,1}},{{2,1,0}}}};
 class Resonator{
 public:
  static constexpr int capacity=16384;
- void prepare(double sr){rate=sr;slew=1-std::exp(-1/(rate*0.015));reset();}
+ void prepare(double sr){(void)rackOrders();rate=sr;slew=1-std::exp(-1/(rate*0.015));reset();}
  void reset(){valid=0;write=0;low=0;first=true;}
  void tune(double hz,const BodyParameters&p){
   hz=std::clamp(hz,20.0,rate/8);targetBright=std::clamp(p.brightness,0.05,1.0);
@@ -72,21 +72,22 @@ struct Voice{
   random=uint32_t(n+1)*747796405u+uint32_t(ch);for(auto&r:bodies)r.reset();bend=pitch;params=p;legacyPending=p.rack.enabled;legacyInitial=p.body;legacyNote=note+bend;
   input=dbGain(p.inputDb);mix=p.bodyMix;balance=p.balance;filterWet=p.filterOn?1:0;driveWet=p.driveOn?1:0;bodyWet=p.bodiesOn?1:0;drive=dbGain(p.driveDb);
   for(size_t i=0;i<2;++i){level[i]=dbGain(p.body[i].levelDb);enabled[i]=p.body[i].enabled?1:0;}
-  const double hz=midiHz(note+bend);fm.reset();fm.configure(hz,p.fm,p.attack,p.release,velocity,true);tailAge=0;targets();filterCoefficient=filterTarget;refresh();oscPhase=0;for(size_t i=0;i<rackSlotCount;++i){rackModules[i].setSpectralPhase(int((p.spectralClock+uint64_t(spectralPhase)+i*37)&255));rackModules[i].reset();rackModules[i].configure(p.rack.modules[i],hz,p.rack.clockRunning?p.rack.bpm:0,p.rack.ppq,true);}
+  const double hz=midiHz(note+bend);fm.reset();fm.configure(hz,p.fm,p.attack,p.release,velocity,true);tailAge=0;targets();filterCoefficient=filterTarget;refresh();oscPhase=0;for(size_t i=0;i<rackSlotCount;++i){rackModules[i].setSpectralPhase(int((p.spectralClock+uint64_t(spectralPhase)+i*37)&255));rackModules[i].reset();rackModules[i].configure(routed(p,i),hz,p.rack.clockRunning?p.rack.bpm:0,p.rack.ppq,true);}
  }
  void apply(const Parameters&p){
   bool dirty=!(params.body[0]==p.body[0])||!(params.body[1]==p.body[1])||params.rack.enabled!=p.rack.enabled;params=p;targets();if(dirty)refresh();const double hz=(p.fm.enabled||p.rack.enabled)?midiHz(note+bend):0;if(p.fm.enabled)fm.configure(hz,p.fm,p.attack,p.release,velocity);
   step=(sample?sample->rate/rate:1)*std::exp2((note+bend-params.root)/12);
-  if(p.rack.enabled)for(size_t i=0;i<rackSlotCount;++i){rackModules[i].setSpectralPhase(int((p.spectralClock+uint64_t(spectralPhase)+i*37)&255));rackModules[i].configure(p.rack.modules[i],hz,p.rack.clockRunning?p.rack.bpm:0,p.rack.ppq);}
+  if(p.rack.enabled)for(size_t i=0;i<rackSlotCount;++i){rackModules[i].setSpectralPhase(int((p.spectralClock+uint64_t(spectralPhase)+i*37)&255));rackModules[i].configure(routed(p,i),hz,p.rack.clockRunning?p.rack.bpm:0,p.rack.ppq);}
  }
- void pitch(double semitones){bend=semitones;refresh();const double hz=(params.fm.enabled||params.rack.enabled)?midiHz(note+bend):0;if(params.fm.enabled)fm.configure(hz,params.fm,params.attack,params.release,velocity);if(params.rack.enabled)for(size_t i=0;i<rackSlotCount;++i)rackModules[i].configure(params.rack.modules[i],hz,params.rack.clockRunning?params.rack.bpm:0,params.rack.ppq,false,false);}
+ void pitch(double semitones){bend=semitones;refresh();const double hz=(params.fm.enabled||params.rack.enabled)?midiHz(note+bend):0;if(params.fm.enabled)fm.configure(hz,params.fm,params.attack,params.release,velocity);if(params.rack.enabled)for(size_t i=0;i<rackSlotCount;++i)rackModules[i].configure(routed(params,i),hz,params.rack.clockRunning?params.rack.bpm:0,params.rack.ppq,false,false);}
  void release(){held=false;}
  Stereo nextStereo(){
   if(!active)return {};
   if(held)envelope=std::min(1.0,envelope+attackStep);else envelope*=releaseFactor;
   if(envelope<0.00001&&!held){if(!params.rack.enabled||++tailAge>uint64_t(rate*tailSeconds)){active=false;return {};}}
   double x=0;
-  if(params.fm.enabled)x=fm.next(held);
+  if(params.noSource&&!params.fm.enabled)x=0;
+  else if(params.fm.enabled)x=fm.next(held);
   else if(params.useSample&&sample&&!sample->mono.empty()){
    size_t len=sample->mono.size();if(cursor<double(len)){size_t i=size_t(cursor),j=i+1<len?i+1:(params.loop?size_t(0):i);x=sample->mono[i]+(sample->mono[j]-sample->mono[i])*(cursor-double(i));cursor+=step;if(params.loop&&cursor>=double(len))cursor=std::fmod(cursor,double(len));}
   }else if(params.waveform>0){x=.25*(params.waveform==1?std::sin(2*pi*oscPhase):params.waveform==2?4*std::abs(oscPhase-.5)-1:params.waveform==3?2*oscPhase-1:(oscPhase<.5?1:-1));oscPhase+=oscIncrement;oscPhase-=std::floor(oscPhase);}
@@ -96,7 +97,7 @@ struct Voice{
   filterWet+=slew*((params.filterOn?1.0:0.0)-filterWet);driveWet+=slew*((params.driveOn?1.0:0.0)-driveWet);bodyWet+=slew*((params.bodiesOn?1.0:0.0)-bodyWet);
   filterCoefficient+=slew*(filterTarget-filterCoefficient);
   x*=input*velocity;
-  if(params.rack.enabled){double exciterEnvelope=params.fm.enabled?1.:(envelope>=.00001?envelope:0);Stereo signal{x*exciterEnvelope,x*exciterEnvelope};for(int id:rackOrders()[size_t(std::clamp(params.rack.order,0,rackOrderCount-1))]){rackModules[size_t(id)].setGate(held);signal=rackModules[size_t(id)].next(signal);}if(tailAge){double remaining=rate*tailSeconds-double(tailAge);double fade=std::clamp(remaining/(rate*.02),0.,1.);signal.left*=fade;signal.right*=fade;}return signal;}
+  if(params.rack.enabled){double exciterEnvelope=params.fm.enabled?1.:(envelope>=.00001?envelope:0);Stereo signal{x*exciterEnvelope,x*exciterEnvelope};for(int id:rackOrders()[size_t(std::clamp(params.rack.order,0,rackOrderCount-1))]){rackModules[size_t(id)].setGate(held);rackModules[size_t(id)].setSourceEnvelope(envelope*velocity*input);signal=rackModules[size_t(id)].next(signal);}if(tailAge){double remaining=rate*tailSeconds-double(tailAge);double fade=std::clamp(remaining/(rate*.02),0.,1.);signal.left*=fade;signal.right*=fade;}return signal;}
   else for(int module:routes[size_t(std::clamp(params.route,0,5))]){
    if(module==0){filterState+=filterCoefficient*(x-filterState);x+=filterWet*(filterState-x);}
    else if(module==1){double y=std::tanh(x*drive);x+=driveWet*(y-x);}
@@ -113,6 +114,7 @@ struct Voice{
   return {x*(params.fm.enabled?1.:envelope),x*(params.fm.enabled?1.:envelope)};
  }
 private:
+ RackParameters routed(const Parameters&p,size_t id)const{auto m=p.rack.modules[id];m.inputConnected=generatorHasInput(p.rack,int(id),!p.noSource||p.fm.enabled);return m;}
  void targets(){
   const bool changedRate=targetRate!=rate;
   tailSeconds=params.preparedTail>=0?params.preparedTail:rackTailSeconds(params.rack);
@@ -140,7 +142,7 @@ private:
 class Engine{
 public:
  Parameters parameters;const Sample*sample=nullptr;bool clipped=false;double peak=0;
- void prepare(double sr){rate=sr;slew=1-std::exp(-1/(rate*0.01));for(size_t i=0;i<voices.size();++i){unsigned k=unsigned(i),phase=0;for(int b=0;b<4;++b){phase=(phase<<1)|(k&1);k>>=1;}voices[i].prepare(sr,int(phase*16));}fadeSamples=std::max(1,int(sr*.003));panic();gain=dbGain(parameters.outputDb);outputTarget=gain;currentRoute=std::clamp(parameters.route,0,5);pendingRoute=currentRoute;currentRack=pendingRack=parameters.rack;routeFade=1;routeStage=0;}
+ void prepare(double sr){(void)rackOrders();rate=sr;slew=1-std::exp(-1/(rate*0.01));for(size_t i=0;i<voices.size();++i){unsigned k=unsigned(i),phase=0;for(int b=0;b<4;++b){phase=(phase<<1)|(k&1);k>>=1;}voices[i].prepare(sr,int(phase*16));}fadeSamples=std::max(1,int(sr*.003));panic();gain=dbGain(parameters.outputDb);outputTarget=gain;currentRoute=std::clamp(parameters.route,0,5);pendingRoute=currentRoute;currentRack=pendingRack=parameters.rack;routeFade=1;routeStage=0;}
  void beginBlock(){blockOffset=0;peak=0;clipped=false;outputTarget=dbGain(parameters.outputDb);int requested=parameters.rack.enabled?currentRoute:std::clamp(parameters.route,0,5);if(requested!=pendingRoute||topologyDiff(parameters.rack,pendingRack)){pendingRoute=requested;pendingRack=parameters.rack;routeStage=1;}reconcilePolyphony();auto p=snapshot();for(auto&v:voices)if(v.active)v.apply(p);}
  void panic(){spectralClock=0;fadeRemaining.fill(0);fadeFrom.fill({});lastContribution.fill({});for(auto&v:voices)v.active=false;sustain.fill(false);keyUp.fill(false);bend.fill(0);expression.fill(1);volume.fill(1);}
  void noteOn(int note,int channel,double vel,int origin=0){

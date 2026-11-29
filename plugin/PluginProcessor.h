@@ -18,6 +18,7 @@ public:
  void getStateInformation(juce::MemoryBlock&)override;void setStateInformation(const void*,int)override;
  void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&)override;
  bool saveRecipe(const juce::File&,bool module,int identity=0);bool loadRecipe(const juce::File&,bool module,int identity=0);
+ bool moduleHasInput(int identity)const;int rackOrderIndex()const;int moduleType(int identity)const;void setModuleType(int identity,int type);void setRackOrder(int order);
  void swapRackSlots(int,int);void convertLegacy();
  bool savePreset(const juce::File&);bool loadPreset(const juce::File&);
  juce::String loadFactory(int);juce::String loadSampleBytes(juce::MemoryBlock,const juce::String&);
@@ -32,8 +33,8 @@ public:
 private:
  bool restoreState(const void*,int);void readRack();
  std::array<std::atomic<float>*,11>fmPointers{};
- std::atomic<float>*rackEnabled=nullptr,*rackOrder=nullptr,*wavePointer=nullptr,*polyphonyPointer=nullptr;
- std::array<std::atomic<float>*,6>rackTypes{};std::array<std::array<std::atomic<float>*,anks::rackFields.size()>,6>rackPointers{};
+ std::atomic<float>*rackEnabled=nullptr,*rackOrder=nullptr,*wavePointer=nullptr,*polyphonyPointer=nullptr,*noSourcePointer=nullptr,*rackOrder8=nullptr;
+ std::array<std::atomic<float>*,anks::rackSlotCount>rackTypes{},rackKinds{};std::array<std::array<std::atomic<float>*,anks::rackFields.size()>,anks::rackSlotCount>rackPointers{};
  double freePpq=0,audioRate=48000;
  static juce::AudioProcessorValueTreeState::ParameterLayout layout();
  float value(const char*id)const{return state.getRawParameterValue(id)->load();}

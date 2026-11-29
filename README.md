@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.5.1 — huit voix par défaut et coût audio affiné — version expérimentale**
+**1.6.0 — huit emplacements, FM et wavetable en modules — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
@@ -29,13 +29,13 @@
 
 **Modular est un instrument de sound design très expérimental.** La source et l’ordre des traitements font partie de la création : certaines combinaisons donnent des textures riches, d’autres un résultat brouillé, excessif ou saturé. Il ne garantit pas un résultat musical avec chaque source et chaque chaîne. Les fichiers personnels importés permettent d’explorer d’autres matières que la banque intégrée.
 
-Modular est un instrument C++17 / JUCE 8.0.6, VST3 et application autonome Windows x64. Une source unique alimente une chaîne de six traitements : WAV personnel, banque de 36 excitations, onde interne ou FM à deux opérateurs. Les modules traitent le signal reçu et n’ajoutent pas automatiquement une seconde source.
+Modular est un instrument C++17 / JUCE 8.0.6, VST3 et application autonome Windows x64. Une source unique alimente une chaîne de huit emplacements : WAV personnel, banque de 36 excitations, onde interne ou FM à deux opérateurs. Les modules traitent le signal reçu et n’ajoutent pas automatiquement une seconde source.
 
 ## Interface
 
 Noir graphite, rouge profond, accents jaune mat et blanc cassé. Logo géométrique ANKS, circuits gravés discrets et potards à traits fins.
 
-Une seule page affiche les six modules, les réglages de source et une barre de polyphonie. Les six cadres sont identiques, en grille fixe de deux colonnes et trois rangées. Tous les potards utilisent la même cellule de 70×88 dans le dessin de référence, quelle que soit la quantité de commandes du module. Les cases non utilisées restent libres. La page entière est mise à l’échelle uniformément pour entrer dans la fenêtre ; elle ne défile pas et les modules ne sont pas redimensionnés séparément.
+Une seule page affiche les huit modules, les réglages de source et une barre de polyphonie. Les huit cadres sont identiques, en grille fixe de deux colonnes et quatre rangées. Tous les potards utilisent la même cellule de 70×88 dans le dessin de référence, quelle que soit la quantité de commandes du module. Les cases non utilisées restent libres. La page entière est mise à l’échelle uniformément pour entrer dans la fenêtre ; elle ne défile pas et les modules ne sont pas redimensionnés séparément.
 
 La fenêtre s’ouvre au maximum à 960×640, ou plus petite selon l’écran. La barre de l’application autonome conserve **réduire, agrandir/restaurer et fermer**. Le séquenceur interne et le clavier à l’écran sont retirés. La page compacte reste cadrée dans la fenêtre. Les panneaux secondaires FM et de détails gardent les mêmes potards et la même échelle que la page. Sur une petite fenêtre, tous les contrôles de la page diminuent ensemble.
 
@@ -114,3 +114,7 @@ Pour découvrir le peigne : essayer un Mix proche de 50 %, puis monter progressi
 ## Optimisation 1.5.1
 
 Le budget initial passe à huit voix pour les nouveaux instruments ; les queues comptent toujours. Les réglages sauvegardés ne sont pas remplacés. Les préparations inutiles des emplacements vides/OFF et des fonctions non utilisées sont évitées, et la fréquence de note n’est plus recalculée pour chaque étage de la même voix. Le filtre et le semi-modulaire ont des chemins de calcul plus rapides, vérifiés numériquement contre les précédents. Aucun réglage du rack n’est retiré. Voir [les mesures et précisions](docs/PERFORMANCES_1_5_1.md).
+
+## Rack 1.6.0
+
+Huit emplacements libres A–H, 40 320 ordres. Les nouveaux modules FM et Wavetable deviennent sources si aucune source n’est routée en amont, et traitements sinon. Le menu d’entrée distingue explicitement « Aucune : source dans le rack », WAV et onde simple. Une entrée silencieuse ne change jamais de rôle. La wavetable native contient quatre formes interpolées ; l’import de tables externes n’est pas encore disponible. Voir [le guide 1.6.0](docs/MODULES_1_6_0.md).

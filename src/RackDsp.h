@@ -1,3 +1,4 @@
+#include "RackGenerators.h"
 #pragma once
 #include "RackTypes.h"
 #include "CreativeDsp.h"
@@ -77,7 +78,7 @@ public:
   wet+=slew*(target-wet);mix+=slew*(params.mix-mix);level+=slew*(levelTarget-level);
   double y=x,alignedDry=x;
   switch(static_cast<ModuleType>(params.type)){
-   case ModuleType::Empty:break;
+   case ModuleType::Empty:case ModuleType::Fm:case ModuleType::Wavetable:break;
    case ModuleType::Resonator:{balance+=slew*(params.balance-balance);for(size_t i=0;i<2;++i){bodyLevel[i]+=slew*(bodyLevelTarget[i]-bodyLevel[i]);bodyEnabled[i]+=slew*(bodyEnabledTarget[i]-bodyEnabled[i]);}double a=0,b=0;for(size_t i=0;i<2;++i){if(!params.body[i].on&&bodyEnabled[i]<1e-7){bodyEnabled[i]=0;bodySleeping[i]=true;}else{double v=body[i].next(x)*bodyLevel[i];if(i==0)a=v;else b=v;}}double wa=bodyEnabled[0]*(1-balance*bodyEnabled[1]),wb=bodyEnabled[1]*(1-(1-balance)*bodyEnabled[0]);double active=bodyEnabled[0]+bodyEnabled[1]-bodyEnabled[0]*bodyEnabled[1];y=wa*a+wb*b+(1-active)*x;break;}
    case ModuleType::Filter:{
     const double oldPhase=phase;phase+=speed/rate;phase-=std::floor(phase);
@@ -175,11 +176,12 @@ class StereoRackModule {
 public:
  void setSpectralPhase(int phase){left.setSpectralPhase(phase);right.setSpectralPhase(phase);}
  void setGate(bool gate){left.setGate(gate);right.setGate(gate);}
- void prepare(double sr){left.prepare(sr);right.prepare(sr,true);}
- void reset(){left.reset();right.reset();}
- void configure(const RackParameters&p,double hz,double bpm,double ppq,bool first=false,bool clock=true){left.configure(p,hz,bpm,ppq,first,clock);right.configure(p,hz,bpm,ppq,first,clock,&left);}
- Stereo next(Stereo x){return {left.next(x.left),right.next(x.right)};}
-private: RackModule left,right;
+ void prepare(double sr){left.prepare(sr);right.prepare(sr,true);generator.prepare(sr);}
+ void reset(){left.reset();right.reset();generator.reset();}
+ void setSourceEnvelope(double value){generator.setEnvelope(value);}
+ void configure(const RackParameters&p,double hz,double bpm,double ppq,bool first=false,bool clock=true){bool changed=type!=p.type;type=p.type;if(isGenerator(type)){generator.configure(p,hz,first||changed);return;}left.configure(p,hz,bpm,ppq,first,clock);right.configure(p,hz,bpm,ppq,first,clock,&left);}
+ Stereo next(Stereo x){if(isGenerator(type))return generator.next(x);return {left.next(x.left),right.next(x.right)};}
+private: RackModule left,right;RackGenerator generator;int type=0;
 };
 inline double rackTailSeconds(const RackConfig&r){
  double seconds=0;for(auto&p:r.modules)if(p.on){
