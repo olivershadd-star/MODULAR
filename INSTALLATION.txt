@@ -1,6 +1,6 @@
-MODULAR 1.4.2 — WINDOWS x64 — VERSION EXPERIMENTALE
+MODULAR 1.4.3 — WINDOWS x64 — VERSION EXPERIMENTALE
 
-Telecharger le ZIP MODULAR-Windows-x64-1.4.2 depuis Releases et extraire tout.
+Telecharger le ZIP MODULAR-Windows-x64-1.4.3 depuis Releases et extraire tout.
 Fermer les hotes avant remplacement du bundle Modular.vst3 dans
 C:\Program Files\Common Files\VST3\ puis relancer le scan.
 Standalone/Modular.exe est l'application autonome.

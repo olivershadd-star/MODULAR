@@ -1,4 +1,4 @@
-# Modular 1.4.2 — première révision des modules
+# Modular 1.4.3 — première révision des modules
 
 ## Granulaire
 
@@ -24,4 +24,6 @@ Le sinus du LFO avance par rotation avec recalage périodique, plutôt qu’un a
 
 Le nouvel essai automatisé couvre aussi les extrêmes de réglages des trois modules révisés à trois fréquences d’échantillonnage et la borne d’amplitude du recouvrement granulaire. Les suites existantes vérifient l’ordre, les queues, le bypass, la stéréo et l’absence d’allocation. Les tests JUCE vérifient la courbe des potards et le maintien de la normalisation hôte.
 
-La 1.4.2 est une première passe. L’origine des pointes observées sur le PC cible, notamment au déplacement des fenêtres, n’est pas démontrée par ces tests. Conserver le même projet, la même source, le même buffer et le même budget de voix pour comparer les versions.
+La 1.4.3 est une première passe. L’origine des pointes observées sur le PC cible, notamment au déplacement des fenêtres, n’est pas démontrée par ces tests. Conserver le même projet, la même source, le même buffer et le même budget de voix pour comparer les versions.
+
+Le compteur CPU du banc Windows utilise GetProcessTimes, et non std::clock (qui mesure du temps écoulé avec le runtime Microsoft). Les petites durées CPU peuvent être quantifiées par le système ; regarder la moyenne plutôt qu’un bloc isolé. La 1.4.3 corrige ce diagnostic de la compilation intermédiaire 1.4.2, sans autre changement audio.
