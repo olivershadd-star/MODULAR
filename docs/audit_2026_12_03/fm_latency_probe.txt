@@ -1,0 +1,41 @@
+sr=44100 carrier=110 modulation impulse: first>1e-12=0 max sample=15 energy centroid=15.2431 amplitude=3.88355e-05
+sr=44100 carrier=440 modulation impulse: first>1e-12=0 max sample=15 energy centroid=15.2535 amplitude=0.000129912
+sr=48000 carrier=110 modulation impulse: first>1e-12=0 max sample=15 energy centroid=15.2495 amplitude=0.000144837
+delta[0]=1.86366e-09
+delta[1]=-1.63594e-08
+delta[2]=3.12051e-08
+delta[3]=-1.36857e-08
+delta[4]=-8.83933e-08
+delta[5]=3.43051e-07
+delta[6]=-8.17691e-07
+delta[7]=1.54918e-06
+delta[8]=-2.50596e-06
+delta[9]=3.55219e-06
+delta[10]=-4.42255e-06
+delta[11]=4.70395e-06
+delta[12]=-3.78202e-06
+delta[13]=5.6299e-07
+delta[14]=8.18251e-06
+delta[15]=-0.000144837
+delta[16]=-6.87951e-05
+delta[17]=2.56148e-05
+delta[18]=-1.46869e-05
+delta[19]=8.63941e-06
+delta[20]=-4.65682e-06
+delta[21]=2.03569e-06
+delta[22]=-4.53848e-07
+delta[23]=-3.47869e-07
+delta[24]=6.19097e-07
+delta[25]=-5.85188e-07
+delta[26]=4.22533e-07
+delta[27]=-2.4571e-07
+delta[28]=1.11299e-07
+delta[29]=-3.35313e-08
+delta[30]=3.09082e-09
+delta[31]=0
+sr=48000 carrier=440 modulation impulse: first>1e-12=0 max sample=15 energy centroid=15.2472 amplitude=0.000181912
+sr=96000 carrier=110 modulation impulse: first>1e-12=0 max sample=15 energy centroid=15.2472 amplitude=6.61416e-05
+sr=96000 carrier=440 modulation impulse: first>1e-12=0 max sample=15 energy centroid=15.2621 amplitude=2.90754e-05
+sr=44100 full module amplitude step (FMindex0): first>1e-12=0 maxdiff=0.0123859
+sr=48000 full module amplitude step (FMindex0): first>1e-12=0 maxdiff=0.00562802
+sr=96000 full module amplitude step (FMindex0): first>1e-12=0 maxdiff=0.0136107

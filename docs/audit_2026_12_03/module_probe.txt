@@ -1,0 +1,8 @@
+sizeof RackParameters 1000 StereoRackModule 1050432 Engine 138841024 bytes
+before VmRSS:	    1848 kB
+engine constructed VmRSS:	  137516 kB
+engine prepared 48k VmRSS:	  240456 kB
+FM input=0 ratio 2->7 maxdiff 0.494369 feedback0->.9 0.498575
+FM input=1 ratio 2->7 maxdiff 0 feedback0->.9 0
+frequency shifter shift0 impulse peak 63 amplitude 1
+freeze free impulse delay 1024 amplitude 1

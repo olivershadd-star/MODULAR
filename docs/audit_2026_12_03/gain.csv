@@ -1,0 +1,5 @@
+unison_voices,pre_limit_peak,post_limit_peak,clamped_samples
+1,0.25,0.25,0
+2,0.5,0.5,0
+4,1,0.98,1228
+8,2,0.98,6473
