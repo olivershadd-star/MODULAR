@@ -34,7 +34,7 @@ private:
  void timerCallback()override;void updateLatency();
  bool restoreState(const void*,int);void readRack();
  std::array<std::atomic<float>*,11>fmPointers{};
- std::atomic<float>*rackEnabled=nullptr,*rackOrder=nullptr,*wavePointer=nullptr,*polyphonyPointer=nullptr,*noSourcePointer=nullptr,*rackOrder8=nullptr;
+ std::atomic<float>*rackEnabled=nullptr,*rackOrder=nullptr,*wavePointer=nullptr,*polyphonyPointer=nullptr,*noSourcePointer=nullptr,*rackOrder8=nullptr,*stereoPointer=nullptr;
  std::array<std::atomic<float>*,anks::rackSlotCount>rackTypes{},rackKinds{},surgeKinds{};std::array<std::array<std::atomic<float>*,anks::rackFields.size()>,anks::rackSlotCount>rackPointers{};
  double freePpq=0,audioRate=48000;
  static juce::AudioProcessorValueTreeState::ParameterLayout layout();

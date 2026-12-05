@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.7.0 — quatre effets issus de Surge — version expérimentale**
+**1.8.0 — Granulaire V2, WAV stéréo et FM en traitement — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
@@ -31,6 +31,12 @@
 
 Modular est un instrument C++20 / JUCE 8.0.6, VST3 et application autonome Windows x64. Une source unique alimente une chaîne de huit emplacements : WAV personnel, banque de 36 excitations, onde interne ou FM à deux opérateurs. Les modules traitent le signal reçu et n’ajoutent pas automatiquement une seconde source.
 
+## Révision actuelle : 1.8.0
+
+Granulaire **Classique / Live / Nuage / Sync**, largeur stéréo, gel, reverse, fenêtres et parcours. La FM en traitement reçoit des commandes d’entrée utiles et évite un opérateur inutilisé. Les WAV gardent leur stéréo dans le rack ; les anciens presets retrouvent leur rendu historique. Le Freeze spectral et le décalage de fréquence proposent des chemins sec/mix/OFF alignés avec latence déclarée à l’hôte.
+
+[Détail, commandes et compatibilité](docs/MODULES_1_8_0.md) · [Mesures du granulaire](docs/PERFORMANCES_GRANULAIRE_V2.md) · [Audit comparatif des 19 modules](docs/AUDIT_MODULAR_2026_12_03.md). La bibliothèque garde **19 types**, disponibles dans chacun des huit emplacements.
+
 ## Interface
 
 Noir graphite, rouge profond, accents jaune mat et blanc cassé. Logo géométrique ANKS, circuits gravés discrets et potards à traits fins.
@@ -39,7 +45,7 @@ Une seule page affiche les huit modules, les réglages de source et une barre de
 
 La fenêtre s’ouvre au maximum à 960×640, ou plus petite selon l’écran. La barre de l’application autonome conserve **réduire, agrandir/restaurer et fermer**. Le séquenceur interne et le clavier à l’écran sont retirés. La page compacte reste cadrée dans la fenêtre. Les panneaux secondaires FM et de détails gardent les mêmes potards et la même échelle que la page. Sur une petite fenêtre, tous les contrôles de la page diminuent ensemble.
 
-Le compteur Audio indique le temps de calcul par rapport au budget du bloc. Pic et retards repartent de zéro à la préparation audio ; ce compteur ne mesure pas les pertes du pilote. Les modules OFF suspendent leur DSP après le fondu. ON repart avec une mémoire propre. Les raccords granulaires de l’alpha précédente sont conservés.
+Le compteur Audio indique le temps de calcul par rapport au budget du bloc. Pic et retards repartent de zéro à la préparation audio ; ce compteur ne mesure pas les pertes du pilote. Les modules OFF suspendent leur DSP après le fondu. ON repart avec une mémoire propre. Le mode Granulaire Classique conserve le rendu précédent ; V2 utilise un lecteur distinct.
 
 ## Charge et polyphonie
 

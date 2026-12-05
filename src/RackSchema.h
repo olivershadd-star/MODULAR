@@ -2,7 +2,7 @@
 #include <array>
 namespace anks {
 struct RackField {const char*id;const char*label;float min,max,step,initial;int group;float skew;};
-inline constexpr std::array<RackField,134> rackFields{{
+inline constexpr std::array<RackField,143> rackFields{{
  {"on","Actif",0.0f,1.0f,1.0f,1.0f,0,1.0f},
  {"mix","Melange",0.0f,1.0f,0.001f,0.8f,0,1.0f},
  {"level","Sortie dB",-24.0f,12.0f,0.1f,0.0f,0,1.0f},
@@ -137,5 +137,14 @@ inline constexpr std::array<RackField,134> rackFields{{
  {"sg_feedback","Resonance peignes",-0.950000f,0.950000f,0.001000f,0.500000f,119,0.500000f},
  {"sg_noise","Bruit suivi",0.000000f,1.000000f,0.001000f,0.000000f,119,0.500000f},
  {"sg_spread","Ecart stereo",0.000000f,1.000000f,0.001000f,0.700000f,119,1.000000f},
+ {"dsp_v2","Moteur V2 / classique",0.f,1.f,1.f,1.f,0,1.f},
+ {"grain_mode","Granulaire : Classique Live Nuage Sync",0.f,3.f,1.f,1.f,4,1.f},
+ {"grain_width","Largeur grains",0.f,1.f,.001f,.6f,4,1.f},
+ {"grain_scan","Vitesse parcours",-2.f,2.f,.001f,1.f,4,1.f},
+ {"grain_reverse","Grains inverses",0.f,1.f,1.f,0.f,4,1.f},
+ {"grain_freeze","Gel memoire grains",0.f,1.f,1.f,0.f,4,1.f},
+ {"grain_window","Fenetre grains",0.f,2.f,1.f,0.f,4,1.f},
+ {"fm_input_gain","FM entree modulation dB",-24.f,24.f,.01f,0.f,114,1.f},
+ {"fm_input_tone","FM filtre entree Hz",30.f,18000.f,1.f,18000.f,114,.25f},
 }};
 }

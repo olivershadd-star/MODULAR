@@ -11,7 +11,10 @@ inline juce::String decodeSample(const juce::MemoryBlock&bytes,std::unique_ptr<a
  const int n=int(reader->lengthInSamples);juce::AudioBuffer<float>buffer(int(reader->numChannels),n);
  if(!reader->read(&buffer,0,n,0,true,true))return "Lecture audio incomplete.";
  auto s=std::make_unique<anks::Sample>();s->rate=reader->sampleRate;s->mono.resize(size_t(n));
- for(int i=0;i<n;++i){double x=buffer.getSample(0,i);if(buffer.getNumChannels()==2)x=(x+buffer.getSample(1,i))*0.5;if(!std::isfinite(x))return "Le fichier contient des valeurs audio invalides.";s->mono[size_t(i)]=float(std::clamp(x,-1.0,1.0));}
+ const bool stereo=buffer.getNumChannels()==2;if(stereo){s->left.resize(size_t(n));s->right.resize(size_t(n));}
+ for(int i=0;i<n;++i){double x=buffer.getSample(0,i);if(!std::isfinite(x))return "Le fichier contient des valeurs audio invalides.";
+  if(stereo){double right=buffer.getSample(1,i);if(!std::isfinite(right))return "Le fichier contient des valeurs audio invalides.";s->left[size_t(i)]=float(std::clamp(x,-1.0,1.0));s->right[size_t(i)]=float(std::clamp(right,-1.0,1.0));x=(x+right)*0.5;}
+  s->mono[size_t(i)]=float(std::clamp(x,-1.0,1.0));}
  result=std::move(s);return {};
 }
 }

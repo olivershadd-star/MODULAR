@@ -1,9 +1,12 @@
 #include "RackGenerators.h"
 #include "SurgeEffects.h"
+#include "GranularV2.h"
 #pragma once
 #include "RackTypes.h"
 #include "CreativeDsp.h"
 namespace anks {
+// A bypassed native module retains its delay; old sessions remain uncompensated.
+inline int nativeLatency(const RackParameters&p){return p.modernDsp?(p.type==7?63:p.type==8?1024:0):0;}
 // Storage is allocated by prepare; reset invalidates history without clearing large rings.
 class History {
 public:
@@ -36,13 +39,15 @@ class RackModule {
 public:
  void setSpectralPhase(int phase){freeze.setHopPhase(phase);}
  bool isSuspended()const{return sleeping;}
+ uint64_t spectralFrameCount()const{return freeze.processedFrames();}
  void setGate(bool gate){semi.setGate(gate);}
  void prepare(double sr,bool right=false){tangent=&TangentTable::shared();shifter.prepare(sr);freeze.prepare();semi.prepare(sr);rightChannel=right;rate=sr;slew=1-std::exp(-1/(sr*.01));grainSlew=1-std::exp(-16/(sr*.01));dcCoefficient=1-std::exp(-2*pi*10/sr);neutralColor=1-std::exp(-2*pi*std::min(18000.,sr*.45)/sr);neutralHp=1-std::exp(-2*pi*20/sr);for(auto&r:body)r.prepare(sr);history.prepare(size_t(sr*2.1)+8);reset();}
- void reset(){sleeping=false;shifter.reset();if(params.type==8)freeze.reset();semi.reset();if(params.type==1)for(auto&r:body)r.reset();for(auto&e:eq)e.reset();history.reset();for(auto&g:grains)g.active=false;grainCount=0;dryHistoryRemaining=0;bodySleeping.fill(false);colorState=hpState=dcState=0;colorWet=hpWet=0;captureBlend=0;motionSin=0;motionCos=1;motionCounter=0;motionRenorm=0;fxPhase=0;fxCoefficients.fill(0);bias=asym=ringOffset=ringShape=0;morph=0;filterFollowState=0;filterModeFade=0;lastFilterOut=0;sv1=sv2=toneState=0;phase=0;fxSin=0;fxCos=1;fxState.fill(0);fxFeedbackState=fxHeld=0;fxCounter=0;fxRenorm=0;spawn=0;grainControlCounter=0;firstGrain=true;random=0x9182ab31u;}
+ void reset(bool preserveLatency=false){if(!preserveLatency){modernDryWrite=modernDryFilled=latencyWarmup=0;}sleeping=false;shifter.reset();if(params.type==8)freeze.reset();semi.reset();if(params.type==1)for(auto&r:body)r.reset();for(auto&e:eq)e.reset();history.reset();for(auto&g:grains)g.active=false;grainCount=0;dryHistoryRemaining=0;bodySleeping.fill(false);colorState=hpState=dcState=0;colorWet=hpWet=0;captureBlend=0;motionSin=0;motionCos=1;motionCounter=0;motionRenorm=0;fxPhase=0;fxCoefficients.fill(0);bias=asym=ringOffset=ringShape=0;morph=0;filterFollowState=0;filterModeFade=0;lastFilterOut=0;sv1=sv2=toneState=0;phase=0;fxSin=0;fxCos=1;fxState.fill(0);fxFeedbackState=fxHeld=0;fxCounter=0;fxRenorm=0;spawn=0;grainControlCounter=0;firstGrain=true;random=0x9182ab31u;}
  void configure(const RackParameters&p,double hz,double bpm,double ppq,bool first=false,bool updateClock=true,const RackModule*tuningReference=nullptr){
   const bool resume=sleeping&&p.on&&p.type!=0;
-  if(resume){reset();first=true;}
-  if(p.type!=params.type){reset();if(p.type==8)freeze.reset();if(p.type==1)for(auto&r:body)r.reset();first=true;}
+  if(resume){reset(p.modernDsp&&p.type==params.type&&p.modernDsp==params.modernDsp);first=true;latencyWarmup=nativeLatency(p);}
+  if(p.type!=params.type||p.modernDsp!=params.modernDsp){reset();if(p.type==8)freeze.reset();if(p.type==1)for(auto&r:body)r.reset();first=true;}
+  freeze.setModernDsp(p.modernDsp);
   if(p.type==0||(!p.on&&(first||sleeping))){params=p;wet=target=0;sleeping=true;return;}
   if(!first&&p.type==2&&params.type==2&&p.filterMode!=params.filterMode){filterModeFade=std::max(1,int(rate*.003));filterModeFadeLength=filterModeFade;filterModeFrom=lastFilterOut;if(params.filterMode==4)sv1=sv2=0;}
   std::array<bool,2>tuneBody{};
@@ -74,8 +79,10 @@ public:
   target=p.on&&p.type!=0?1:0;if(first){wet=target;toneCoefficient=toneTarget;colorCoefficient=colorTarget;hpCoefficient=hpTarget;colorWet=p.color<18000?1:0;hpWet=hp>20?1:0;bias=p.distoBias;asym=p.distoAsym;ringOffset=p.ringOffset;ringShape=p.ringShape;morph=p.filterMorph;crushDrive=crushDriveTarget;grainSize=p.grainSize;grainDensity=p.density;grainPosition=p.position;grainScatter=p.scatter;mix=p.mix;balance=p.balance;cutoff=p.cutoff;drive=driveTarget;level=levelTarget;delay=p.type==13?combTarget:p.time*rate;sleeping=target==0;if(resume)wet=0;}
  }
  double next(double x){
-  if(params.type==0||sleeping)return x;
-  if(target==0&&wet<1e-7){wet=0;sleeping=true;return x;}
+  const int latency=nativeLatency(params);
+  const double bypassDry=latency?delayedDry(x,latency):x;
+  if(params.type==0||sleeping)return bypassDry;
+  if(target==0&&wet<1e-7){wet=0;sleeping=true;return bypassDry;}
   wet+=slew*(target-wet);mix+=slew*(params.mix-mix);level+=slew*(levelTarget-level);
   double y=x,alignedDry=x;
   switch(static_cast<ModuleType>(params.type)){
@@ -146,11 +153,21 @@ public:
   }
   if(params.type==2){if(filterModeFade>0){double blend=1-double(filterModeFade--)/filterModeFadeLength;y=filterModeFrom+blend*(y-filterModeFrom);}lastFilterOut=y;}
   if((params.type==7||params.type==8||params.type==10||params.type==11)&&(params.color<18000||colorWet>0))y=colorize(y);
-  if(params.type==7||params.type==8)return std::clamp(x+wet*(level*(alignedDry+mix*(y-alignedDry))-x),-16.,16.);
+  if(params.type==7||params.type==8){
+   if(latency){
+    // Refill a resumed processor while the continuously delayed dry path plays.
+    if(latencyWarmup>0){--latencyWarmup;wet=0;return bypassDry;}
+    return std::clamp(bypassDry+wet*(level*(bypassDry+mix*(y-bypassDry))-bypassDry),-16.,16.);
+   }
+   return std::clamp(x+wet*(level*(alignedDry+mix*(y-alignedDry))-x),-16.,16.);
+  }
   // Bound interstage extremes before the next module, never a feedback network.
   return std::clamp(x+wet*(mix*(y-x)+(level-1)*(x+mix*(y-x))),-16.,16.);
  }
 private:
+ // Invalidating the ring is O(1), including voice stealing and note retriggers.
+ std::array<double,1024>modernDry{};int modernDryWrite=0,modernDryFilled=0,latencyWarmup=0;
+ double delayedDry(double x,int latency){double y=modernDryFilled>=latency?modernDry[size_t(modernDryWrite)]:0;modernDry[size_t(modernDryWrite)]=x;if(++modernDryWrite==latency)modernDryWrite=0;if(modernDryFilled<latency)++modernDryFilled;return y;}
  const TangentTable*tangent=nullptr;
  double shape(double x)const{if(params.distoMode==1)return std::clamp(x,-1.,1.);if(params.distoMode==2){double p=(x+1)*.25;p-=std::floor(p);return 1-std::abs(4*p-2);}return std::tanh(x);}
  double highpass(double x){double hp=params.type==8?params.freezeHighpass:params.inputHighpass;if(hp<=20&&hpWet==0){hpState=x;return x;}hpWet+=slew*((hp>20?1.:0.)-hpWet);if(hpWet<1e-7){hpWet=0;hpState=x;return x;}hpCoefficient+=slew*(hpTarget-hpCoefficient);hpState+=hpCoefficient*(x-hpState);return x-hpWet*hpState;}
@@ -176,13 +193,41 @@ namespace anks {
 class StereoRackModule {
 public:
  void setSpectralPhase(int phase){left.setSpectralPhase(phase);right.setSpectralPhase(phase);}
- void setGate(bool gate){left.setGate(gate);right.setGate(gate);}
- void prepare(double sr){left.prepare(sr);right.prepare(sr,true);generator.prepare(sr);surge.prepare(sr);}
- void reset(){left.reset();right.reset();generator.reset();surge.reset();}
+ void setGate(bool held){gate=held;left.setGate(held);right.setGate(held);granular.setGate(held);}
+ void prepare(double sr){left.prepare(sr);right.prepare(sr,true);generator.prepare(sr);surge.prepare(sr);granular.prepare(sr);slew=1-std::exp(-1/(sr*.01));}
+ void reset(){left.reset();right.reset();generator.reset();surge.reset();granular.reset();grainSleeping=false;grainWet=0;}
  void setSourceEnvelope(double value){generator.setEnvelope(value);}
- void configure(const RackParameters&p,double hz,double bpm,double ppq,bool first=false,bool clock=true){bool changed=type!=p.type;type=p.type;if(isSurge(type)){surge.configure(p,first||changed);return;}if(isGenerator(type)){generator.configure(p,hz,first||changed);return;}left.configure(p,hz,bpm,ppq,first,clock);right.configure(p,hz,bpm,ppq,first,clock,&left);}
- Stereo next(Stereo x){if(isSurge(type))return surge.next(x);if(isGenerator(type))return generator.next(x);return {left.next(x.left),right.next(x.right)};}
-private: RackModule left,right;RackGenerator generator;SurgeEffects surge;int type=0;
+ void configure(const RackParameters&p,double hz,double bpm,double ppq,bool first=false,bool clock=true){
+  const bool useGrains=p.type==4&&p.grainMode>0;
+  const bool changed=type!=p.type||useGrains!=grainV2;
+  type=p.type;grainV2=useGrains;
+  if(isSurge(type)){surge.configure(p,first||changed);return;}
+  if(isGenerator(type)){generator.configure(p,hz,first||changed);return;}
+  if(grainV2){
+   const bool waking=grainSleeping&&p.on;
+   if(first||changed||waking){granular.reset();granular.setGate(gate);grainSleeping=!p.on;grainWet=waking?0:(p.on?1:0);grainMix=p.mix;grainLevel=p.level==0?1:dbGain(p.level);}
+   grainOn=p.on;grainMixTarget=p.mix;grainLevelTarget=p.level==0?1:dbGain(p.level);
+   granular.configure(p,bpm,ppq,first||changed||waking,clock);return;
+  }
+  if(changed){left.reset();right.reset();}
+  left.configure(p,hz,bpm,ppq,first||changed,clock);right.configure(p,hz,bpm,ppq,first||changed,clock,&left);
+ }
+ Stereo next(Stereo x){
+  if(isSurge(type))return surge.next(x);if(isGenerator(type))return generator.next(x);
+  if(grainV2){
+   if(grainSleeping)return x;
+   if(!grainOn&&grainWet<1e-7){grainWet=0;grainSleeping=true;return x;}
+   grainWet+=slew*((grainOn?1.:0.)-grainWet);grainMix+=slew*(grainMixTarget-grainMix);grainLevel+=slew*(grainLevelTarget-grainLevel);
+   auto y=granular.next(x);
+   auto blend=[&](double dry,double wet){return std::clamp(dry+grainWet*(grainLevel*(dry+grainMix*(wet-dry))-dry),-16.,16.);};
+   return {blend(x.left,y.left),blend(x.right,y.right)};
+  }
+  return {left.next(x.left),right.next(x.right)};
+ }
+private:
+ RackModule left,right;RackGenerator generator;SurgeEffects surge;GranularV2 granular;int type=0;
+ bool grainV2=false,grainSleeping=false,grainOn=true,gate=true;
+ double slew=.002,grainWet=0,grainMix=0,grainMixTarget=0,grainLevel=1,grainLevelTarget=1;
 };
 inline double rackTailSeconds(const RackConfig&r){
  double seconds=0;for(auto&p:r.modules)if(p.on){
@@ -190,7 +235,7 @@ inline double rackTailSeconds(const RackConfig&r){
   if(p.type==19)seconds+=4;
   if((p.type==7||p.type==8||p.type==10||p.type==11)&&p.color<18000)seconds+=.1;
   if(p.type==5){double repeats=p.feedback<.001?1:1+std::log(1e-5)/std::log(std::min(.95,p.feedback));seconds+=std::min(30.,p.time*(1+std::abs(p.delaySpread))*repeats);}
-  else if(p.type==4)seconds+=p.position+p.grainSize+.05;
+  else if(p.type==4)seconds+=p.grainMode>0?GranularV2::maximumTailSeconds(p):p.position+p.grainSize+.05;
   else if(p.type==6){double repeats=1+std::log(1e-5)/std::log(std::max(.001,std::abs(p.chorusFeedback)));seconds+=p.chorusFeedback==0?.08:std::min(4.,(p.chorusDelay+.019)*repeats);}
   else if(p.type==13){double repeats=1+std::log(1e-5)/std::log(std::max(.001,std::abs(p.fxFeedback)));seconds+=std::min(4.,repeats*1.04/std::clamp(p.fxFrequency+p.fineHz,20.,4000.));}
   else if(p.type==7)seconds+=p.shiftFeedback==0?.01:.5;
