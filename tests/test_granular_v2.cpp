@@ -225,6 +225,62 @@ void fullRingCausality(double rate) {
         check(maximumError < 1e-6, "complete live trajectories remain in valid history across ring overwrite");
     }
 }
+void reverseTailLifetime(double rate) {
+    // A reverse grain falls behind the moving write head by both its age and
+    // its backwards travel. Exercise real audio after a long, steady source.
+    for (double pitch : {-24., 0., 24.}) {
+        GranularV2 g; auto p = basic(); p.type = 4; p.grainReverse = true;
+        p.grainSize = .5; p.density = 64; p.pitch = pitch; p.mix = 1;
+        g.prepare(rate); g.configure(p, 120, 0, true);
+        for (int i = 0; i < int(rate * 2.5); ++i) g.next({.2, .2});
+        g.setGate(false);
+        const double declared = GranularV2::maximumTailSeconds(p);
+        double afterOldCut = 0, afterDeclared = 0;
+        for (int i = 0; i < int(rate * (declared + .15)); ++i) {
+            const auto y = g.next({});
+            if (i > int(rate * .55)) afterOldCut += y.left * y.left;
+            if (i > int(rate * declared)) afterDeclared += y.left * y.left + y.right * y.right;
+        }
+        if (pitch <= 0) check(afterOldCut > .001, "reverse source contains useful audio beyond the former 550ms lifetime");
+        check(afterDeclared == 0, "reverse tail estimate includes every remaining audible grain at all pitches");
+    }
+}
+void reverseEngineLifetime() {
+    constexpr double rate = 48000;
+    auto normal = std::make_unique<anks::Engine>();
+    auto reference = std::make_unique<anks::Engine>();
+    anks::Sample sample; sample.rate = rate; sample.mono.assign(480, .2f);
+    anks::Parameters p; p.rack.enabled = true; p.useSample = true; p.loop = true;
+    p.attack = 0; p.release = .001; p.root = 60; p.polyphony = 1;
+    p.inputDb = p.outputDb = 0;
+    auto& grains = p.rack.modules[0]; grains = basic(); grains.type = 4;
+    grains.grainReverse = true; grains.grainSize = .5; grains.density = 64; grains.mix = 1;
+    normal->parameters = reference->parameters = p;
+    // A completely dry delay preserves the reference audio but declares a
+    // longer voice lifetime, exposing truncation by the granular tail estimate.
+    auto& dry = reference->parameters.rack.modules[7];
+    dry.type = 5; dry.mix = 0; dry.level = 0; dry.time = 2; dry.feedback = 0;
+    normal->sample = reference->sample = &sample;
+    normal->prepare(rate); reference->prepare(rate);
+    normal->noteOn(60, 1, 1); reference->noteOn(60, 1, 1);
+    double difference = 0, referenceAfterOldCut = 0, missedEnergy = 0;
+    for (int i = 0; i < int(rate * 2.5); ++i) {
+        if (i % 128 == 0) { normal->beginBlock(); reference->beginBlock(); }
+        const auto a = normal->nextStereo(), b = reference->nextStereo();
+        difference = std::max({difference, std::abs(a.left - b.left), std::abs(a.right - b.right)});
+    }
+    normal->noteOff(60, 1); reference->noteOff(60, 1);
+    for (int i = 0; i < int(rate * 1.5); ++i) {
+        if (i % 128 == 0) { normal->beginBlock(); reference->beginBlock(); }
+        const auto a = normal->nextStereo(), b = reference->nextStereo();
+        difference = std::max({difference, std::abs(a.left - b.left), std::abs(a.right - b.right)});
+        if (i > int(rate * .56)) referenceAfterOldCut += b.left * b.left;
+        if (normal->activeVoices() == 0) missedEnergy += b.left * b.left + b.right * b.right;
+    }
+    check(referenceAfterOldCut > 1, "reverse engine reference has audible material after the old voice cutoff");
+    check(difference < 1e-10 && missedEnergy == 0, "reverse voice lifetime preserves the complete reference tail and its fade");
+    check(normal->activeVoices() == 0, "reverse voice still retires after its finite tail");
+}
 void wrapperRouting() {
     constexpr double rate = 48000;
     auto module = std::make_unique<anks::StereoRackModule>(); module->prepare(rate);
@@ -314,10 +370,10 @@ void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 int main() {
     for (double rate : {44100., 48000., 96000.}) {
         startupAndCausality(rate); stereoAndWidth(rate); freezeAndTail(rate);
-        reverseWindowsAndScan(rate); modesAndPool(rate); fullRingCausality(rate);
+        reverseWindowsAndScan(rate); modesAndPool(rate); fullRingCausality(rate); reverseTailLifetime(rate);
         std::cout << "Granular V2 checks at " << rate << " Hz complete\n";
     }
-    wrapperRouting(); boundsAndRealtime();
+    wrapperRouting(); reverseEngineLifetime(); boundsAndRealtime();
     if (failures) { std::cerr << failures << " granular checks failed\n"; return 1; }
     std::cout << "Granular V2: all checks passed\n";
 }

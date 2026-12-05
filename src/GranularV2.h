@@ -250,8 +250,12 @@ public:
         const double size = value(p.grainSize, .005, .5, .08);
         if (p.grainFreeze) return size + .01;
         if (!std::isfinite(p.grainScan) || std::abs(p.grainScan - 1) > 1e-6) return 2.1 + size + .05;
+        const double ratio = std::exp2(value(p.pitch, -24, 24, 0) / 12);
+        // Reverse playback falls behind the advancing input by the age of the
+        // grain plus its backwards travel. Keep that audio alive after note off.
+        const double travel = p.grainReverse ? 1 + ratio : std::max(1., ratio);
         return value(p.position, 0, 1.5, .3) + value(p.scatter, 0, 1, .1) * .25
-            + size * std::max(1., std::exp2(value(p.pitch, -24, 24, 0) / 12)) + .05;
+            + size * travel + .05;
     }
 };
 }

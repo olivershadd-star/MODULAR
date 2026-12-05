@@ -1,4 +1,4 @@
-# Modular 1.8.0 — Granulaire V2 et cohérence des chemins audio
+# Modular 1.8.1 — Granulaire V2 et cohérence des chemins audio
 
 Cette révision applique la première partie de [l'audit des 19 modules](AUDIT_MODULAR_2026_12_03.md). La bibliothèque conserve **19 types de modules et huit emplacements libres**. Elle ne modifie pas encore tous les effets : les priorités sont le granulaire, la FM en traitement, la stéréo et les raccords du Freeze/décalage de fréquence.
 
@@ -36,6 +36,10 @@ Le downmix mono historique reste disponible et s'active automatiquement pour les
 La voie V2 du Freeze restitue aussi le début d'un son lancé à froid, que l'ancienne fenêtre pouvait perdre. Le chemin sec, le mix et OFF conservent un retard cohérent : **1024 échantillons pour Freeze, 63 pour le décalage de fréquence**. L'hôte reçoit la somme des retards fixes des modules connectés, même OFF. À 48 kHz, cela représente environ 21,3 ms et 1,31 ms par module. Les traitements de Surge conservent leur compensation existante.
 
 OFF suspend le traitement après le fondu ; seul le petit tampon nécessaire au bypass retardé continue. Au retour ON, le traitement se remplit avant son fondu. Un changement de type ou de compatibilité peut modifier le retard total et demande une mise à jour par l'hôte. Les anciens états gardent leur comportement Classique et leur ancien retard déclaré, pour préserver leur rendu.
+
+## Correctif 1.8.1 : queues en reverse
+
+La durée de vie de la voix tient compte du recul supplémentaire produit par la lecture inversée. Les grains longs ne sont plus coupés avant leur fin au relâchement de la note. Le son calculé par le lecteur reste identique ; la voix continue simplement le temps nécessaire. Des queues inversées longues peuvent donc conserver une voix plus longtemps, dans la limite de polyphonie choisie. Le gel garde sa durée propre.
 
 ## Compatibilité et coût
 

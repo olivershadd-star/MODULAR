@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.8.0 — Granulaire V2, WAV stéréo et FM en traitement — version expérimentale**
+**1.8.1 — Granulaire V2, WAV stéréo et FM en traitement — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
@@ -13,7 +13,7 @@
 
 ## ⬇ TÉLÉCHARGER ET INSTALLER — DOWNLOAD
 
-[![TÉLÉCHARGER LA DERNIÈRE VERSION](https://img.shields.io/github/v/release/olivershadd-star/MODULAR?include_prereleases&sort=date&display_name=tag&style=for-the-badge&logo=github&logoColor=F7FAFF&label=T%C3%89L%C3%89CHARGER&labelColor=10151E&color=EF343E)](../../releases/latest) [![TOUTES LES VERSIONS](https://img.shields.io/badge/TOUTES_LES-VERSIONS-F5C343?style=for-the-badge&labelColor=10151E)](../../releases)
+[![TÉLÉCHARGER LA DERNIÈRE VERSION](https://img.shields.io/github/v/release/olivershadd-star/MODULAR?include_prereleases&sort=date&display_name=tag&style=for-the-badge&logo=github&logoColor=F7FAFF&label=T%C3%89L%C3%89CHARGER&labelColor=10151E&color=EF343E)](../../releases) [![TOUTES LES VERSIONS](https://img.shields.io/badge/TOUTES_LES-VERSIONS-F5C343?style=for-the-badge&labelColor=10151E)](../../releases)
 
 1. Clique sur **TÉLÉCHARGER**, puis, dans la rubrique *Assets*, télécharge `MODULAR-Windows-x64-X.Y.Z.zip` (X.Y.Z = numéro de version : prends toujours le plus grand).
 2. Clic droit sur le ZIP → **Extraire tout**.
@@ -31,7 +31,7 @@
 
 Modular est un instrument C++20 / JUCE 8.0.6, VST3 et application autonome Windows x64. Une source unique alimente une chaîne de huit emplacements : WAV personnel, banque de 36 excitations, onde interne ou FM à deux opérateurs. Les modules traitent le signal reçu et n’ajoutent pas automatiquement une seconde source.
 
-## Révision actuelle : 1.8.0
+## Révision actuelle : 1.8.1
 
 Granulaire **Classique / Live / Nuage / Sync**, largeur stéréo, gel, reverse, fenêtres et parcours. La FM en traitement reçoit des commandes d’entrée utiles et évite un opérateur inutilisé. Les WAV gardent leur stéréo dans le rack ; les anciens presets retrouvent leur rendu historique. Le Freeze spectral et le décalage de fréquence proposent des chemins sec/mix/OFF alignés avec latence déclarée à l’hôte.
 

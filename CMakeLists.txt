@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Modular VERSION 1.8.0 LANGUAGES C CXX)
+project(Modular VERSION 1.8.1 LANGUAGES C CXX)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_CXX_STANDARD 20)
 add_compile_definitions(FMT_HEADER_ONLY=1 SIMDE_UNAVAILABLE=1 _USE_MATH_DEFINES=1)
