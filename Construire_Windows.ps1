@@ -15,7 +15,7 @@ if (-not (Test-Path (Join-Path $juce 'CMakeLists.txt'))) {
 }
 cmake -S . -B build-win -A x64 -DANKS_BUILD_PLUGIN=ON "-DANKS_JUCE_PATH=$juce"
 if ($LASTEXITCODE -ne 0) { throw 'Configuration echouee. Verifier Visual Studio C++ et le SDK Windows.' }
-cmake --build build-win --config Release --parallel 2 --target test_line_generator test_line_sequence test_granular_v2 test_native_latency test_fm_input_v2 test_stereo_source test_surge test_generators test_control_math test_lightweight_modules test_module_refinement test_voice_budget test_six_slots test_core test_bypass_clicks test_realtime bench_audio bench_modules bench_granular_v2 test_fm test_creative test_effects test_rack test_audio_io test_plugin
+cmake --build build-win --config Release --parallel 2 --target test_tone test_line_generator test_line_sequence test_granular_v2 test_native_latency test_fm_input_v2 test_stereo_source test_surge test_generators test_control_math test_lightweight_modules test_module_refinement test_voice_budget test_six_slots test_core test_bypass_clicks test_realtime bench_audio bench_modules bench_granular_v2 test_fm test_creative test_effects test_rack test_audio_io test_plugin
 if ($LASTEXITCODE -ne 0) { throw 'Compilation echouee.' }
 ctest --test-dir build-win -C Release --output-on-failure
 if ($LASTEXITCODE -ne 0) { throw 'Les tests ont echoue.' }
@@ -46,4 +46,15 @@ $env:ANKS_UI_PREVIEW = Join-Path $PSScriptRoot 'build-win/Modular-preview-sequen
 & $previewApp.FullName
 if ($LASTEXITCODE -ne 0) { throw 'Verification page sequenceur echouee.' }
 Remove-Item Env:ANKS_UI_SEQUENCE
+Remove-Item Env:ANKS_UI_PREVIEW
+
+$toneApp = Get-ChildItem -Path 'build-win/test_tone_artefacts/Release' -Filter '*.exe' | Select-Object -First 1
+& $toneApp.FullName --bench | Tee-Object -FilePath 'build-win/performance-tone.csv'
+if ($LASTEXITCODE -ne 0) { throw 'Banc TONE en echec.' }
+
+$env:ANKS_UI_TONE = '1'
+$env:ANKS_UI_PREVIEW = Join-Path $PSScriptRoot 'build-win/Modular-preview-tone.png'
+& $previewApp.FullName
+if ($LASTEXITCODE -ne 0) { throw 'Verification interface TONE echouee.' }
+Remove-Item Env:ANKS_UI_TONE
 Remove-Item Env:ANKS_UI_PREVIEW

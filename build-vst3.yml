@@ -53,6 +53,9 @@ jobs:
           Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_modules.exe') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_granular_v2.exe') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/performance-modules.csv') -Destination $diagnosticsPath
+          Copy-Item -Path (Join-Path $projectPath 'build-win/performance-tone.csv') -Destination $diagnosticsPath
+          $toneApp = Get-ChildItem -Path (Join-Path $projectPath 'build-win/test_tone_artefacts/Release') -Filter '*.exe' | Select-Object -First 1
+          Copy-Item -Path $toneApp.FullName -Destination (Join-Path $diagnosticsPath 'bench_tone.exe')
           Copy-Item -Path (Join-Path $projectPath 'tools/Mesurer_Performances.cmd') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'docs/DIAGNOSTIC_WINDOWS.txt') -Destination $diagnosticsPath
           $deliveryPath = Join-Path $env:GITHUB_WORKSPACE 'Livraison'
@@ -68,7 +71,11 @@ jobs:
           $seqPreview = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Recurse -Filter 'Modular-preview-sequence.png' | Select-Object -First 1
           Write-Host 'MODULAR_SEQ_PNG_BASE64_START'
           Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes($seqPreview.FullName)))
-          Write-Host 'MODULAR_SEQ_PNG_BASE64_END' 
+          Write-Host 'MODULAR_SEQ_PNG_BASE64_END'
+          $tonePreview = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Recurse -Filter 'Modular-preview-tone.png' | Select-Object -First 1
+          Write-Host 'MODULAR_TONE_PNG_BASE64_START'
+          Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes($tonePreview.FullName)))
+          Write-Host 'MODULAR_TONE_PNG_BASE64_END' 
       - name: Telecharger le VST3
         uses: actions/upload-artifact@v4
         with:
@@ -109,7 +116,7 @@ jobs:
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
-            **Nouveautés 1.9.0 :** page séquenceur monopiste avec génération et mutation MLG, édition 64 pas, accords, micro-timing, retrigs, probabilité, conditions et swing. Le bouton Rack / Séquenceur conserve la lecture en arrière-plan. Horloge interne pour l’autonome et suivi du transport Ableton. Les anciens paramètres et presets restent compatibles. Voir docs/SEQUENCEUR_1_9.md. Sources et crédits inclus, distribution AGPLv3 ou ultérieure.
+            **Nouveautés 1.10.0 :** source TONE expérimentale issue de RMC7, six presets de synthèse (Sub Bass, Square Lead, Warm Pad, Pluck, Bell, Dark Drone). Sélection dans le menu Source puis preset ; les huit cases du rack restent libres. Même budget de voix que Modular, sans unison ni effets de piste RMC7. Aucune superposition avec le WAV. Séquenceur KINETAKT/MLG conservé. Anciennes sessions compatibles. Voir docs/TONE_1_10.md. Sources et crédits inclus, AGPLv3 ou ultérieure.
 
             1. Télécharge `MODULAR-Windows-x64-${{ steps.version.outputs.version }}.zip` ci-dessous (rubrique *Assets*) et fais clic droit → **Extraire tout**.
             2. **Plugin pour Ableton** : copie le dossier `Modular.vst3` dans `C:\Program Files\Common Files\VST3`.

@@ -21,3 +21,11 @@ commit eb5c15fc56c5c3755487d8ccfc2ac83db41ea669, reused for this author's integr
 Source: https://github.com/olivershadd-star/MLG-Alpha
 Files under third_party/mlg retain the original generator implementation.
 The large MIDI library, dictionary, Max device and Live clip writer are not included.
+
+## RMC7 TONE integration — Modular 1.10
+
+Aniki Shad / ANKS Labs, RMC7 commit 0d897157fe6123ecb15bae1a7b186b71beb07bb8.
+https://github.com/olivershadd-star/RMC7 — AGPL-3.0-or-later.
+Native TONE DSP, parameter model and six adapted preset recipes. Modifications
+and source mapping in third_party/rmc/README.md. Full licence in LICENSE.
+This independent engine is not proprietary Roland ZEN-Core.

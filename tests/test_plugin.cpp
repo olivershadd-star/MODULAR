@@ -34,7 +34,7 @@ void checkV17ParameterIndices(ModularProcessor&p){
  for(int i=1;i<=8;++i){expect("m"+juce::String(i)+"_surge_kind");range(i,i,113,134);}
  check(index==1214,"frozen 1.7 parameter sequence incomplete");expect("source_stereo");
  for(int i=1;i<=8;++i)for(size_t j=134;j<anks::rackFields.size();++j)expect("m"+juce::String(i)+"_"+anks::rackFields[j].id);
- for(auto id:{"line_play","line_host","line_bpm","line_fill"})expect(id);
+ for(auto id:{"line_play","line_host","line_bpm","line_fill","tone_source","tone_preset"})expect(id);
  check(p.getParameters().size()==index,"duplicate or missing appended host parameter");
  for(int i=1;i<=8;++i){auto pre="m"+juce::String(i)+"_";auto type=p.state.getParameter(pre+"type")->getNormalisableRange();check(type.start==0&&type.end==13,"old module type range changed");auto kind=p.state.getParameter(pre+"kind")->getNormalisableRange();check(kind.start==-1&&kind.end==15,"old extended type range changed");auto surge=p.state.getParameter(pre+"surge_kind")->getNormalisableRange();check(surge.start==-1&&surge.end==19,"old Surge type range changed");}
  auto order=p.state.getParameter("rack_order")->getNormalisableRange();check(order.start==0&&order.end==719,"old order automation range changed");
@@ -91,6 +91,20 @@ void checkV18Editor(ModularProcessor&p){
  for(bool source:{false,true}){set(p,"source_none",source?1:0);std::unique_ptr<juce::AudioProcessorEditor>editor(p.createEditor());check(findControl(*editor,"m1_gen_index")&&findControl(*editor,"m1_gen_tune")&&findControl(*editor,"m1_gen_decay")&&findControl(*editor,"m1_gen_sustain"),"FM common main commands missing");check(findControl(*editor,source?"m1_gen_ratio":"m1_fm_input_gain")&&findControl(*editor,source?"m1_gen_feedback":"m1_fm_input_tone"),"FM commands do not follow source/treatment role");check(!findControl(*editor,source?"m1_fm_input_gain":"m1_gen_ratio"),"FM shows inactive treatment/source control");}
  set(p,"source_none",0);set(p,"m1_dsp_v2",0);{std::unique_ptr<juce::AudioProcessorEditor>editor(p.createEditor());check(findControl(*editor,"m1_gen_ratio")&&findControl(*editor,"m1_gen_feedback"),"Classic FM editor controls changed");}
  p.setModuleType(0,0);set(p,"m2_dsp_v2",1);set(p,"m2_grain_mode",1);checkWindowLayout(p);
+}
+void checkTone(ModularProcessor&p,ModularProcessor&q){
+ check(get(p,"tone_source")==0,"TONE unexpectedly enabled");
+ set(p,"tone_source",1);set(p,"tone_preset",5);set(p,"source_none",1);set(p,"fm_on",0);set(p,"polyphony",4);set(p,"rack_on",1);set(p,"output",-12);set(p,"line_play",0);
+ for(int i=0;i<8;++i)p.setModuleType(i,0);
+ check(p.moduleHasInput(0),"TONE not connected to rack generator treatment");
+ juce::MemoryBlock saved;p.getStateInformation(saved);q.setStateInformation(saved.getData(),int(saved.getSize()));check(get(q,"tone_source")==1&&get(q,"tone_preset")==5,"TONE preset state lost");
+ p.prepareToPlay(48000,128);q.prepareToPlay(48000,128);juce::AudioBuffer<float>a(2,128),b(2,128);juce::MidiBuffer ma,mb;double energy=0,difference=0;
+ for(int block=0;block<500;++block){ma.clear();mb.clear();if(block==0)for(int n=48;n<60;++n){ma.addEvent(juce::MidiMessage::noteOn(1,n,.15f),0);mb.addEvent(juce::MidiMessage::noteOn(1,n,.15f),0);}p.processBlock(a,ma);q.processBlock(b,mb);for(int ch=0;ch<2;++ch)for(int j=0;j<128;++j){energy+=std::abs(a.getSample(ch,j));difference+=std::abs(a.getSample(ch,j)-b.getSample(ch,j));}}
+ check(energy>.01&&difference<1e-5&&p.activeVoiceCount.load()==4,"TONE state audio/budget failed");
+ {std::unique_ptr<juce::AudioProcessorEditor>editor(p.createEditor());auto*source=dynamic_cast<juce::ComboBox*>(findAny(*editor,"source_choice"));auto*preset=dynamic_cast<juce::ComboBox*>(findAny(*editor,"tone_preset"));check(source&&source->getSelectedId()==9&&preset&&preset->getNumItems()==6&&preset->getSelectedId()==6&&preset->isVisible(),"TONE selector unavailable");checkWindowLayout(p);source->setSelectedId(4,juce::sendNotificationSync);check(get(p,"tone_source")==0&&get(p,"waveform")==1,"source switch did not disable TONE");}
+ auto recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-tone-chain",".ankschain");check(p.saveRecipe(recipe,false),"TONE chain fixture save");check(q.loadRecipe(recipe,false)&&get(q,"tone_source")==1&&get(q,"tone_preset")==5,"rack recipe overwrote global source");recipe.deleteFile();
+ auto xml=juce::AudioProcessor::getXmlFromBinary(saved.getData(),int(saved.getSize()));for(auto id:{"tone_source","tone_preset"})for(auto*child=xml->getFirstChildElement();child;){auto*next=child->getNextElement();if(child->getStringAttribute("id")==id)xml->removeChildElement(child,true);child=next;}juce::MemoryBlock old;juce::AudioProcessor::copyXmlToBinary(*xml,old);q.setStateInformation(old.getData(),int(old.getSize()));check(get(q,"tone_source")==0&&get(q,"tone_preset")==0,"older project inherited TONE");
+ set(p,"tone_source",1);check(p.loadFactory(0).isEmpty()&&get(p,"tone_source")==0,"WAV import left TONE enabled");set(q,"tone_source",0);set(p,"source_none",0);set(q,"source_none",0);
 }
 int runTests(){
  juce::ScopedJuceInitialiser_GUI init;
@@ -156,12 +170,12 @@ int runTests(){
  checkWindowLayout(*q);checkWindowLayout(*q,true);
  // Representative compact default editor, no long scrolling rack.
  q->loadFactory(4);for(int i=1;i<=4;++i)set(*q,("m"+juce::String(i)+"_on").toRawUTF8(),1);set(*q,"m1_type",1);set(*q,"m2_type",4);set(*q,"m3_type",5);set(*q,"m4_type",6);set(*q,"rack_on",1);
- if(const char*preview=std::getenv("ANKS_UI_PREVIEW")){q->setModuleType(4,16);q->setModuleType(5,17);q->setModuleType(6,18);q->setModuleType(7,19);
+ if(const char*preview=std::getenv("ANKS_UI_PREVIEW")){if(std::getenv("ANKS_UI_TONE")){set(*q,"tone_source",1);set(*q,"tone_preset",2);}q->setModuleType(4,16);q->setModuleType(5,17);q->setModuleType(6,18);q->setModuleType(7,19);
   std::unique_ptr<juce::AudioProcessorEditor>editor(q->createEditor());editor->setSize(std::getenv("ANKS_UI_MINIMUM")?760:960,std::getenv("ANKS_UI_MINIMUM")?480:600);if(std::getenv("ANKS_UI_SEQUENCE")){auto*b=dynamic_cast<juce::TextButton*>(findAny(*editor,"rack_sequence_switch"));check(b!=nullptr,"sequence preview switch missing");b->onClick();}
   editor->setVisible(true);
   juce::Image image(juce::Image::ARGB,editor->getWidth(),editor->getHeight(),true,juce::SoftwareImageType{});{juce::Graphics g(image);editor->paintEntireComponent(g,true);}
   check(image.getPixelAt(0,0)==juce::Colour(0xff111114),"software preview did not paint editor background");
-  juce::File fileOut{juce::String(preview)};fileOut.deleteFile();auto stream=fileOut.createOutputStream();check(stream!=nullptr,"preview output");check(juce::PNGImageFormat{}.writeImageToStream(image,*stream),"preview rendering");
+  juce::File fileOut{juce::String(preview)};fileOut.deleteFile();auto stream=fileOut.createOutputStream();check(stream!=nullptr,"preview output");check(juce::PNGImageFormat{}.writeImageToStream(image,*stream),"preview rendering");set(*q,"tone_source",0);
  }
  {juce::MemoryBlock voices16;set(*q,"polyphony",16);q->getStateInformation(voices16);set(*p,"polyphony",8);p->setStateInformation(voices16.getData(),int(voices16.getSize()));check(get(*p,"polyphony")==16,"explicit saved 16-voice project was changed");}
  // New controls must not shift any pre-1.5 parameter, including polyphony.
@@ -199,6 +213,7 @@ int runTests(){
  std::unique_ptr<juce::AudioProcessorEditor>editor(p->createEditor());auto*switcher=dynamic_cast<juce::TextButton*>(findAny(*editor,"rack_sequence_switch"));auto*seq=findAny(*editor,"line_sequence_page");auto*rack=findAny(*editor,"rack_page");check(switcher&&seq&&rack&&!seq->isVisible(),"sequence page switch missing");switcher->onClick();check(seq->isVisible()&&!rack->isVisible(),"sequence page did not replace rack");for(auto size:{juce::Point<int>{480,360},juce::Point<int>{960,640},juce::Point<int>{1920,1080}}){editor->setSize(size.x,size.y);check(editor->getLocalBounds().toFloat().contains(editor->getLocalArea(seq,seq->getLocalBounds().toFloat())),"sequence page outside editor");for(int a=0;a<seq->getNumChildComponents();++a){auto*x=seq->getChildComponent(a);if(!x->isVisible())continue;check(seq->getLocalBounds().contains(x->getBounds()),"sequence control clipped");for(int b=a+1;b<seq->getNumChildComponents();++b){auto*y=seq->getChildComponent(b);if(y->isVisible())check(!x->getBounds().intersects(y->getBounds()),"sequence controls overlap");}}}
  p->processBlock(audio,notes);check(p->activeVoiceCount.load()==3,"switching page stopped audio");switcher->onClick();check(!seq->isVisible()&&rack->isVisible(),"rack return failed");
  p->getStateInformation(rackState);q->setStateInformation(rackState.getData(),int(rackState.getSize()));check(q->sequencePattern().steps[0].notes[2]==67&&get(*q,"line_play")==1,"sequence full state lost chord/transport");mlg::Settings settings;settings.lowNote=48;settings.highNote=72;settings.root=2;settings.scale=0;p->setGeneratorSettings(settings);p->generateLine(false,false,false);auto rhythm=p->sequencePattern();p->generateLine(false,true,false);auto locked=p->sequencePattern();for(int i=0;i<64;++i)check(rhythm.steps[i].on==locked.steps[i].on,"MLG rhythm lock lost hand edits");p->getStateInformation(rackState);q->setStateInformation(rackState.getData(),int(rackState.getSize()));p->generateLine(true,false,false);q->generateLine(true,false,false);auto ga=p->sequencePattern(),gb=q->sequencePattern();for(int i=0;i<64;++i)check(ga.steps[i].on==gb.steps[i].on&&ga.steps[i].notes==gb.steps[i].notes&&ga.steps[i].velocity==gb.steps[i].velocity,"MLG seed/settings restore not reproducible");set(*p,"line_play",0);set(*q,"line_play",0);p->prepareToPlay(48000,128);}
+ checkTone(*p,*q);
  // Callback timing remains separate from the Windows all-core CPU percentage.
  p->prepareToPlay(48000,128);juce::AudioBuffer<float>timed(2,128);juce::MidiBuffer timedMidi;p->processBlock(timed,timedMidi);check(std::isfinite(p->audioLoad.load())&&p->audioLoad.load()>=0&&p->audioLoadPeak.load()>=p->audioLoad.load(),"callback timing invalid");
  std::promise<void>held,release;auto heldFuture=held.get_future();auto releaseFuture=release.get_future();std::thread locker([&]{const juce::ScopedLock lock(p->getCallbackLock());held.set_value();releaseFuture.wait();});heldFuture.wait();p->processBlock(timed,timedMidi);bool blocked=p->blockedCallbacks.load()==1&&timed.getMagnitude(0,128)==0;release.set_value();locker.join();check(blocked,"contended callback not reported or not silent");

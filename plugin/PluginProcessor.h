@@ -5,6 +5,7 @@
 #include "FactorySources.h"
 #include "LineSequencer.h"
 #include "../third_party/mlg/Engine.h"
+#include "ToneSource.h"
 class ModularProcessor final:public juce::AudioProcessor,private juce::Timer {
 public:
  ModularProcessor();~ModularProcessor()override{stopTimer();}
@@ -51,6 +52,8 @@ private:
  void updateParameters();void handle(const juce::MidiMessage&);void render(juce::AudioBuffer<float>&,int,int);
  juce::String decode(const juce::MemoryBlock&,std::unique_ptr<anks::Sample>&);
  std::array<std::array<std::atomic<float>*,7>,2>bodyPointers{};std::array<std::atomic<float>*,15>sharedPointers{};
+ ToneBank toneBank;
+ std::atomic<float>*toneEnabled=nullptr,*tonePresetPointer=nullptr;
  anks::Engine engine;std::unique_ptr<anks::Sample> source;
  juce::CriticalSection sampleStateLock;bool droppedBlock=false;
  juce::MemoryBlock sourceBytes;juce::String sourceName="Impact synthetique interne";

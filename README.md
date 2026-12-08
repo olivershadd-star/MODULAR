@@ -3,13 +3,28 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.9.0 — séquenceur monopiste KINETAKT + génération MLG — version expérimentale**
+**1.10.0 — source TONE de RMC7, six presets d’essai — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
 [Sources](https://github.com/olivershadd-star/MODULAR) · [Toutes les versions](https://github.com/olivershadd-star/MODULAR/releases) · [Rapports de compilation](https://github.com/olivershadd-star/MODULAR/actions)
 
 </div>
+
+## Source TONE expérimentale — 1.10
+
+Menu **Source → TONE / RMC7 (essai)**, puis choisir l’un des six sons :
+Sub Bass, Square Lead, Warm Pad, Pluck, Bell ou Dark Drone. Ce moteur C++
+provient de notre projet RMC7 ; il ne s’agit pas du moteur propriétaire Roland.
+Il remplace le WAV à l’entrée du rack et laisse les huit emplacements libres.
+Les presets gardent leurs enveloppes ; Attaque, Relâchement et Racine du WAV
+sont désactivés dans ce mode. Importer un WAV repasse à la source WAV.
+
+La limite de polyphonie reste commune (huit voix par défaut). Les sons à plusieurs
+partials coûtent davantage qu’un WAV : commencer par quatre ou huit voix et un
+rack léger. Essai volontairement limité à six sons, sans unison ni effets de piste.
+Le séquenceur KINETAKT/MLG de la version 1.9 est conservé.
+Voir [la notice TONE](docs/TONE_1_10.md) et les mesures dans Diagnostics.
 
 ## ⬇ TÉLÉCHARGER ET INSTALLER — DOWNLOAD
 
