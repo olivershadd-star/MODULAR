@@ -65,6 +65,10 @@ jobs:
           Write-Host 'MODULAR_UI_PNG_BASE64_START'
           Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes($preview.FullName)))
           Write-Host 'MODULAR_UI_PNG_BASE64_END'
+          $seqPreview = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Recurse -Filter 'Modular-preview-sequence.png' | Select-Object -First 1
+          Write-Host 'MODULAR_SEQ_PNG_BASE64_START'
+          Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes($seqPreview.FullName)))
+          Write-Host 'MODULAR_SEQ_PNG_BASE64_END' 
       - name: Telecharger le VST3
         uses: actions/upload-artifact@v4
         with:
@@ -105,7 +109,7 @@ jobs:
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
-            **Nouveautés 1.8.1 :** Granulaire V2 avec modes Live/Nuage/Sync, largeur stéréo, gel et reverse ; commandes utiles et calcul allégé pour la FM en traitement ; WAV stéréo dans le rack ; Freeze et décalage de fréquence avec chemins sec/mix/OFF alignés et latence déclarée. Les queues des grains inversés sont conservées au relâchement des notes. Les anciens presets gardent leur chemin Classique. 19 types de modules, huit emplacements et huit voix par défaut. Voir docs/MODULES_1_8_0.md pour les commandes, les mesures et les limites. Distribution GPLv3 ou ultérieure, crédits et licences inclus.
+            **Nouveautés 1.9.0 :** page séquenceur monopiste avec génération et mutation MLG, édition 64 pas, accords, micro-timing, retrigs, probabilité, conditions et swing. Le bouton Rack / Séquenceur conserve la lecture en arrière-plan. Horloge interne pour l’autonome et suivi du transport Ableton. Les anciens paramètres et presets restent compatibles. Voir docs/SEQUENCEUR_1_9.md. Sources et crédits inclus, distribution AGPLv3 ou ultérieure.
 
             1. Télécharge `MODULAR-Windows-x64-${{ steps.version.outputs.version }}.zip` ci-dessous (rubrique *Assets*) et fais clic droit → **Extraire tout**.
             2. **Plugin pour Ableton** : copie le dossier `Modular.vst3` dans `C:\Program Files\Common Files\VST3`.

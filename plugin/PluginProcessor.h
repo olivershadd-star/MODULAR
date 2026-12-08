@@ -3,6 +3,8 @@
 #include "Engine.h"
 #include "RackSchema.h"
 #include "FactorySources.h"
+#include "LineSequencer.h"
+#include "../third_party/mlg/Engine.h"
 class ModularProcessor final:public juce::AudioProcessor,private juce::Timer {
 public:
  ModularProcessor();~ModularProcessor()override{stopTimer();}
@@ -23,6 +25,9 @@ public:
  bool savePreset(const juce::File&);bool loadPreset(const juce::File&);
  juce::String loadFactory(int);juce::String loadSampleBytes(juce::MemoryBlock,const juce::String&);
  juce::String loadSample(const juce::File&);juce::String sampleLabel();
+ anks::line::Pattern sequencePattern()const;void setSequencePattern(const anks::line::Pattern&);
+ void generateLine(bool mutation,bool lockRhythm,bool lockPitch);
+ mlg::Settings generatorSettings()const;void setGeneratorSettings(const mlg::Settings&);std::atomic<int>lineCursor{-1};
  juce::AudioProcessorValueTreeState state;
  std::atomic<float>currentBpm{120};
  std::atomic<int>activeVoiceCount{0};
@@ -31,6 +36,10 @@ public:
  void setRouteOrder(const std::array<int,3>&);
  void editBodyParameter(size_t,float);
 private:
+ mlg::Settings lineSettings;mlg::Seeds lineSeeds;
+ mutable juce::SpinLock lineLock;anks::line::Pattern lineEdit,lineAudio;anks::line::Player linePlayer;juce::MidiBuffer lineMidi;std::atomic<bool>lineDirty{true};
+ std::array<std::atomic<float>*,4>lineParams{};
+ juce::ValueTree saveLine()const;void restoreLine(const juce::ValueTree&);
  void timerCallback()override;void updateLatency();
  bool restoreState(const void*,int);void readRack();
  std::array<std::atomic<float>*,11>fmPointers{};

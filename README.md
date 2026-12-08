@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.8.1 — Granulaire V2, WAV stéréo et FM en traitement — version expérimentale**
+**1.9.0 — séquenceur monopiste KINETAKT + génération MLG — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
@@ -31,7 +31,11 @@
 
 Modular est un instrument C++20 / JUCE 8.0.6, VST3 et application autonome Windows x64. Une source unique alimente une chaîne de huit emplacements : WAV personnel, banque de 36 excitations, onde interne ou FM à deux opérateurs. Les modules traitent le signal reçu et n’ajoutent pas automatiquement une seconde source.
 
-## Révision actuelle : 1.8.1
+## Révision actuelle : 1.9.0
+
+Une page SEQUENCEUR dédiée pilote toute la chaîne : 64 pas, accords, micro-timing, retrigs, probabilité, conditions et génération/mutation MLG. Le bouton RACK / SEQUENCEUR laisse tourner la lecture. [Mode d’emploi](docs/SEQUENCEUR_1_9.md).
+
+### Moteur audio hérité de 1.8.1
 
 Granulaire **Classique / Live / Nuage / Sync**, largeur stéréo, gel, reverse, fenêtres et parcours. La FM en traitement reçoit des commandes d’entrée utiles et évite un opérateur inutilisé. Les WAV gardent leur stéréo dans le rack ; les anciens presets retrouvent leur rendu historique. Le Freeze spectral et le décalage de fréquence proposent des chemins sec/mix/OFF alignés avec latence déclarée à l’hôte.
 
@@ -41,9 +45,9 @@ Granulaire **Classique / Live / Nuage / Sync**, largeur stéréo, gel, reverse, 
 
 Noir graphite, rouge profond, accents jaune mat et blanc cassé. Logo géométrique ANKS, circuits gravés discrets et potards à traits fins.
 
-Une seule page affiche les huit modules, les réglages de source et une barre de polyphonie. Les huit cadres sont identiques, en grille fixe de deux colonnes et quatre rangées. Tous les potards utilisent la même cellule de 70×88 dans le dessin de référence, quelle que soit la quantité de commandes du module. Les cases non utilisées restent libres. La page entière est mise à l’échelle uniformément pour entrer dans la fenêtre ; elle ne défile pas et les modules ne sont pas redimensionnés séparément.
+La page Rack affiche les huit modules, les réglages de source et une barre de polyphonie. Les huit cadres sont identiques, en grille fixe de deux colonnes et quatre rangées. Tous les potards utilisent la même cellule de 70×88 dans le dessin de référence, quelle que soit la quantité de commandes du module. Les cases non utilisées restent libres. La page entière est mise à l’échelle uniformément pour entrer dans la fenêtre ; elle ne défile pas et les modules ne sont pas redimensionnés séparément.
 
-La fenêtre s’ouvre au maximum à 960×640, ou plus petite selon l’écran. La barre de l’application autonome conserve **réduire, agrandir/restaurer et fermer**. Le séquenceur interne et le clavier à l’écran sont retirés. La page compacte reste cadrée dans la fenêtre. Les panneaux secondaires FM et de détails gardent les mêmes potards et la même échelle que la page. Sur une petite fenêtre, tous les contrôles de la page diminuent ensemble.
+La fenêtre s’ouvre au maximum à 960×640, ou plus petite selon l’écran. La barre de l’application autonome conserve **réduire, agrandir/restaurer et fermer**. Le clavier à l’écran reste retiré. Le séquenceur est accessible sur sa propre page. La page compacte reste cadrée dans la fenêtre. Les panneaux secondaires FM et de détails gardent les mêmes potards et la même échelle que la page. Sur une petite fenêtre, tous les contrôles de la page diminuent ensemble.
 
 Le compteur Audio indique le temps de calcul par rapport au budget du bloc. Pic et retards repartent de zéro à la préparation audio ; ce compteur ne mesure pas les pertes du pilote. Les modules OFF suspendent leur DSP après le fondu. ON repart avec une mémoire propre. Le mode Granulaire Classique conserve le rendu précédent ; V2 utilise un lecteur distinct.
 
@@ -79,7 +83,7 @@ Les quatre nouveaux effets sont des implémentations propres à Modular, sans co
 
 Importer un WAV ou choisir une excitation intégrée sélectionne la source WAV. FM sélectionne la source FM en amont de toute la chaîne. Les sources ne sont pas additionnées. La FM propose rapport, intensité, feedback, sensibilité à la vélocité et enveloppes de modulation/volume. Son suréchantillonnage 2× réduit l’aliasing sans l’éliminer aux réglages extrêmes.
 
-Les notes viennent du MIDI externe : clips Ableton, générateur MIDI ou contrôleur connecté. En autonome, sélectionner une entrée MIDI dans les réglages audio/MIDI. Le tempo de l’hôte reste utilisé par les effets synchronisés ; sans hôte, le tempo de référence est 120 BPM. Le menu de presets propose création complète, chaîne ou module A–F. Les créations complètes embarquent leur WAV ; les chaînes conservent la source actuelle. Les anciens paramètres de séquence restent des emplacements inertes pour préserver les indices d’automation, mais aucun séquenceur ne tourne.
+Les notes viennent du MIDI externe : clips Ableton, générateur MIDI ou contrôleur connecté. En autonome, sélectionner une entrée MIDI dans les réglages audio/MIDI. Le tempo de l’hôte reste utilisé par les effets synchronisés ; sans hôte, le tempo de référence est 120 BPM. Le menu de presets propose création complète, chaîne ou module A–F. Les créations complètes embarquent leur WAV ; les chaînes conservent la source actuelle. Les anciens paramètres de séquence restent des emplacements inertes pour préserver les indices d’automation, et ne commandent pas le nouveau lecteur monopiste.
 
 ## Compatibilité
 
@@ -129,11 +133,12 @@ Huit emplacements libres A–H, 40 320 ordres. Les nouveaux modules FM et Waveta
 
 Quatre nouveaux choix : Surge Waveshaper, Surge Treemonster, Surge Rotary et Surge Combulator adapté. Chaque module conserve huit commandes, Mix et Sortie en positions 7/8. Les délais de traitement de Treemonster/Rotary (16 échantillons chacun) sont déclarés à l’hôte. Les sources 1.6 et les projets antérieurs restent compatibles. Voir [le guide](docs/MODULES_1_7_0.md).
 
-La distribution intégrant Surge est sous **GPLv3 ou ultérieure** ; les versions des sources tierces et leurs licences sont incluses. Voir [les crédits](THIRD_PARTY_NOTICES.md).
+La distribution intégrant Surge est sous **AGPLv3 ou ultérieure** ; les versions des sources tierces et leurs licences sont incluses. Voir [les crédits](THIRD_PARTY_NOTICES.md).
 
 ## Attribution / Paternité
 
 Contributions originales : **Aniki Shad / ANKS Labs**. La réutilisation est encouragée dans le respect de la licence et des [mentions d'attribution](ATTRIBUTION.md), sans effacer les crédits des tiers.
 
 Original contributions: **Aniki Shad / ANKS Labs**. Reuse is welcome under the applicable licence; see [attribution terms](ATTRIBUTION.md) and preserve third-party credits.
+
 

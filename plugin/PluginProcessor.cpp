@@ -16,9 +16,10 @@ ModularProcessor::ModularProcessor():AudioProcessor(BusesProperties().withOutput
  polyphonyPointer=state.getRawParameterValue("polyphony");rackEnabled=state.getRawParameterValue("rack_on");rackOrder=state.getRawParameterValue("rack_order");wavePointer=state.getRawParameterValue("waveform");noSourcePointer=state.getRawParameterValue("source_none");rackOrder8=state.getRawParameterValue("rack_order8");stereoPointer=state.getRawParameterValue("source_stereo");
  for(size_t i=0;i<8;++i){auto prefix="m"+juce::String(int(i+1))+"_";rackTypes[i]=state.getRawParameterValue(prefix+"type");rackKinds[i]=state.getRawParameterValue(prefix+"kind");surgeKinds[i]=state.getRawParameterValue(prefix+"surge_kind");for(size_t j=0;j<anks::rackFields.size();++j)rackPointers[i][j]=state.getRawParameterValue(prefix+anks::rackFields[j].id);}
 
+ const char*lid[]={"line_play","line_host","line_bpm","line_fill"};for(size_t i=0;i<4;++i)lineParams[i]=state.getRawParameterValue(lid[i]);
  startTimerHz(20);
 }
-void ModularProcessor::prepareToPlay(double sr,int){activeVoiceCount.store(0);audioLoad.store(0);audioLoadPeak.store(0);lateCallbacks.store(0);blockedCallbacks.store(0);freePpq=0;audioRate=sr;updateParameters();updateLatency();engine.prepare(sr);}
+void ModularProcessor::prepareToPlay(double sr,int){activeVoiceCount.store(0);audioLoad.store(0);audioLoadPeak.store(0);lateCallbacks.store(0);blockedCallbacks.store(0);freePpq=0;audioRate=sr;linePlayer.reset();lineMidi.ensureSize(262144);lineDirty=true;updateParameters();updateLatency();engine.prepare(sr);}
 juce::AudioProcessorEditor*ModularProcessor::createEditor(){return new RackEditor(*this);}
 juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout(){
  juce::AudioProcessorValueTreeState::ParameterLayout l;
@@ -85,6 +86,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout(){
  // 1.8: append only. Old state/recipes explicitly restore compatibility defaults.
  toggle("source_stereo","Preserver stereo WAV",true);
  for(int i=0;i<8;++i)for(size_t j=134;j<anks::rackFields.size();++j){auto&f=anks::rackFields[j];auto pre="m"+juce::String(i+1)+"_";add(pre+f.id,"Instance "+juce::String(i+1)+" "+f.label,f.min,f.max,f.step,f.initial,f.skew);}
+ toggle("line_play","Sequence lecture",false);toggle("line_host","Sequence suivre hote",true);add("line_bpm","Sequence tempo",20,400,.01f,120);toggle("line_fill","Sequence Fill",false);
  return l;
 }
 void ModularProcessor::updateParameters(){
@@ -112,9 +114,21 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>&out,juce::MidiBuffe
   playing=pos->getIsPlaying();if(auto tempo=pos->getBpm())if(std::isfinite(*tempo)&&*tempo>0)bpm=*tempo;
   if(auto beat=pos->getPpqPosition())if(std::isfinite(*beat))ppq=*beat;
  }
+ const bool haveHost=getPlayHead()!=nullptr&&wrapperType!=juce::AudioProcessor::wrapperType_Standalone;
+ const bool synced=haveHost&&lineParams[1]->load()>.5f;
+ const bool linePlay=lineParams[0]->load()>.5f&&(!synced||playing);
+ if(!synced&&linePlay){bpm=lineParams[2]->load();ppq=freePpq;playing=true;}
+ if(lineDirty.load()){const juce::SpinLock::ScopedTryLockType guard(lineLock);if(guard.isLocked()){lineAudio=lineEdit;lineDirty=false;}}
+ lineMidi.clear();linePlayer.process(lineAudio,out.getNumSamples(),audioRate,bpm,linePlay,synced,ppq,lineParams[3]->load()>.5f,[&](anks::line::Event e){lineMidi.addEvent(e.velocity?juce::MidiMessage::noteOn(16,e.note,(juce::uint8)e.velocity):juce::MidiMessage::noteOff(16,e.note),e.offset);});
+ if(linePlay&&!synced)ppq=linePlayer.playPosition()-out.getNumSamples()*bpm/(60*audioRate);
+ lineCursor.store(linePlay?int(linePlayer.playPosition()/anks::line::divisionBeat(lineAudio.division)*anks::line::speedFactor(lineAudio.speed))%std::max(1,lineAudio.length):-1);
  currentBpm.store(float(bpm));engine.parameters.rack.clockRunning=playing;engine.parameters.rack.bpm=bpm;engine.parameters.rack.ppq=ppq;
  freePpq+=double(out.getNumSamples())*bpm/(60*audioRate);engine.beginBlock();int cursor=0;
- for(const auto meta:midi){const int pos=juce::jlimit(cursor,out.getNumSamples(),meta.samplePosition);render(out,cursor,pos);handle(meta.getMessage());cursor=pos;}
+ auto incoming=midi.begin(),generated=lineMidi.begin();
+ while(incoming!=midi.end()||generated!=lineMidi.end()){
+  const bool external=generated==lineMidi.end()||(incoming!=midi.end()&&(*incoming).samplePosition<=(*generated).samplePosition);
+  const auto meta=external?*incoming:*generated;const int pos=juce::jlimit(cursor,out.getNumSamples(),meta.samplePosition);render(out,cursor,pos);handle(meta.getMessage());cursor=pos;if(external)++incoming;else ++generated;
+ }
  render(out,cursor,out.getNumSamples());midi.clear();activeVoiceCount.store(engine.activeVoices(),std::memory_order_relaxed);
  float candidate=float(engine.peak),previous=meterPeak.load();while(previous<candidate&&!meterPeak.compare_exchange_weak(previous,candidate)){}if(engine.clipped)clipLatch.store(true);
 }
@@ -142,7 +156,7 @@ juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes,const juc
 juce::String ModularProcessor::loadFactory(int index){int size=0;auto*data=anks::factory::bytes(index,size);if(!data||size<=0)return "Excitation interne absente.";auto error=loadSampleBytes(juce::MemoryBlock(data,size),anks::factory::name(index));if(error.isEmpty()){auto*p=state.getParameter("root");p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(float(anks::factory::root(index))));p->endChangeGesture();}return error;}
 juce::String ModularProcessor::sampleLabel(){const juce::ScopedLock lock(sampleStateLock);return sourceName;}
 void ModularProcessor::getStateInformation(juce::MemoryBlock&dest){
- auto snapshot=state.copyState();snapshot.setProperty("anksSuiteSchema",8,nullptr);snapshot.setProperty("instrumentVersion","1.8.1",nullptr);{const juce::ScopedLock lock(sampleStateLock);snapshot.setProperty("sourceName",sourceName,nullptr);snapshot.setProperty("audioBase64",sourceBytes.toBase64Encoding(),nullptr);}
+ auto snapshot=state.copyState();auto oldLine=snapshot.getChildWithName("LINE_SEQUENCE");if(oldLine.isValid())snapshot.removeChild(oldLine,nullptr);snapshot.addChild(saveLine(),-1,nullptr);snapshot.setProperty("anksSuiteSchema",9,nullptr);snapshot.setProperty("instrumentVersion","1.9.0",nullptr);{const juce::ScopedLock lock(sampleStateLock);snapshot.setProperty("sourceName",sourceName,nullptr);snapshot.setProperty("audioBase64",sourceBytes.toBase64Encoding(),nullptr);}
  auto xml=snapshot.createXml();copyXmlToBinary(*xml,dest);
 }
 void ModularProcessor::setStateInformation(const void*data,int size){restoreState(data,size);}
@@ -155,7 +169,7 @@ bool ModularProcessor::restoreState(const void*data,int size){
  if(encoded.isNotEmpty()&&(!bytes.fromBase64Encoding(encoded)||decode(bytes,s).isNotEmpty()))return false;
  // Append missing new parameters; a legacy state always retains the classic motor.
  for(auto*param:getParameters())if(auto*ranged=dynamic_cast<juce::RangedAudioParameter*>(param))if(!tree.getChildWithProperty("id",ranged->paramID).isValid()){juce::ValueTree v("PARAM");v.setProperty("id",ranged->paramID,nullptr);v.setProperty("value",(ranged->paramID=="source_stereo"||ranged->paramID.endsWith("_dsp_v2")||ranged->paramID.endsWith("_grain_mode"))?0.f:ranged->paramID=="rack_on"?0.f:ranged->paramID=="polyphony"?16.f:ranged->convertFrom0to1(ranged->getDefaultValue()),nullptr);tree.addChild(v,-1,nullptr);}
- const juce::ScopedLock lock(getCallbackLock());const juce::ScopedLock metadataLock(sampleStateLock);engine.panic();source=std::move(s);engine.sample=source.get();freePpq=0;sourceBytes=std::move(bytes);sourceName=tree.getProperty("sourceName","Impact synthetique interne").toString();tree.removeProperty("audioBase64",nullptr);tree.removeProperty("sourceName",nullptr);state.replaceState(tree);return true;
+ const juce::ScopedLock lock(getCallbackLock());const juce::ScopedLock metadataLock(sampleStateLock);engine.panic();source=std::move(s);engine.sample=source.get();freePpq=0;sourceBytes=std::move(bytes);sourceName=tree.getProperty("sourceName","Impact synthetique interne").toString();tree.removeProperty("audioBase64",nullptr);tree.removeProperty("sourceName",nullptr);state.replaceState(tree);restoreLine(tree.getChildWithName("LINE_SEQUENCE"));linePlayer.reset();return true;
 }
 bool ModularProcessor::savePreset(const juce::File&file){juce::MemoryBlock data;getStateInformation(data);return file.replaceWithData(data.getData(),data.getSize());}
 bool ModularProcessor::loadPreset(const juce::File&file){if(file.getSize()>24*1024*1024)return false;juce::MemoryBlock data;if(!file.loadFileAsData(data))return false;return restoreState(data.getData(),int(data.getSize()));}
@@ -269,3 +283,21 @@ bool ModularProcessor::moduleHasInput(int identity)const{bool connected=state.ge
 
 void ModularProcessor::updateLatency(){int latency=0;for(int i=0;i<8;++i)if(moduleHasInput(i)){int type=moduleType(i);latency+=anks::surgeLatency(type);if(state.getRawParameterValue("m"+juce::String(i+1)+"_dsp_v2")->load()>.5f)latency+=type==7?63:type==8?1024:0;}if(state.getRawParameterValue("rack_on")->load()<.5f)latency=0;if(latency!=getLatencySamples())setLatencySamples(latency);}
 void ModularProcessor::timerCallback(){updateLatency();}
+
+anks::line::Pattern ModularProcessor::sequencePattern()const{const juce::SpinLock::ScopedLockType guard(lineLock);return lineEdit;}
+void ModularProcessor::setSequencePattern(const anks::line::Pattern&p){const juce::SpinLock::ScopedLockType guard(lineLock);lineEdit=p;lineEdit.length=juce::jlimit(1,64,p.length);lineEdit.speed=juce::jlimit(0,4,p.speed);lineEdit.swing=juce::jlimit(50,80,p.swing);lineEdit.division=juce::jlimit(0,5,p.division);for(auto&s:lineEdit.steps){s.velocity=juce::jlimit(1,127,s.velocity);s.probability=juce::jlimit(0,100,s.probability);s.condition=juce::jlimit(0,43,s.condition);s.micro=juce::jlimit(-23,23,s.micro);s.retrig=juce::jlimit(1,8,s.retrig);s.length=std::isfinite(s.length)?juce::jlimit(.02,64.,s.length):1.;for(auto&n:s.notes)n=juce::jlimit(-1,127,n);}lineDirty.store(true);}
+void ModularProcessor::generateLine(bool mutation,bool lockRhythm,bool lockPitch){
+ auto p=sequencePattern();mlg::Settings settings;mlg::Seeds seeds;{const juce::SpinLock::ScopedLockType guard(lineLock);
+ if(mutation){if(!lockRhythm)++lineSeeds.rhythmMutations;if(!lockPitch)++lineSeeds.pitchMutations;}else{if(!lockRhythm){++lineSeeds.rhythm;lineSeeds.rhythmMutations=0;}if(!lockPitch){++lineSeeds.pitch;lineSeeds.pitchMutations=0;}}
+ lineSettings.numSteps=juce::jlimit(1,64,lineSettings.numSteps);settings=lineSettings;seeds=lineSeeds;}auto input=settings;if(lockRhythm){input.rhythmMode=mlg::RhythmMode::random;input.density=1;}auto generated=mlg::generate(input,seeds);p.length=generated.numSteps;p.division=settings.division;p.swing=50+int(settings.swing*25);
+ for(int i=0;i<64;++i){auto&dst=p.steps[size_t(i)];const auto&src=generated.steps[size_t(i)];if(!lockRhythm){dst.on=src.on;dst.velocity=src.velocity;dst.length=src.lengthSteps;}if(!lockPitch)dst.notes={{src.pitch,-1,-1,-1}};}
+ setSequencePattern(p);
+}
+juce::ValueTree ModularProcessor::saveLine()const{auto p=sequencePattern();const juce::SpinLock::ScopedLockType guard(lineLock);juce::ValueTree t("LINE_SEQUENCE");t.setProperty("version",1,nullptr);t.setProperty("length",p.length,nullptr);t.setProperty("speed",p.speed,nullptr);t.setProperty("division",p.division,nullptr);t.setProperty("swing",p.swing,nullptr);t.setProperty("rhythmSeed",juce::int64(lineSeeds.rhythm),nullptr);t.setProperty("pitchSeed",juce::int64(lineSeeds.pitch),nullptr);t.setProperty("rhythmMutations",lineSeeds.rhythmMutations,nullptr);t.setProperty("pitchMutations",lineSeeds.pitchMutations,nullptr);
+ t.setProperty("gen_mode",int(lineSettings.rhythmMode),nullptr);t.setProperty("gen_density",lineSettings.density,nullptr);t.setProperty("gen_pulses",lineSettings.pulses,nullptr);t.setProperty("gen_root",lineSettings.root,nullptr);t.setProperty("gen_scale",lineSettings.scale,nullptr);t.setProperty("gen_low",lineSettings.lowNote,nullptr);t.setProperty("gen_high",lineSettings.highNote,nullptr);t.setProperty("gen_jump",lineSettings.maxJump,nullptr);
+ t.setProperty("gen_len_min",lineSettings.lenMin,nullptr);t.setProperty("gen_len_max",lineSettings.lenMax,nullptr);t.setProperty("gen_vel_min",lineSettings.velMin,nullptr);t.setProperty("gen_vel_max",lineSettings.velMax,nullptr);t.setProperty("gen_accent",lineSettings.accent,nullptr);t.setProperty("gen_rotation",lineSettings.rotation,nullptr);t.setProperty("gen_legato",lineSettings.legato,nullptr);
+ for(auto&s:p.steps){juce::ValueTree x("STEP");x.setProperty("on",s.on,nullptr);x.setProperty("tie",s.tie,nullptr);x.setProperty("velocity",s.velocity,nullptr);x.setProperty("probability",s.probability,nullptr);x.setProperty("condition",s.condition,nullptr);x.setProperty("micro",s.micro,nullptr);x.setProperty("retrig",s.retrig,nullptr);x.setProperty("length",s.length,nullptr);for(int k=0;k<4;++k)x.setProperty("n"+juce::String(k),s.notes[k],nullptr);t.addChild(x,-1,nullptr);}return t;}
+void ModularProcessor::restoreLine(const juce::ValueTree&t){anks::line::Pattern p;const juce::SpinLock::ScopedLockType guard(lineLock);lineSettings={};lineSeeds={};if(t.isValid()){p.length=int(t.getProperty("length",16));p.speed=int(t.getProperty("speed",1));p.division=int(t.getProperty("division",3));p.swing=int(t.getProperty("swing",50));for(int i=0;i<juce::jmin(64,t.getNumChildren());++i){auto x=t.getChild(i);auto&s=p.steps[size_t(i)];s.on=bool(x.getProperty("on",false));s.tie=bool(x.getProperty("tie",false));s.velocity=juce::jlimit(1,127,int(x.getProperty("velocity",100)));s.probability=juce::jlimit(0,100,int(x.getProperty("probability",100)));s.condition=juce::jlimit(0,43,int(x.getProperty("condition",0)));s.micro=juce::jlimit(-23,23,int(x.getProperty("micro",0)));s.retrig=juce::jlimit(1,8,int(x.getProperty("retrig",1)));double duration=double(x.getProperty("length",1.));s.length=std::isfinite(duration)?juce::jlimit(.02,64.,duration):1.;for(int k=0;k<4;++k)s.notes[k]=juce::jlimit(-1,127,int(x.getProperty("n"+juce::String(k),k==0?60:-1)));}lineSeeds.rhythm=juce::uint32(juce::int64(t.getProperty("rhythmSeed",1)));lineSeeds.pitch=juce::uint32(juce::int64(t.getProperty("pitchSeed",1)));lineSeeds.rhythmMutations=juce::jlimit(0,10000,int(t.getProperty("rhythmMutations",0)));lineSeeds.pitchMutations=juce::jlimit(0,10000,int(t.getProperty("pitchMutations",0)));}lineEdit=p;lineEdit.length=juce::jlimit(1,64,p.length);lineEdit.speed=juce::jlimit(0,4,p.speed);lineEdit.division=juce::jlimit(0,5,p.division);lineEdit.swing=juce::jlimit(50,80,p.swing);lineSettings.numSteps=lineEdit.length;lineSettings.division=lineEdit.division;lineSettings.rhythmMode=int(t.getProperty("gen_mode",0))?mlg::RhythmMode::euclidean:mlg::RhythmMode::random;lineSettings.density=juce::jlimit(0.,1.,double(t.getProperty("gen_density",.5)));lineSettings.pulses=juce::jlimit(0,64,int(t.getProperty("gen_pulses",5)));lineSettings.root=juce::jlimit(0,11,int(t.getProperty("gen_root",0)));lineSettings.scale=juce::jlimit(0,12,int(t.getProperty("gen_scale",1)));lineSettings.lowNote=juce::jlimit(0,127,int(t.getProperty("gen_low",48)));lineSettings.highNote=juce::jlimit(0,127,int(t.getProperty("gen_high",67)));lineSettings.maxJump=juce::jlimit(0,24,int(t.getProperty("gen_jump",3)));lineSettings.lenMin=juce::jlimit(.05,16.,double(t.getProperty("gen_len_min",.5)));lineSettings.lenMax=juce::jlimit(.05,16.,double(t.getProperty("gen_len_max",1.)));lineSettings.velMin=juce::jlimit(1,127,int(t.getProperty("gen_vel_min",80)));lineSettings.velMax=juce::jlimit(1,127,int(t.getProperty("gen_vel_max",110)));lineSettings.accent=juce::jlimit(0,60,int(t.getProperty("gen_accent",15)));lineSettings.rotation=juce::jlimit(0,63,int(t.getProperty("gen_rotation",0)));lineSettings.legato=bool(t.getProperty("gen_legato",false));lineDirty=true;}
+
+mlg::Settings ModularProcessor::generatorSettings()const{const juce::SpinLock::ScopedLockType guard(lineLock);return lineSettings;}
+void ModularProcessor::setGeneratorSettings(const mlg::Settings&s){const juce::SpinLock::ScopedLockType guard(lineLock);lineSettings=s;}
