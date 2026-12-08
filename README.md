@@ -130,3 +130,10 @@ Huit emplacements libres A–H, 40 320 ordres. Les nouveaux modules FM et Waveta
 Quatre nouveaux choix : Surge Waveshaper, Surge Treemonster, Surge Rotary et Surge Combulator adapté. Chaque module conserve huit commandes, Mix et Sortie en positions 7/8. Les délais de traitement de Treemonster/Rotary (16 échantillons chacun) sont déclarés à l’hôte. Les sources 1.6 et les projets antérieurs restent compatibles. Voir [le guide](docs/MODULES_1_7_0.md).
 
 La distribution intégrant Surge est sous **GPLv3 ou ultérieure** ; les versions des sources tierces et leurs licences sont incluses. Voir [les crédits](THIRD_PARTY_NOTICES.md).
+
+## Attribution / Paternité
+
+Contributions originales : **Aniki Shad / ANKS Labs**. La réutilisation est encouragée dans le respect de la licence et des [mentions d'attribution](ATTRIBUTION.md), sans effacer les crédits des tiers.
+
+Original contributions: **Aniki Shad / ANKS Labs**. Reuse is welcome under the applicable licence; see [attribution terms](ATTRIBUTION.md) and preserve third-party credits.
+
