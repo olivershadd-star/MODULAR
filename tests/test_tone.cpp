@@ -45,6 +45,11 @@ static void rackTests(){
  engine->parameters.tonePreset=5;engine->beginBlock();check(engine->activeVoices()==4,"preset change added voices");for(int i=0;i<48000;++i){auto v=engine->nextStereo();check(std::isfinite(v.left),"preset switch invalid audio");}
  engine->control(1,123,0);for(int i=0;i<48000*16&&engine->activeVoices();++i)engine->nextStereo();check(engine->activeVoices()==0,"TONE rack voices never released");
  engine->parameters.toneSource=false;engine->parameters.noSource=false;engine->parameters.fm.enabled=false;engine->parameters.useSample=false;engine->parameters.waveform=1;engine->beginBlock();engine->noteOn(60,1,.3);double energy=0;for(int i=0;i<10000;++i)energy+=std::abs(engine->next());check(energy>.01,"WAV/osc source unavailable after TONE");engine->panic();for(auto*s:pointers)check(s->silent(),"panic left native voice active");
+ // An inactive preset automation lane must not restart or fade the WAV source.
+ for(size_t i=0;i<wav.mono.size();++i)wav.mono[i]=float(.2*std::sin(double(i)*.013));
+ auto wavReference=std::make_unique<anks::Engine>();engine->parameters.useSample=true;engine->parameters.loop=true;engine->sample=&wav;engine->parameters.tonePreset=0;engine->prepare(48000);wavReference->parameters=engine->parameters;wavReference->sample=&wav;wavReference->prepare(48000);engine->noteOn(60,1,.3);wavReference->noteOn(60,1,.3);
+ for(int i=0;i<8192;++i){if(i==4096)engine->parameters.tonePreset=4;if(i%128==0){engine->beginBlock();wavReference->beginBlock();}auto a=engine->nextStereo(),b=wavReference->nextStereo();check(a.left==b.left&&a.right==b.right,"inactive TONE automation altered WAV");}
+
 }
 static void benchmark(){
  auto b=std::make_unique<ToneBank>();b->prepare(48000);auto sources=b->pointers();volatile double sink=0;

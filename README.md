@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.10.0 — source TONE de RMC7, six presets d’essai — version expérimentale**
+**1.10.1 — source TONE de RMC7, six presets d’essai — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 

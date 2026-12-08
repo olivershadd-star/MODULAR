@@ -116,7 +116,7 @@ jobs:
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
-            **Nouveautés 1.10.0 :** source TONE expérimentale issue de RMC7, six presets de synthèse (Sub Bass, Square Lead, Warm Pad, Pluck, Bell, Dark Drone). Sélection dans le menu Source puis preset ; les huit cases du rack restent libres. Même budget de voix que Modular, sans unison ni effets de piste RMC7. Aucune superposition avec le WAV. Séquenceur KINETAKT/MLG conservé. Anciennes sessions compatibles. Voir docs/TONE_1_10.md. Sources et crédits inclus, AGPLv3 ou ultérieure.
+            **Nouveautés 1.10.1 :** source TONE expérimentale issue de RMC7, six presets de synthèse (Sub Bass, Square Lead, Warm Pad, Pluck, Bell, Dark Drone). Sélection dans le menu Source puis preset ; les huit cases du rack restent libres. Même budget de voix que Modular, sans unison ni effets de piste RMC7. Aucune superposition avec le WAV. Séquenceur KINETAKT/MLG conservé. Anciennes sessions compatibles. Voir docs/TONE_1_10.md. Sources et crédits inclus, AGPLv3 ou ultérieure.
 
             1. Télécharge `MODULAR-Windows-x64-${{ steps.version.outputs.version }}.zip` ci-dessous (rubrique *Assets*) et fais clic droit → **Extraire tout**.
             2. **Plugin pour Ableton** : copie le dossier `Modular.vst3` dans `C:\Program Files\Common Files\VST3`.
