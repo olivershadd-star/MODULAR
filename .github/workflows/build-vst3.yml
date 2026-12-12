@@ -2,22 +2,16 @@ name: VST3 Windows
 on:
   workflow_dispatch:
   push:
+concurrency:
+  group: modular-windows-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
-  actions: write
 jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - name: Clore le build remplace de cette livraison
-        if: github.ref == 'refs/heads/main'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Only our superseded 1.11.2 build; never cancel unrelated user runs.
-          foreach ($oldRun in @(49014696184,49014995503,49015379030,49016394840,49016683242)) { try { Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/olivershadd-star/MODULAR/actions/runs/$oldRun/cancel" -Headers @{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'} | Out-Null } catch { Write-Host 'Build precedent deja clos ou indisponible.' } }
       - name: Recuperer les sources
         uses: actions/checkout@v4
         with:
@@ -138,7 +132,7 @@ jobs:
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
-            **Nouveautés 1.11.2 :** FX Rack à deux effets Airwindows interchangeables, six boucles d’accompagnement globales et huit macros MIDI enregistrables ou LFO. Nouvelle interface à trois colonnes et marge sous le séquenceur. Delay et Chorus historiques restent lisibles en compatibilité. Huit commandes principales et réglages avancés par « … ». Ligne simple de 16 pas conservée. Le ZIP contient **Mode_emploi.html**, utilisable hors ligne, avec le classement des ressources mesurées à une et huit voix sur la machine de référence. Créations et mappings anciens conservés en compatibilité. Source et crédits inclus sous AGPLv3 ou ultérieure.
+            **Corrections 1.11.3 :** boucles synchronisées au tempo avec hauteur conservée et longueur musicale réglable ; disposition géométrique avec bandeau global et panneaux latéraux alignés. **Fonctions conservées :** FX Rack à deux effets Airwindows interchangeables, six boucles d’accompagnement globales et huit macros MIDI enregistrables ou LFO. Nouvelle interface à trois colonnes et marge sous le séquenceur. Delay et Chorus historiques restent lisibles en compatibilité. Huit commandes principales et réglages avancés par « … ». Ligne simple de 16 pas conservée. Le ZIP contient **Mode_emploi.html**, utilisable hors ligne, avec le classement des ressources mesurées à une et huit voix sur la machine de référence. Créations et mappings anciens conservés en compatibilité. Source et crédits inclus sous AGPLv3 ou ultérieure.
 
             1. Télécharge `MODULAR-Windows-x64.zip` ci-dessous (rubrique *Assets*) et fais clic droit → **Extraire tout**.
             2. **Plugin pour Ableton** : copie le dossier `Modular.vst3` dans `C:\Program Files\Common Files\VST3`.

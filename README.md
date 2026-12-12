@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.11.2
+# ANKS LABS / MODULAR 1.11.3
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -8,10 +8,16 @@
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
 
+## Corrections de 1.11.3
+
+Les six boucles **suivent réellement le tempo du séquenceur en conservant leur hauteur**, grâce à un étirement WSOLA global. Le nombre de mesures est estimé au chargement ; corriger le champ **Mesures** si nécessaire. Une mesure correspond à quatre temps. Le BPM source affiché est dérivé de la durée du fichier et de ce nombre de mesures.
+
+La disposition forme une grille : bandeau global sur toute la largeur, huit modules et séquenceur au centre, panneaux gauche et droit alignés exactement du haut des modules au bas du séquenceur. Le niveau des boucles et la polyphonie sont dans le bandeau. REC/Effacer/MIDI se placent à côté des macros.
+
 ## Un espace de travail pour sculpter le son
 
 - **Au centre : huit emplacements interchangeables**, avec modules et potards de dimensions uniformes. Glisser les en-têtes pour changer l’ordre. Le bouton « … » expose les autres paramètres.
-- **À gauche : six boucles d’accompagnement** WAV/AIFF, chargement, retrait, Mute, Solo et volume général. Elles démarrent et s’arrêtent avec PLAY/STOP du séquenceur. Lecture à hauteur et vitesse natives ; préparer ses boucles au même BPM et sur des mesures entières. Pas de time-stretch ni de traitement par le rack. Jusqu’à 60 secondes / 32 Mo par fichier.
+- **À gauche : six boucles d’accompagnement** WAV/AIFF, chargement, retrait, Mute, Solo et volume général. Elles démarrent et s’arrêtent avec PLAY/STOP du séquenceur. Synchronisation au tempo avec hauteur conservée ; indiquer la longueur musicale correcte dans Mesures. Le son reste hors des traitements du rack. Jusqu’à 60 secondes / 32 Mo par fichier.
 - **À droite : huit macros**, quatre rangées de deux. Affectation au module et au paramètre, plage minimum/maximum, geste enregistré en boucle sur un cycle de 16 pas, ou LFO. Apprentissage MIDI pour les huit potards d’un MPK Mini MK3 ou un autre contrôleur CC.
 - **En bas : la ligne simple de 16 pas**, avec hauteur par demi-ton et vélocité. La fenêtre réserve une marge sous les pas et s’adapte à l’écran.
 
@@ -35,7 +41,7 @@ Les anciens identifiants de paramètres sont conservés pour les automatisations
 
 ## Ressources : vérifier sur sa machine
 
-**Mode_emploi.html est inclus dans le ZIP et fonctionne hors ligne.** Il contient les mesures moyennes, P99 et maximales à une et huit voix, la machine de référence et les mesures des effets Airwindows / du contexte complet.
+**Mode_emploi.html est inclus dans le ZIP et fonctionne hors ligne.** Il contient les mesures moyennes, P99 et maximales à une et huit voix, la machine de référence et les mesures des effets Airwindows / du contexte complet, ainsi que le coût de six boucles en lecture native et synchronisées.
 
 Un pourcentage de budget audio indique le temps de calcul d’un bloc sur cette machine, pas un pourcentage universel valable sur tous les PC. Les effets du rack se calculent par voix ; les six lecteurs de boucles et les huit sources de modulation sont globaux. Une réverbération peut coûter davantage qu’un filtre, et moduler un paramètre coûteux peut augmenter le travail de son moteur. Les mémoires des FX Racks sont préparées hors traitement audio ; elles peuvent augmenter sensiblement la RAM utilisée quand plusieurs racks sont présents.
 
@@ -47,4 +53,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions de cette branche : 1.11.1 → **1.11.2** → 1.11.3, etc.
+Versions de cette branche : 1.11.1 → 1.11.2 → **1.11.3**, etc.

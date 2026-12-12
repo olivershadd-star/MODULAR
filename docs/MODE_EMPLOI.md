@@ -1,4 +1,4 @@
-# Modular 1.11.2 — Mode d'emploi
+# Modular 1.11.3 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -170,7 +170,7 @@ reglages d'une instance. Charger une chaine ou un module conserve la source.
 Les anciens projets et mappings sont conserves par des identifiants historiques.
 Les nouveaux controles sont ajoutes a leur suite.
 
-Les versions evoluent dans la serie 1.11.x : 1.11.2, 1.11.2, etc. Le programme
+Les versions evoluent dans la serie 1.11.x : 1.11.1, 1.11.2, 1.11.3, etc. Le programme
 reste experimental. Le manuel et les credits accompagnent le ZIP ; les sources
 correspondantes sont accessibles dans le tag de chaque version GitHub.
 
@@ -210,13 +210,26 @@ une ligne ; Solo permet d'isoler une ou plusieurs lignes. Un Solo muet reste mue
 Niveau boucles regle l'accompagnement entier, avec une valeur initiale de -12 dB
 pour garder de la marge. Reduire ce niveau si la somme avec le synthe sature.
 
-PLAY lance les boucles au debut en meme temps que la ligne de sequence. STOP les
-arrete avec une courte transition de volume. Elles sont lues en continu, avec leur
-propre duree de repetition, a hauteur et vitesse natives. Il n'y a pas de detection
-de BPM ni de time-stretch : preparer des boucles deja au tempo de la sequence et
-sur un nombre entier de mesures. Le chargement d'une boucle pendant la lecture suit la position deja ecoulee. Changer le tempo du sequenceur ne change pas la
-vitesse des fichiers. Les boucles peuvent avoir des longueurs differentes, par
-exemple une et quatre mesures, si elles partagent le meme tempo.
+PLAY lance les boucles sur la grille du sequenceur. STOP les arrete avec une courte
+transition de volume. Le tempo du sequenceur commande leur duree de repetition,
+sans transposer leur hauteur. Une boucle d'une mesure suit quatre temps ; deux
+mesures suivent huit temps, et ainsi de suite. On peut melanger des fichiers de
+longueurs et de tempos d'origine differents, si leur longueur musicale est correcte.
+
+Le champ Mesures de chaque ligne indique la longueur du fichier. Elle est estimee
+au chargement a partir de sa duree et du tempo courant. Cette estimation n'est pas
+une detection infaillible des battements : la corriger si le fichier contient par
+exemple quatre mesures alors que le menu en indique deux. Le BPM Source affiche est
+calcule a partir du fichier et de ce choix, pour aider a verifier le reglage.
+Une boucle de deux secondes reglee sur une mesure a un BPM source de 120 ; a 90 BPM,
+elle dure environ 2,667 secondes, et a 150 BPM environ 1,6 seconde, avec hauteur conservee.
+
+L'etirement utilise une methode WSOLA a grains lies en stereo, avec alignement par
+correlation. Les tables et les memoires sont preparees avant le traitement audio ;
+les changements de tempo ne demandent ni allocation ni recalcul de fichier complet.
+Au tempo source exact, la lecture native est utilisee. L'etirement coute davantage
+que cette lecture directe : les deux cas figurent dans les mesures du manuel.
+Le chargement pendant la lecture suit la position musicale deja ecoulee.
 
 Leur son rejoint directement la sortie, sans traverser les huit modules. Les six
 lecteurs fonctionnent une seule fois pour tout l'instrument, independamment de sa
@@ -261,15 +274,15 @@ le numero le plus eleve prend la priorite. Les valeurs de base restent intactes.
 Les anciennes automations de l'hote restent possibles ; eviter de faire commander
 la meme destination simultanement par l'hote et une macro sans le vouloir.
 
-## Disposition et sauvegardes de la version 1.11.2
+## Disposition et sauvegardes de la version 1.11.3
 
 La page reunit les boucles a gauche, les huit cases au centre et les macros a droite.
-Le sequenceur garde une marge visible sous ses pas. Tous les modules et potards
+Les panneaux lateraux partagent exactement le haut des modules et le bas du sequenceur. Un bandeau rectangulaire sur toute la largeur accueille les commandes globales, le niveau des boucles et la polyphonie. REC, Effacer et MIDI se trouvent a cote des potards de macro. Le sequenceur garde une marge visible sous ses pas. Tous les modules et potards
 conservent leurs dimensions de reference, et l'ensemble s'adapte a la fenetre.
 Les boutons fermer, reduire et maximiser restent disponibles en autonome.
 
 Une creation complete enregistre les sons embarques, l'accompagnement, les macros,
-leurs gestes et affectations MIDI, et le motif. Une recette de chaine ou de module
+leurs gestes et affectations MIDI, la longueur musicale de chaque boucle et le motif. Une recette de chaine ou de module
 ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
