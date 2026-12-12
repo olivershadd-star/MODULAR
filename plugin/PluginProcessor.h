@@ -3,14 +3,13 @@
 #include "Engine.h"
 #include "RackSchema.h"
 #include "FactorySources.h"
-#include "LineSequencer.h"
-#include "../third_party/mlg/Engine.h"
+#include "SimpleSequencer.h"
 #include "ToneSource.h"
 class ModularProcessor final:public juce::AudioProcessor,private juce::Timer {
 public:
  ModularProcessor();~ModularProcessor()override{stopTimer();}
  const juce::String getName()const override{return "Modular";}
- void prepareToPlay(double,int)override;void releaseResources()override{engine.panic();activeVoiceCount.store(0);}
+ void prepareToPlay(double,int)override;void releaseResources()override{engine.panic();linePlayer.reset();lineCursor=-1;activeVoiceCount.store(0);}
  bool isBusesLayoutSupported(const BusesLayout&l)const override{return l.getMainOutputChannelSet()==juce::AudioChannelSet::stereo();}
  bool acceptsMidi()const override{return true;}bool producesMidi()const override{return false;}
  double getTailLengthSeconds()const override{return 35;}
@@ -26,9 +25,8 @@ public:
  bool savePreset(const juce::File&);bool loadPreset(const juce::File&);
  juce::String loadFactory(int);juce::String loadSampleBytes(juce::MemoryBlock,const juce::String&);
  juce::String loadSample(const juce::File&);juce::String sampleLabel();
- anks::line::Pattern sequencePattern()const;void setSequencePattern(const anks::line::Pattern&);
- void generateLine(bool mutation,bool lockRhythm,bool lockPitch);
- mlg::Settings generatorSettings()const;void setGeneratorSettings(const mlg::Settings&);std::atomic<int>lineCursor{-1};
+ anks::simple::Pattern sequencePattern()const;void setSequencePattern(const anks::simple::Pattern&);
+ std::atomic<int>lineCursor{-1};
  juce::AudioProcessorValueTreeState state;
  std::atomic<float>currentBpm{120};
  std::atomic<int>activeVoiceCount{0};
@@ -37,9 +35,8 @@ public:
  void setRouteOrder(const std::array<int,3>&);
  void editBodyParameter(size_t,float);
 private:
- mlg::Settings lineSettings;mlg::Seeds lineSeeds;
- mutable juce::SpinLock lineLock;anks::line::Pattern lineEdit,lineAudio;anks::line::Player linePlayer;juce::MidiBuffer lineMidi;std::atomic<bool>lineDirty{true};
- std::array<std::atomic<float>*,4>lineParams{};
+ mutable juce::SpinLock lineLock;anks::simple::Pattern lineEdit,lineAudio;anks::simple::Player linePlayer;std::atomic<bool>lineDirty{true};
+ std::array<std::atomic<float>*,2>lineParams{};
  juce::ValueTree saveLine()const;void restoreLine(const juce::ValueTree&);
  void timerCallback()override;void updateLatency();
  bool restoreState(const void*,int);void readRack();

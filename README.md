@@ -3,7 +3,7 @@
 # ANKS LABS / MODULAR
 ### HYBRID SYNTHESIS · RESONANCE · DSP LAB
 
-**1.10.1 — source TONE de RMC7, six presets d’essai — version expérimentale**
+**1.11.0 — ligne de 16 pas directement sous le rack — version expérimentale**
 
 **BUILD. BREAK. REWIRE. LISTEN.**
 
@@ -23,7 +23,7 @@ sont désactivés dans ce mode. Importer un WAV repasse à la source WAV.
 La limite de polyphonie reste commune (huit voix par défaut). Les sons à plusieurs
 partials coûtent davantage qu’un WAV : commencer par quatre ou huit voix et un
 rack léger. Essai volontairement limité à six sons, sans unison ni effets de piste.
-Le séquenceur KINETAKT/MLG de la version 1.9 est conservé.
+La ligne simple de 16 pas est visible sous le rack, sans page supplémentaire.
 Voir [la notice TONE](docs/TONE_1_10.md) et les mesures dans Diagnostics.
 
 ## ⬇ TÉLÉCHARGER ET INSTALLER — DOWNLOAD
@@ -46,9 +46,9 @@ Voir [la notice TONE](docs/TONE_1_10.md) et les mesures dans Diagnostics.
 
 Modular est un instrument C++20 / JUCE 8.0.6, VST3 et application autonome Windows x64. Une source unique alimente une chaîne de huit emplacements : WAV personnel, banque de 36 excitations, onde interne ou FM à deux opérateurs. Les modules traitent le signal reçu et n’ajoutent pas automatiquement une seconde source.
 
-## Révision actuelle : 1.9.0
+## Révision actuelle : 1.11.0
 
-Une page SEQUENCEUR dédiée pilote toute la chaîne : 64 pas, accords, micro-timing, retrigs, probabilité, conditions et génération/mutation MLG. Le bouton RACK / SEQUENCEUR laisse tourner la lecture. [Mode d’emploi](docs/SEQUENCEUR_1_9.md).
+La ligne de 16 pas sous le rack permet de travailler sans clavier MIDI et sans Ableton : PLAY/STOP, tempo, activation des pas, hauteur en demi-tons et vélocité. Aucun générateur de notes ni fonction de trig. [Mode d’emploi](docs/SEQUENCE_SIMPLE_1_11.md).
 
 ### Moteur audio hérité de 1.8.1
 

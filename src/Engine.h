@@ -166,8 +166,8 @@ class Engine{
 public:
  void setVoiceSources(const std::array<VoiceSource*,16>&sources){for(size_t i=0;i<16;++i)voices[i].external=sources[i];}
  Parameters parameters;const Sample*sample=nullptr;bool clipped=false;double peak=0;
- void prepare(double sr){(void)rackOrders();rate=sr;slew=1-std::exp(-1/(rate*0.01));for(size_t i=0;i<voices.size();++i){unsigned k=unsigned(i),phase=0;for(int b=0;b<4;++b){phase=(phase<<1)|(k&1);k>>=1;}voices[i].prepare(sr,int(phase*16));}fadeSamples=std::max(1,int(sr*.003));panic();gain=dbGain(parameters.outputDb);outputTarget=gain;currentRoute=std::clamp(parameters.route,0,5);pendingRoute=currentRoute;currentRack=pendingRack=parameters.rack;currentNoSource=pendingNoSource=parameters.noSource;currentTone=parameters.toneSource;currentTonePreset=parameters.tonePreset;routeFade=1;routeStage=0;}
- void beginBlock(){if(currentTone!=parameters.toneSource||(parameters.toneSource&&currentTonePreset!=parameters.tonePreset)){for(size_t i=0;i<voices.size();++i)if(voices[i].active){beginReplacement(i);if(!voices[i].held)voices[i].active=false;}currentTone=parameters.toneSource;currentTonePreset=parameters.tonePreset;}blockOffset=0;peak=0;clipped=false;outputTarget=dbGain(parameters.outputDb);int requested=parameters.rack.enabled?currentRoute:std::clamp(parameters.route,0,5);if(requested!=pendingRoute||parameters.noSource!=pendingNoSource||topologyDiff(parameters.rack,pendingRack)){pendingRoute=requested;pendingRack=parameters.rack;pendingNoSource=parameters.noSource;routeStage=1;}reconcilePolyphony();auto p=snapshot();for(auto&v:voices)if(v.active)v.apply(p);}
+ void prepare(double sr){(void)rackOrders();rate=sr;slew=1-std::exp(-1/(rate*0.01));for(size_t i=0;i<voices.size();++i){unsigned k=unsigned(i),phase=0;for(int b=0;b<4;++b){phase=(phase<<1)|(k&1);k>>=1;}voices[i].prepare(sr,int(phase*16));}fadeSamples=std::max(1,int(sr*.003));panic();gain=dbGain(parameters.outputDb);outputTarget=gain;currentRoute=std::clamp(parameters.route,0,5);pendingRoute=currentRoute;currentRack=pendingRack=parameters.rack;currentNoSource=pendingNoSource=parameters.noSource;currentTone=parameters.toneSource;currentTonePreset=parameters.tonePreset;routeFade=1;routeStage=0;updateOutputCeiling();}
+ void beginBlock(){if(currentTone!=parameters.toneSource||(parameters.toneSource&&currentTonePreset!=parameters.tonePreset)){for(size_t i=0;i<voices.size();++i)if(voices[i].active){beginReplacement(i);if(!voices[i].held)voices[i].active=false;}currentTone=parameters.toneSource;currentTonePreset=parameters.tonePreset;}blockOffset=0;peak=0;clipped=false;updateOutputCeiling();outputTarget=dbGain(parameters.outputDb);int requested=parameters.rack.enabled?currentRoute:std::clamp(parameters.route,0,5);if(requested!=pendingRoute||parameters.noSource!=pendingNoSource||topologyDiff(parameters.rack,pendingRack)){pendingRoute=requested;pendingRack=parameters.rack;pendingNoSource=parameters.noSource;routeStage=1;}reconcilePolyphony();auto p=snapshot();for(auto&v:voices)if(v.active)v.apply(p);}
  void panic(){spectralClock=0;fadeRemaining.fill(0);fadeFrom.fill({});lastContribution.fill({});for(auto&v:voices){v.active=false;if(v.external)v.external->reset();}sustain.fill(false);keyUp.fill(false);bend.fill(0);expression.fill(1);volume.fill(1);}
  void noteOn(int note,int channel,double vel,int origin=0){
   channel=std::clamp(channel,1,16);reconcilePolyphony();size_t id=0;
@@ -188,12 +188,16 @@ public:
    if(fadeRemaining[i]>0){double old=double(fadeRemaining[i])/fadeSamples;s.left=old*fadeFrom[i].left+(1-old)*s.left;s.right=old*fadeFrom[i].right+(1-old)*s.right;--fadeRemaining[i];}
    lastContribution[i]=s;out.left+=s.left;out.right+=s.right;
   }
-  gain+=slew*(outputTarget-gain);out.left*=gain*routeFade;out.right*=gain*routeFade;double pk=std::max(std::abs(out.left),std::abs(out.right));peak=std::max(peak,pk);if(pk>.98)clipped=true;out.left=std::clamp(out.left,-.98,.98);out.right=std::clamp(out.right,-.98,.98);return out;
+  gain+=slew*(outputTarget-gain);out.left*=gain*routeFade;out.right*=gain*routeFade;double pk=std::max(std::abs(out.left),std::abs(out.right));peak=std::max(peak,pk);if(pk>outputCeiling)clipped=true;out.left=std::clamp(out.left,-outputCeiling,outputCeiling);out.right=std::clamp(out.right,-outputCeiling,outputCeiling);return out;
  }
  double next(){return nextStereo().mono();}
 
  int activeVoices()const{int n=0;for(auto&v:voices)if(v.active)++n;return n;}
 private:
+ // A genuinely dry imported WAV may reach full scale. Keep the historic
+ // protection for processed signals; do not flatten the top 2% of a dry file.
+ double outputCeiling=.98;
+ void updateOutputCeiling(){const auto&p=parameters;bool dry=p.rack.enabled&&p.useSample&&sample&&!p.toneSource&&!p.fm.enabled&&!p.noSource;for(const auto&m:p.rack.modules)if(m.on&&m.type!=0)dry=false;outputCeiling=dry?1.:.98;}
  int voiceLimit()const{return std::clamp(parameters.polyphony,1,16);}
  size_t stealCandidate()const{size_t best=voices.size();for(size_t i=0;i<voices.size();++i)if(voices[i].active){if(best==voices.size()||(!voices[i].held&&voices[best].held)||(voices[i].held==voices[best].held&&voices[i].serial<voices[best].serial))best=i;}return best==voices.size()?0:best;}
  void beginReplacement(size_t i){fadeFrom[i]=lastContribution[i];fadeRemaining[i]=fadeSamples;}

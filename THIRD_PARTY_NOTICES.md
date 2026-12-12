@@ -8,19 +8,11 @@ Modular intégrant les traitements de Surge est distribué depuis la version 1.9
 
 Les adaptations et réglages de Modular ne sont pas validés ni soutenus par les auteurs de ces projets.
 
-## Sequencer integration — Modular 1.9
+## Simple audition line — Modular 1.11
 
-KINETAKT TRIG timing/condition semantics adapted for one MIDI line, from
-Aniki Shad / ANKS Labs, commit c6cc6903a2018aeece4c55e0fb92da176384021a.
-Source: https://github.com/olivershadd-star/KINETAKT
-AGPL-3.0-or-later. The combined Modular 1.9 distribution uses AGPL-3.0-or-later;
-existing third-party components keep their own licences.
-
-MLG Alpha generation engine and engine tests by Aniki Shad / ANKS Labs,
-commit eb5c15fc56c5c3755487d8ccfc2ac83db41ea669, reused for this author's integration.
-Source: https://github.com/olivershadd-star/MLG-Alpha
-Files under third_party/mlg retain the original generator implementation.
-The large MIDI library, dictionary, Max device and Live clip writer are not included.
+The standalone 16-step audition line is native Modular code. KINETAKT timing,
+MLG generation, their UI and the vendored MLG files have been removed from this
+version. Their source remains in the historical 1.9/1.10 release tags.
 
 ## RMC7 TONE integration — Modular 1.10
 

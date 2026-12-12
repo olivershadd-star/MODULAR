@@ -1,17 +1,26 @@
-MODULAR 1.7.0 — WINDOWS x64 — VERSION EXPERIMENTALE
+MODULAR 1.11.0 — WINDOWS x64 — VERSION EXPERIMENTALE
 
-Telecharger le ZIP MODULAR-Windows-x64-1.7.0 depuis Releases et extraire tout.
-Fermer les hotes avant remplacement du bundle Modular.vst3 dans
+TESTER SANS INSTALLATION
+1. Telecharger le ZIP MODULAR-Windows-x64-1.11.0 depuis Releases.
+2. Clic droit : Extraire tout.
+3. Ouvrir Standalone/Modular.exe. Aucun installateur ni Ableton requis.
+4. Choisir la sortie audio dans les reglages audio si necessaire.
+5. Importer un WAV puis cliquer PLAY dans la ligne de 16 pas sous le rack.
+
+Un seul pas est actif au depart. Le petit carre de chaque pas active/coupe
+la frappe. Un clic sur le pas le selectionne ; VALUE modifie sa hauteur par
+demi-tons et VELO sa velocite. A zero demi-ton et velocite 127, le pas joue
+le WAV a sa hauteur d'origine et au niveau complet. Voir docs/SEQUENCE_SIMPLE_1_11.md.
+
+UTILISER LE VST3 DANS UN HOTE
+Fermer l'hote avant remplacement du dossier Modular.vst3 dans
 C:\Program Files\Common Files\VST3\ puis relancer le scan.
-Standalone/Modular.exe est l'application autonome.
+Le sequenceur interne reste arrete tant que PLAY n'est pas active.
 
-Polyphonie dans le panneau inferieur : 8 par defaut pour un nouvel instrument.
-Le compteur comprend les notes et leurs queues. Les projets conservent leur valeur sauvegardee.
-Essayer 8 voix, ou 4 pour une chaine lourde sur un PC modeste. Les anciens projets
-restent a 16 tant que ce choix n'est pas change. Une limite atteinte remplace une
-ancienne voix avec un fondu court, et peut donc raccourcir une queue audible.
-Garder le meme pilote et buffer pour comparer les performances.
+Polyphonie : 8 par defaut pour un nouvel instrument. Le compteur comprend les
+notes et leurs queues. Essayer 4 pour une chaine lourde sur un PC modeste.
+Une limite atteinte remplace une ancienne voix avec un fondu court.
+Garder le meme pilote et tampon pour comparer les performances.
 
-Instrument de sound design tres experimental : le resultat depend fortement
-du fichier de depart, de l'ordre des modules et des reglages. Les combinaisons
-peuvent aussi donner des sons brouilles ou satures.
+Instrument de sound design tres experimental : le resultat depend du WAV,
+de l'ordre des modules et des reglages. La source TONE reste disponible.
