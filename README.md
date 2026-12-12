@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.11.3
+# ANKS LABS / MODULAR 1.11.4
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -8,7 +8,13 @@
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
 
-## Corrections de 1.11.3
+## Nouveau dans 1.11.4 : bounce vers l'accompagnement
+
+Choisir **1, 2, 4 ou 8 mesures**, puis **Bounce → piste vide** dans le bandeau. La sortie stéréo du synthé, modules et macros compris, est enregistrée à partir de la prochaine mesure dans la première piste libre. Les boucles d'accompagnement sont exclues de la capture. Si la ligne est arrêtée, armer le bounce puis appuyer sur PLAY.
+
+Après la capture, **Couper synthé** permet de laisser tourner les boucles et de libérer le calcul des voix pour préparer un autre son. La boucle est embarquée dans la création complète. Aucun fichier existant n'est écrasé. Maximum : 60 secondes et 32 Mo par capture ; STOP, changement de tempo ou réinitialisation audio annulent une capture incomplète.
+
+## Synchronisation et disposition conservées
 
 Les six boucles **suivent réellement le tempo du séquenceur en conservant leur hauteur**, grâce à un étirement WSOLA global. Le nombre de mesures est estimé au chargement ; corriger le champ **Mesures** si nécessaire. Une mesure correspond à quatre temps. Le BPM source affiché est dérivé de la durée du fichier et de ce nombre de mesures.
 
@@ -53,4 +59,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions de cette branche : 1.11.1 → 1.11.2 → **1.11.3**, etc.
+Versions de cette branche : 1.11.1 → 1.11.2 → 1.11.3 → **1.11.4**, etc.

@@ -1,4 +1,4 @@
-# Modular 1.11.3 — Mode d'emploi
+# Modular 1.11.4 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -286,3 +286,56 @@ leurs gestes et affectations MIDI, la longueur musicale de chaque boucle et le m
 ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
+
+
+## Bounce du synthe vers une piste de boucles (1.11.4)
+
+Le bandeau global contient **Bounce -> piste vide**, une duree de **1, 2, 4 ou
+8 mesures** et **Couper synthe**. Une mesure correspond a quatre temps.
+
+1. Choisir la duree et cliquer sur Bounce. La premiere piste vide est reservee.
+2. Si la ligne est deja en lecture, la capture attend le debut de la prochaine
+   mesure. Sinon, appuyer sur PLAY : elle commence au premier pas.
+3. Laisser tourner pendant la duree choisie. Les modules, leurs parametres et les
+   mouvements de macros sont imprimes dans la boucle stereo. Le lecteur de boucles
+   reste audible mais ne rentre jamais dans la capture.
+4. La boucle apparait dans la piste reservee. Elle suit le tempo comme les boucles
+   importees ; sa longueur et son decalage musical sont conserves automatiquement,
+   y compris pour plusieurs mesures capturees apres le debut de la sequence.
+5. Activer **Couper synthe** pour ecouter l'accompagnement seul et preparer le son
+   suivant. Reactiver le synthe avant un nouveau bounce. Sauver une **creation
+   complete** pour embarquer toutes les boucles capturees.
+
+Couper synthe applique une transition de 5 ms, eteint les voix et ignore les
+nouvelles notes, tout en laissant avancer le sequenceur, les macros et les boucles.
+Il libere le calcul des voix ; le rack et le lecteur de boucles gardent leur cout
+global. Les reglages des modules restent editables. La reprise se fait sur les
+prochaines notes, sans rejouer les notes ignorees pendant la coupure. Le niveau
+accompagnement, Mute et Solo continuent de determiner ce que l'on entend.
+
+Un second clic sur le bouton annule le bounce. Arreter la ligne pendant la capture,
+modifier le tempo, couper le synthe, charger une autre WAV ou creation, ou
+reinitialiser/interrompre l'audio abandonne la capture incomplete. Rien n'est ajoute
+et les pistes deja occupees restent intactes. Si les six pistes sont pleines,
+liberer une piste avant de recommencer. Une piste reservee ne peut pas etre chargee
+ou effacee pendant la capture.
+
+La capture est limitee a **60 secondes et 32 Mo stereo**, selon la frequence audio.
+Une duree trop longue est refusee avant de commencer : reduire les mesures ou
+augmenter le tempo. La memoire est reservee hors du traitement audio. Le bounce
+copie le signal deja calcule ; il ne fait pas tourner une deuxieme instance des
+modules. L'encodage du WAV et son ajout a la piste se font apres la capture, hors
+traitement audio. Une courte finalisation peut etre visible.
+
+La boucle restitue le signal de sortie du synthe, sans normalisation ni fondu
+ajoute au fichier. Le niveau des boucles est independant de celui du synthe : les
+ajuster pour comparer. Pendant que les deux jouent, ils se superposent ; utiliser
+Couper synthe pour eviter ce doublage. Les queues de reverberation ou de delay
+au-dela de la duree choisie ne sont pas ajoutees. Pour un raccord plus naturel,
+laisser le son se stabiliser avant d'armer et choisir une duree adaptee. Un raccord
+parfait n'est pas garanti pour un son non periodique.
+
+La duree choisie dans le menu Bounce est un choix de session. Le contenu audio,
+la longueur et le decalage de chaque boucle ainsi que Couper synthe sont sauvegardes
+dans la creation complete ; une capture en cours ne l'est pas. Les recettes de
+module ou de chaine n'enregistrent pas l'accompagnement.

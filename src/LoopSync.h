@@ -19,7 +19,8 @@ public:
  void prepare(double sr,const double*shape=nullptr,int phase=0){window=shape;rate=sr;hop=std::max(64,int(sr*.02));search=std::max(16,int(sr*.012));preparationPhase=std::clamp(phase,0,hop-1);reset();}
  void reset(){ready=prepared=false;age=0;nativeBlend=1;startA=startB=0;}
  void set(const Sample*s,double musicalBeats){if(s!=source||beats!=musicalBeats){source=s;beats=musicalBeats;reset();}step=source?source->rate/rate:1;}
- Stereo next(double beat,double bpm){if(!source||source->mono.empty())return {};const double count=double(source->mono.size());const double expected=wrap(beat/std::max(.0001,beats),1.)*count;const double speed=bpm*count/(60*std::max(.0001,beats)*source->rate);bool native=std::abs(speed-1)<1e-8;
+ Stereo next(double beat,double bpm){if(!source||source->mono.empty())return {};const double count=double(source->mono.size());const double expected=wrap(beat/std::max(.0001,beats),1.)*count;const double speed=bpm*count/(60*std::max(.0001,beats)*source->rate);// Allow the half-frame rounding of a musical bounce without invoking WSOLA.
+ bool native=std::abs(speed-1)<=std::max(1e-8,std::min(1e-5,.51/count));
  if(native&&nativeBlend>=1-1e-7){nativeBlend=1;ready=false;return at(expected);}
  if(!ready){startA=expected-hop*step;startB=expected;age=0;prepared=false;ready=true;}
  if(age>=hop){startA=startB;age=0;startB=prepared&&std::abs(preparedBpm-bpm)<1e-10?preparedStart:expected;prepared=false;}
@@ -31,18 +32,18 @@ public:
  }
 };
 inline double inferLoopBeats(const Sample&s,double bpm){if(!std::isfinite(bpm))bpm=120;double estimate=s.mono.size()/s.rate*std::clamp(bpm,20.,400.)/60;double value=1;while(value<128&&estimate>value*1.5)value*=2;return value;}
-struct Loop{const Sample*sample=nullptr;bool mute=false,solo=false,wasAudible=false;double gain=0,beats=0;SyncLoop sync;};
+struct Loop{const Sample*sample=nullptr;bool mute=false,solo=false,wasAudible=false;double gain=0,beats=0,offset=0;SyncLoop sync;};
 class Loops {
  std::array<Loop,6>lanes{};std::vector<double>window;double rate=48000,beat=0,bpm=120,pendingBeat=0,fade=.002;bool running=false,previousPlay=false,hasSamples=false,pending=false;
 public:
  void prepare(double sr){rate=sr;fade=1-std::exp(-1/(sr*.01));int hop=std::max(64,int(sr*.02));window.resize(size_t(hop));for(int n=0;n<hop;++n)window[size_t(n)]=.5-.5*std::cos(3.14159265358979323846*n/hop);for(size_t i=0;i<lanes.size();++i)lanes[i].sync.prepare(sr,window.data(),int(i)*hop/6);reset();}
  void reset(){beat=pendingBeat=0;running=previousPlay=pending=false;for(auto&l:lanes){l.gain=0;l.wasAudible=false;l.sync.reset();}}
  void clock(double tempo,double position){if(std::isfinite(tempo))bpm=std::clamp(tempo,20.,400.);if(std::isfinite(position)){pendingBeat=std::max(0.,position);pending=true;}}
- void set(int id,const Sample*s,bool mute,bool solo,double beats=0){auto&l=lanes[size_t(id)];double count=beats>0?beats:s?double(s->mono.size())/s->rate*2:4;if(l.sample!=s||l.beats!=count){l.gain=0;l.wasAudible=false;}l.sample=s;l.mute=mute;l.solo=solo;l.beats=count;l.sync.set(s,l.beats);hasSamples=false;for(auto&v:lanes)hasSamples|=v.sample!=nullptr;}
+ void set(int id,const Sample*s,bool mute,bool solo,double beats=0,double offset=0){auto&l=lanes[size_t(id)];double count=beats>0?beats:s?double(s->mono.size())/s->rate*2:4;if(l.sample!=s||l.beats!=count||l.offset!=offset){l.gain=0;l.wasAudible=false;}l.sample=s;l.mute=mute;l.solo=solo;l.beats=count;l.offset=offset;l.sync.set(s,l.beats);hasSamples=false;for(auto&v:lanes)hasSamples|=v.sample!=nullptr;}
  Stereo next(bool play){if(play&&!previousPlay){beat=pending?pendingBeat:0;running=true;for(auto&l:lanes)l.sync.reset();}if(pending){if(play)beat=pendingBeat;pending=false;}previousPlay=play;
   if(!hasSamples){if(play)beat+=bpm/(60*rate);else{beat=0;running=false;}return {};}if(!play&&!running)return {};
   bool any=false;for(auto&l:lanes)any|=l.solo&&l.sample;Stereo out;
-  for(auto&l:lanes){bool audible=play&&l.sample&&!l.mute&&(!any||l.solo);if(audible&&!l.wasAudible&&l.gain<1e-5)l.sync.reset();l.wasAudible=audible;l.gain+=fade*((audible?1.:0.)-l.gain);if(l.sample&&l.gain>1e-8){auto y=l.sync.next(beat,bpm);out.left+=y.left*l.gain;out.right+=y.right*l.gain;}}
+  for(auto&l:lanes){bool audible=play&&l.sample&&!l.mute&&(!any||l.solo);if(audible&&!l.wasAudible&&l.gain<1e-5)l.sync.reset();l.wasAudible=audible;l.gain+=fade*((audible?1.:0.)-l.gain);if(l.sample&&l.gain>1e-8){auto y=l.sync.next(beat-l.offset,bpm);out.left+=y.left*l.gain;out.right+=y.right*l.gain;}}
   beat+=bpm/(60*rate);if(!play){bool silent=true;for(auto&l:lanes)silent&=l.gain<1e-7;if(silent){running=false;beat=0;}}return out;
  }
 };

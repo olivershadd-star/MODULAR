@@ -20,10 +20,10 @@ ModularProcessor::ModularProcessor():AudioProcessor(BusesProperties().withOutput
  for(size_t i=0;i<8;++i){auto pre="m"+juce::String(int(i+1))+"_";lightKinds[i]=state.getRawParameterValue(pre+"light_kind");for(size_t j=0;j<anks::lightFields.size();++j)lightPointers[i][j]=state.getRawParameterValue(pre+anks::lightFields[j].id);}
  const char*lid[]={"line_play","line_bpm"};for(size_t i=0;i<2;++i)lineParams[i]=state.getRawParameterValue(lid[i]);
  toneEnabled=state.getRawParameterValue("tone_source");tonePresetPointer=state.getRawParameterValue("tone_preset");engine.setVoiceSources(toneBank.pointers());
- for(int i=0;i<8;++i){auto n=juce::String(i+1);macroPointers[i]=state.getRawParameterValue("macro"+n);const char*keys[]={"fx_kind","aw_a_kind","aw_b_kind","aw_a_on","aw_b_on","aw_reverse","aw_a1","aw_a2","aw_a3","aw_a4","aw_a5","aw_b1","aw_b2","aw_b3","aw_b4","aw_b5"};for(int j=0;j<16;++j)fxPointers[i][j]=state.getRawParameterValue("m"+n+"_"+keys[j]);}for(int i=0;i<6;++i){auto pre="loop"+juce::String(i+1);loopMute[i]=state.getRawParameterValue(pre+"_mute");loopSolo[i]=state.getRawParameterValue(pre+"_solo");}loopLevel=state.getRawParameterValue("loop_level");
+ for(int i=0;i<8;++i){auto n=juce::String(i+1);macroPointers[i]=state.getRawParameterValue("macro"+n);const char*keys[]={"fx_kind","aw_a_kind","aw_b_kind","aw_a_on","aw_b_on","aw_reverse","aw_a1","aw_a2","aw_a3","aw_a4","aw_a5","aw_b1","aw_b2","aw_b3","aw_b4","aw_b5"};for(int j=0;j<16;++j)fxPointers[i][j]=state.getRawParameterValue("m"+n+"_"+keys[j]);}for(int i=0;i<6;++i){auto pre="loop"+juce::String(i+1);loopMute[i]=state.getRawParameterValue(pre+"_mute");loopSolo[i]=state.getRawParameterValue(pre+"_solo");}loopLevel=state.getRawParameterValue("loop_level");synthMute=state.getRawParameterValue("synth_mute");
  startTimerHz(20);
 }
-void ModularProcessor::prepareToPlay(double sr,int){activeVoiceCount.store(0);audioLoad.store(0);audioLoadPeak.store(0);lateCallbacks.store(0);blockedCallbacks.store(0);freePpq=0;audioRate=sr;linePlayer.reset();lineCursor=-1;lineDirty=true;controlSeconds=0;loopPlayer.prepare(sr);updateParameters();updateLatency();toneBank.prepare(sr);engine.prepare(sr);for(int i=0;i<8;++i)if(moduleType(i)==24)fxPrepared[i]=true;}
+void ModularProcessor::prepareToPlay(double sr,int){bounce.abort(anks::performance::BounceCapture::Interrupted);synthMuted=synthMute->load()>.5f;synthSleeping=synthMuted;synthGain=synthMuted?0:1;activeVoiceCount.store(0);audioLoad.store(0);audioLoadPeak.store(0);lateCallbacks.store(0);blockedCallbacks.store(0);freePpq=0;audioRate=sr;linePlayer.reset();lineCursor=-1;lineDirty=true;controlSeconds=0;loopPlayer.prepare(sr);updateParameters();updateLatency();toneBank.prepare(sr);engine.prepare(sr);for(int i=0;i<8;++i)if(moduleType(i)==24)fxPrepared[i]=true;}
 juce::AudioProcessorEditor*ModularProcessor::createEditor(){return new RackEditor(*this);}
 juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout(){
  juce::AudioProcessorValueTreeState::ParameterLayout l;
@@ -96,6 +96,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout(){
  for(int i=1;i<=8;++i){auto pre="m"+juce::String(i)+"_";add(pre+"light_kind","Module leger (-1 autre)",-1,23,1,-1);for(const auto&f:anks::lightFields)add(pre+f.id,"Instance "+juce::String(i)+" "+f.label,f.min,f.max,f.step,f.initial,f.skew);}
  for(int i=0;i<8;++i){auto pre="m"+juce::String(i+1)+"_";add(pre+"fx_kind","FX rack (-1 autre)",-1,24,1,-1);add(pre+"aw_a_kind","Effet A",0,8,1,0);add(pre+"aw_b_kind","Effet B",0,8,1,0);toggle(pre+"aw_a_on","A actif",true);toggle(pre+"aw_b_on","B actif",true);toggle(pre+"aw_reverse","Ordre B A",false);for(const auto&f:anks::fxFields)add(pre+f.id,pre+f.label,f.min,f.max,f.step,f.initial);}
  for(int i=0;i<8;++i)add("macro"+juce::String(i+1),"Macro "+juce::String(i+1),0,1,.0001f,0);for(int i=0;i<6;++i){auto pre="loop"+juce::String(i+1);toggle(pre+"_mute","Boucle muette",false);toggle(pre+"_solo","Boucle solo",false);}add("loop_level","Niveau accompagnement dB",-36,0,.1f,-12);
+ toggle("synth_mute","Couper le synthe (boucles seules)",false);
  return l;
 }
 void ModularProcessor::updateParameters(){
@@ -116,7 +117,8 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>&out,juce::MidiBuffe
  AudioBlockTimer timing{*this,out.getNumSamples(),audioRate};
  juce::ScopedNoDenormals guard;out.clear();
  // Imports and restores never wait on the audio thread: a contended block is silent.
- const juce::ScopedTryLock lock(getCallbackLock());if(!lock.isLocked()){blockedCallbacks.fetch_add(1,std::memory_order_relaxed);droppedBlock=true;midi.clear();return;}
+ const juce::ScopedTryLock lock(getCallbackLock());if(!lock.isLocked()){blockedCallbacks.fetch_add(1,std::memory_order_relaxed);droppedBlock=true;bounce.abort(anks::performance::BounceCapture::Interrupted);midi.clear();return;}
+ synthMuted=synthMute->load()>.5f;
  if(droppedBlock){engine.panic();droppedBlock=false;}
  updateParameters();
  // External transport still supplies tempo to effects when the audition line is stopped.
@@ -127,9 +129,10 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>&out,juce::MidiBuffe
  }
  const bool linePlay=lineParams[0]->load()>.5f;
  if(linePlay){bpm=lineParams[1]->load();ppq=linePlayer.playPosition();playing=true;}
+ bounce.block(linePlay,double(lineParams[1]->load()),linePlayer.playPosition(),audioRate,synthMuted);
  if(lineDirty.load()){const juce::SpinLock::ScopedTryLockType guard(lineLock);if(guard.isLocked()){lineAudio=lineEdit;lineDirty=false;}}
  currentBpm.store(float(bpm));engine.parameters.rack.clockRunning=playing;engine.parameters.rack.bpm=bpm;engine.parameters.rack.ppq=ppq;
- processMacros(midi,linePlay,linePlayer.playPosition(),out.getNumSamples());for(int i=0;i<6;++i)loopPlayer.set(i,loopFiles[i].sample.get(),loopMute[i]->load()>.5f,loopSolo[i]->load()>.5f,loopFiles[i].beats);loopPlayer.clock(bpm,linePlayer.playPosition());loopGain=std::pow(10.,loopLevel->load()/20.);
+ processMacros(midi,linePlay,linePlayer.playPosition(),out.getNumSamples());for(int i=0;i<6;++i)loopPlayer.set(i,loopFiles[i].sample.get(),loopMute[i]->load()>.5f,loopSolo[i]->load()>.5f,loopFiles[i].beats,loopFiles[i].offset);loopPlayer.clock(bpm,linePlayer.playPosition());loopGain=std::pow(10.,loopLevel->load()/20.);
  freePpq+=double(out.getNumSamples())*bpm/(60*audioRate);engine.beginBlock();int cursor=0;
  const auto&params=engine.parameters;
  const bool oneShot=params.useSample&&source&&!params.toneSource&&!params.fm.enabled&&!params.noSource&&!params.loop;
@@ -141,7 +144,7 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>&out,juce::MidiBuffe
   while((incoming!=midi.end()&&(*incoming).samplePosition<base+count)||next<used){
    const bool external=next==used||(incoming!=midi.end()&&(*incoming).samplePosition<=base+events[size_t(next)].offset);
    const int pos=juce::jlimit(cursor,out.getNumSamples(),external?(*incoming).samplePosition:base+events[size_t(next)].offset);render(out,cursor,pos);cursor=pos;
-   if(external){handle((*incoming).getMessage());++incoming;}else{const auto&e=events[size_t(next++)];if(e.velocity)engine.noteOn(e.note,16,e.velocity/127.,e.origin);else engine.noteOff(e.note,16,e.origin);}
+   if(external){handle((*incoming).getMessage());++incoming;}else{const auto&e=events[size_t(next++)];if(e.velocity&&!synthMuted)engine.noteOn(e.note,16,e.velocity/127.,e.origin);else if(!e.velocity)engine.noteOff(e.note,16,e.origin);}
   }
  }
  lineCursor.store(linePlay?linePlayer.currentStep():-1);
@@ -151,12 +154,12 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>&out,juce::MidiBuffe
 }
 void ModularProcessor::handle(const juce::MidiMessage&m){
  const int ch=m.getChannel();if(ch<1||ch>16)return;
- if(m.isNoteOn())engine.noteOn(m.getNoteNumber(),ch,m.getFloatVelocity());
+ if(m.isNoteOn()){if(!synthMuted)engine.noteOn(m.getNoteNumber(),ch,m.getFloatVelocity());}
  else if(m.isNoteOff())engine.noteOff(m.getNoteNumber(),ch);
  else if(m.isPitchWheel())engine.pitchBend(ch,(m.getPitchWheelValue()-8192)/8192.0*2);
  else if(m.isController()){const juce::SpinLock::ScopedTryLockType guard(performanceLock);bool mapped=false;if(guard.isLocked())for(auto&lane:macros)if(lane.cc==m.getControllerNumber()&&(lane.channel==0||lane.channel==ch))mapped=true;if(!mapped)engine.control(ch,m.getControllerNumber(),m.getControllerValue());}
 }
-void ModularProcessor::render(juce::AudioBuffer<float>&out,int start,int end){for(int i=start;i<end;++i){const auto y=engine.nextStereo();auto loops=loopPlayer.next(lineParams[0]->load()>.5f);engine.peak=std::max({engine.peak,std::abs(y.left+loops.left*loopGain),std::abs(y.right+loops.right*loopGain)});out.setSample(0,i,float(std::clamp(y.left+loops.left*loopGain,-1.,1.)));out.setSample(1,i,float(std::clamp(y.right+loops.right*loopGain,-1.,1.)));}}
+void ModularProcessor::render(juce::AudioBuffer<float>&out,int start,int end){for(int i=start;i<end;++i){if(synthMuted)synthGain=std::max(0.,synthGain-1./(.005*audioRate));else{synthGain=std::min(1.,synthGain+1./(.005*audioRate));synthSleeping=false;}if(synthMuted&&synthGain==0&&!synthSleeping){engine.panic();synthSleeping=true;}auto y=synthSleeping?anks::Stereo{}:engine.nextStereo();y.left*=synthGain;y.right*=synthGain;bounce.push(float(y.left),float(y.right),lineParams[0]->load()>.5f);auto loops=loopPlayer.next(lineParams[0]->load()>.5f);engine.peak=std::max({engine.peak,std::abs(y.left+loops.left*loopGain),std::abs(y.right+loops.right*loopGain)});out.setSample(0,i,float(std::clamp(y.left+loops.left*loopGain,-1.,1.)));out.setSample(1,i,float(std::clamp(y.right+loops.right*loopGain,-1.,1.)));}}
 
 juce::String ModularProcessor::decode(const juce::MemoryBlock& b,std::unique_ptr<anks::Sample>& s){return anks::decodeSample(b,s);}
 juce::String ModularProcessor::loadSample(const juce::File&file){
@@ -167,12 +170,12 @@ juce::String ModularProcessor::loadSample(const juce::File&file){
 }
 juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes,const juce::String&name){
  std::unique_ptr<anks::Sample>s;auto error=decode(bytes,s);if(error.isNotEmpty())return error;
- {const juce::ScopedLock lock(getCallbackLock());const juce::ScopedLock metadataLock(sampleStateLock);engine.panic();source=std::move(s);hasWaveSource.store(source!=nullptr);engine.sample=source.get();sourceBytes=std::move(bytes);sourceName=name;linePlayer.reset();loopPlayer.reset();lineCursor=-1;}
+ {const juce::ScopedLock lock(getCallbackLock());const juce::ScopedLock metadataLock(sampleStateLock);bounce.abort(anks::performance::BounceCapture::Interrupted);engine.panic();source=std::move(s);hasWaveSource.store(source!=nullptr);engine.sample=source.get();sourceBytes=std::move(bytes);sourceName=name;linePlayer.reset();loopPlayer.reset();lineCursor=-1;}
  state.getParameter("source_mode")->setValueNotifyingHost(state.getParameter("source_mode")->convertTo0to1(0));state.getParameter("tone_source")->setValueNotifyingHost(0);state.getParameter("source_none")->setValueNotifyingHost(0);state.getParameter("fm_on")->setValueNotifyingHost(0);state.getParameter("sample")->setValueNotifyingHost(1);return {};
 }
 juce::String ModularProcessor::sampleLabel(){const juce::ScopedLock lock(sampleStateLock);return sourceName;}
 void ModularProcessor::getStateInformation(juce::MemoryBlock&dest){
- auto snapshot=state.copyState();for(int i=0;i<8;++i)if((midiVersion[size_t(i)].load()!=midiApplied[size_t(i)].load()))snapshot.getChildWithProperty("id","macro"+juce::String(i+1)).setProperty("value",midiValues[size_t(i)].load(),nullptr);auto oldLine=snapshot.getChildWithName("LINE_SEQUENCE");if(oldLine.isValid())snapshot.removeChild(oldLine,nullptr);auto simple=snapshot.getChildWithName("SIMPLE_SEQUENCE");if(simple.isValid())snapshot.removeChild(simple,nullptr);snapshot.addChild(saveLine(),-1,nullptr);auto perf=snapshot.getChildWithName("PERFORMANCE");if(perf.isValid())snapshot.removeChild(perf,nullptr);snapshot.addChild(savePerformance(),-1,nullptr);snapshot.setProperty("anksSuiteSchema",13,nullptr);snapshot.setProperty("instrumentVersion","1.11.3",nullptr);{const juce::ScopedLock lock(sampleStateLock);snapshot.setProperty("sourceName",sourceName,nullptr);snapshot.setProperty("audioBase64",sourceBytes.getSize()>0?sourceBytes.toBase64Encoding():juce::String{},nullptr);}
+ auto snapshot=state.copyState();for(int i=0;i<8;++i)if((midiVersion[size_t(i)].load()!=midiApplied[size_t(i)].load()))snapshot.getChildWithProperty("id","macro"+juce::String(i+1)).setProperty("value",midiValues[size_t(i)].load(),nullptr);auto oldLine=snapshot.getChildWithName("LINE_SEQUENCE");if(oldLine.isValid())snapshot.removeChild(oldLine,nullptr);auto simple=snapshot.getChildWithName("SIMPLE_SEQUENCE");if(simple.isValid())snapshot.removeChild(simple,nullptr);snapshot.addChild(saveLine(),-1,nullptr);auto perf=snapshot.getChildWithName("PERFORMANCE");if(perf.isValid())snapshot.removeChild(perf,nullptr);snapshot.addChild(savePerformance(),-1,nullptr);snapshot.setProperty("anksSuiteSchema",14,nullptr);snapshot.setProperty("instrumentVersion","1.11.4",nullptr);{const juce::ScopedLock lock(sampleStateLock);snapshot.setProperty("sourceName",sourceName,nullptr);snapshot.setProperty("audioBase64",sourceBytes.getSize()>0?sourceBytes.toBase64Encoding():juce::String{},nullptr);}
  auto xml=snapshot.createXml();copyXmlToBinary(*xml,dest);
 }
 void ModularProcessor::setStateInformation(const void*data,int size){restoreState(data,size);}
@@ -187,7 +190,7 @@ bool ModularProcessor::restoreState(const void*data,int size){
  for(auto*param:getParameters())if(auto*ranged=dynamic_cast<juce::RangedAudioParameter*>(param))if(!tree.getChildWithProperty("id",ranged->paramID).isValid()){juce::ValueTree v("PARAM");v.setProperty("id",ranged->paramID,nullptr);v.setProperty("value",(ranged->paramID=="source_stereo"||ranged->paramID.endsWith("_dsp_v2")||ranged->paramID.endsWith("_grain_mode"))?0.f:ranged->paramID=="source_mode"?-1.f:ranged->paramID=="rack_on"?0.f:ranged->paramID=="polyphony"?16.f:ranged->convertFrom0to1(ranged->getDefaultValue()),nullptr);tree.addChild(v,-1,nullptr);}
  const auto simple=tree.getChildWithName("SIMPLE_SEQUENCE");if(!simple.isValid()){auto play=tree.getChildWithProperty("id","line_play");play.setProperty("value",0.f,nullptr);}auto oldLine=tree.getChildWithName("LINE_SEQUENCE");if(oldLine.isValid())tree.removeChild(oldLine,nullptr);
  if(!restorePerformance(tree.getChildWithName("PERFORMANCE"),double(tree.getChildWithProperty("id","line_bpm").getProperty("value",120))))return false;
- const juce::ScopedLock lock(getCallbackLock());const juce::ScopedLock metadataLock(sampleStateLock);engine.panic();source=std::move(s);hasWaveSource.store(source!=nullptr);engine.sample=source.get();freePpq=0;sourceBytes=std::move(bytes);sourceName=tree.getProperty("sourceName","Importer un WAV pour commencer").toString();tree.removeProperty("audioBase64",nullptr);tree.removeProperty("sourceName",nullptr);state.replaceState(tree);restoreLine(simple);linePlayer.reset();prepareFxBanks();return true;
+ const juce::ScopedLock lock(getCallbackLock());const juce::ScopedLock metadataLock(sampleStateLock);bounce.abort(anks::performance::BounceCapture::Interrupted);engine.panic();source=std::move(s);hasWaveSource.store(source!=nullptr);engine.sample=source.get();freePpq=0;sourceBytes=std::move(bytes);sourceName=tree.getProperty("sourceName","Importer un WAV pour commencer").toString();tree.removeProperty("audioBase64",nullptr);tree.removeProperty("sourceName",nullptr);state.replaceState(tree);restoreLine(simple);linePlayer.reset();prepareFxBanks();return true;
 }
 bool ModularProcessor::savePreset(const juce::File&file){juce::MemoryBlock data;getStateInformation(data);return file.replaceWithData(data.getData(),data.getSize());}
 bool ModularProcessor::loadPreset(const juce::File&file){if(file.getSize()>320*1024*1024)return false;juce::MemoryBlock data;if(!file.loadFileAsData(data))return false;return restoreState(data.getData(),int(data.getSize()));}
@@ -303,7 +306,7 @@ std::array<juce::String,8>ModularProcessor::modulationTargetLabels(int identity)
 bool ModularProcessor::moduleHasInput(int identity)const{const int mode=int(sourcePointers[0]->load());bool connected=mode==1||(mode==0?hasWaveSource.load():state.getRawParameterValue("tone_source")->load()>.5f||state.getRawParameterValue("source_none")->load()<.5f||state.getRawParameterValue("fm_on")->load()>.5f);for(int id:anks::rackOrders()[size_t(rackOrderIndex())]){if(id==identity)return connected;if(anks::isGenerator(moduleType(id))&&state.getRawParameterValue("m"+juce::String(id+1)+"_on")->load()>.5f)connected=true;}return connected;}
 
 void ModularProcessor::updateLatency(){int latency=0;for(int i=0;i<8;++i)if(moduleHasInput(i)){int type=moduleType(i);latency+=anks::surgeLatency(type);if(state.getRawParameterValue("m"+juce::String(i+1)+"_dsp_v2")->load()>.5f)latency+=type==7?63:type==8?1024:0;}if(state.getRawParameterValue("rack_on")->load()<.5f)latency=0;if(latency!=getLatencySamples())setLatencySamples(latency);}
-void ModularProcessor::timerCallback(){prepareFxBanks();for(int i=0;i<8;++i)if(auto version=midiVersion[i].load();version!=midiApplied[i].load()){auto*p=state.getParameter("macro"+juce::String(i+1));p->setValueNotifyingHost(midiValues[i].load());midiApplied[i].store(version);}updateLatency();}
+void ModularProcessor::timerCallback(){serviceBounce();prepareFxBanks();for(int i=0;i<8;++i)if(auto version=midiVersion[i].load();version!=midiApplied[i].load()){auto*p=state.getParameter("macro"+juce::String(i+1));p->setValueNotifyingHost(midiValues[i].load());midiApplied[i].store(version);}updateLatency();}
 
 anks::simple::Pattern ModularProcessor::sequencePattern()const{const juce::SpinLock::ScopedLockType guard(lineLock);return lineEdit;}
 void ModularProcessor::setSequencePattern(const anks::simple::Pattern&p){const juce::SpinLock::ScopedLockType guard(lineLock);lineEdit=p;for(auto&s:lineEdit.steps){s.transpose=juce::jlimit(-12,12,s.transpose);s.velocity=juce::jlimit(1,127,s.velocity);}lineDirty.store(true);}
