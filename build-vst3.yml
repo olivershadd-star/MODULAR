@@ -4,11 +4,20 @@ on:
   push:
 permissions:
   contents: write
+  actions: write
 jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
+      - name: Clore le build remplace de cette livraison
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only our superseded 1.11.2 build; never cancel unrelated user runs.
+          try { Invoke-RestMethod -Method Post -Uri 'https://api.github.com/repos/olivershadd-star/MODULAR/actions/runs/49014696184/cancel' -Headers @{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'} | Out-Null } catch { Write-Host 'Build precedent deja clos ou indisponible.' }
       - name: Recuperer les sources
         uses: actions/checkout@v4
         with:

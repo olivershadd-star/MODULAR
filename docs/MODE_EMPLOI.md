@@ -248,7 +248,7 @@ MIDI oublie cette affectation. Les CC appris sont reserves aux macros ; ils ne s
 pas egalement interpretes comme volume ou autre controle du moteur. Le clavier
 MIDI reste disponible pour jouer les notes.
 
-En mode LFO, choisir Sinus, Triangle, Dent de scie ou Carre. Amplitude dose le
+En mode LFO, le potard principal dose l'amplitude autour du milieu de la plage. Choisir Sinus, Triangle, Dent de scie ou Carre. Amplitude dose le
 mouvement. Le mode synchronise exprime la duree en mesures ; il suit la position
 du sequenceur. Le mode libre utilise la vitesse en Hz et peut tourner a l'arret.
 Les reglages fins sont dans ... pour conserver huit potards principaux de meme
