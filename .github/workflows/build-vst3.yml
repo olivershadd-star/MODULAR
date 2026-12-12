@@ -43,6 +43,7 @@ jobs:
           Copy-Item -Path "$standalonePath/*.exe" -Destination $appPath
           Copy-Item -Path (Join-Path $projectPath 'INSTALLATION.txt') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'README.md') -Destination $stagePath
+          Copy-Item -Path (Join-Path $projectPath 'build-win/Mode_emploi.html') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'LICENSE') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'THIRD_PARTY_NOTICES.md') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'third_party/surge/licenses') -Destination (Join-Path $stagePath 'Licences') -Recurse
@@ -53,6 +54,9 @@ jobs:
           Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_modules.exe') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_granular_v2.exe') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/performance-modules.csv') -Destination $diagnosticsPath
+          Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_catalog.exe') -Destination $diagnosticsPath
+          Copy-Item -Path (Join-Path $projectPath 'build-win/performance-catalog.csv') -Destination $diagnosticsPath
+          Copy-Item -Path (Join-Path $projectPath 'build-win/reference-machine.json') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/performance-tone.csv') -Destination $diagnosticsPath
           $toneApp = Get-ChildItem -Path (Join-Path $projectPath 'build-win/test_tone_artefacts/Release') -Filter '*.exe' | Select-Object -First 1
           Copy-Item -Path $toneApp.FullName -Destination (Join-Path $diagnosticsPath 'bench_tone.exe')
@@ -60,7 +64,7 @@ jobs:
           Copy-Item -Path (Join-Path $projectPath 'docs/DIAGNOSTIC_WINDOWS.txt') -Destination $diagnosticsPath
           $deliveryPath = Join-Path $env:GITHUB_WORKSPACE 'Livraison'
           New-Item -ItemType Directory -Force $deliveryPath | Out-Null
-          Compress-Archive -Path "$stagePath" -DestinationPath "$deliveryPath/MODULAR-Windows-x64-${{ steps.version.outputs.version }}.zip"
+          Compress-Archive -Path "$stagePath" -DestinationPath "$deliveryPath/MODULAR-Windows-x64.zip"
       - name: Apercu pour verification visuelle
         shell: pwsh
         run: |
@@ -68,10 +72,10 @@ jobs:
           Write-Host 'MODULAR_UI_PNG_BASE64_START'
           Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes($preview.FullName)))
           Write-Host 'MODULAR_UI_PNG_BASE64_END'
-          $tonePreview = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Recurse -Filter 'Modular-preview-tone.png' | Select-Object -First 1
-          Write-Host 'MODULAR_TONE_PNG_BASE64_START'
-          Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes($tonePreview.FullName)))
-          Write-Host 'MODULAR_TONE_PNG_BASE64_END' 
+          $morphPreview = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Recurse -Filter 'Modular-preview-morph.png' | Select-Object -First 1
+          Write-Host 'MODULAR_MORPH_PNG_BASE64_START'
+          Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes($morphPreview.FullName)))
+          Write-Host 'MODULAR_MORPH_PNG_BASE64_END' 
       - name: Telecharger le VST3
         uses: actions/upload-artifact@v4
         with:
@@ -90,7 +94,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Modular-Audio-Performance-${{ steps.version.outputs.version }}
-          path: '**/build-win/performance.csv'
+          path: '**/build-win/performance*.csv'
           if-no-files-found: ignore
 
       - name: Apercus interface Modular
@@ -107,20 +111,21 @@ jobs:
           tag_name: v${{ steps.version.outputs.version }}
           target_commitish: ${{ github.sha }}
           name: MODULAR ${{ steps.version.outputs.version }}
-          prerelease: true
+          prerelease: false
+          make_latest: "true"
           files: Livraison/*.zip
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
-            **Nouveautés 1.11.0 :** séquenceur simplifié en une ligne de 16 pas, visible sous les huit modules. PLAY/STOP, tempo, activation, hauteur par demi-ton et vélocité. Page KINETAKT, MLG, accords et fonctions de trig supprimés. Les WAV non bouclés vont jusqu’au bout ; par défaut le pas joue à la hauteur d’origine et au niveau complet. Lecture stéréo sèche conservée, sans écrêtage des crêtes entre 0,98 et 1 lorsque tous les modules sont coupés. Source TONE et paramètres des modules conservés. Voir docs/SEQUENCE_SIMPLE_1_11.md. Version portable sans installation dans Standalone/Modular.exe. Sources et crédits inclus, AGPLv3 ou ultérieure.
+            **Nouveautés 1.11.1 :** deux entrées WAV / oscillateur à morphing continu, banque d’excitations intégrées retirée, quatre modules légers supplémentaires (LPG, texture slew, saturation à mémoire et suiveur assignable), soit **23 types de modules**. Huit commandes principales et réglages avancés par « … ». Ligne simple de 16 pas conservée. Le ZIP contient **Mode_emploi.html**, utilisable hors ligne, avec le classement des ressources mesurées à une et huit voix sur la machine de référence. Créations et mappings anciens conservés en compatibilité. Source et crédits inclus sous AGPLv3 ou ultérieure.
 
-            1. Télécharge `MODULAR-Windows-x64-${{ steps.version.outputs.version }}.zip` ci-dessous (rubrique *Assets*) et fais clic droit → **Extraire tout**.
+            1. Télécharge `MODULAR-Windows-x64.zip` ci-dessous (rubrique *Assets*) et fais clic droit → **Extraire tout**.
             2. **Plugin pour Ableton** : copie le dossier `Modular.vst3` dans `C:\Program Files\Common Files\VST3`.
             3. Dans Live : **Préférences → Plug-ins → Dossier système VST3 = On**, puis **Relancer l'analyse**. Le plugin apparaît sous **Plug-ins**.
             4. **Sans Ableton** : lance `Standalone\Modular.exe`. Aucune installation.
 
-            Dans le ZIP, le VST3 est à la racine du dossier et l'application dans `Standalone`. Le dossier `Diagnostics` sert à mesurer les performances.
+            Dans le ZIP, le VST3 est à la racine du dossier et l'application dans `Standalone`. Le fichier `Mode_emploi.html` explique le fonctionnement et les ressources. Le dossier `Diagnostics` sert à refaire les mesures sur son PC.
 
             *Windows peut afficher « Windows a protégé votre ordinateur » : Informations complémentaires → Exécuter quand même (programme gratuit non signé).*
 
-            **EN —** Download `MODULAR-Windows-x64-${{ steps.version.outputs.version }}.zip`, extract it and copy `Modular.vst3` to `C:\Program Files\Common Files\VST3`, then rescan plug-ins in your DAW. Or run `Standalone\Modular.exe` standalone.
+            **EN —** Download `MODULAR-Windows-x64.zip`, extract it and copy `Modular.vst3` to `C:\Program Files\Common Files\VST3`, then rescan plug-ins in your DAW. Or run `Standalone\Modular.exe` standalone.

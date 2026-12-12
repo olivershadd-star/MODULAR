@@ -15,7 +15,7 @@ if (-not (Test-Path (Join-Path $juce 'CMakeLists.txt'))) {
 }
 cmake -S . -B build-win -A x64 -DANKS_BUILD_PLUGIN=ON "-DANKS_JUCE_PATH=$juce"
 if ($LASTEXITCODE -ne 0) { throw 'Configuration echouee. Verifier Visual Studio C++ et le SDK Windows.' }
-cmake --build build-win --config Release --parallel 2 --target test_tone test_simple_sequence test_granular_v2 test_native_latency test_fm_input_v2 test_stereo_source test_surge test_generators test_control_math test_lightweight_modules test_module_refinement test_voice_budget test_six_slots test_core test_bypass_clicks test_realtime bench_audio bench_modules bench_granular_v2 test_fm test_creative test_effects test_rack test_audio_io test_plugin
+cmake --build build-win --config Release --parallel 2 --target test_light_modules test_morph_source bench_catalog test_tone test_simple_sequence test_granular_v2 test_native_latency test_fm_input_v2 test_stereo_source test_surge test_generators test_control_math test_lightweight_modules test_module_refinement test_voice_budget test_six_slots test_core test_bypass_clicks test_realtime bench_audio bench_modules bench_granular_v2 test_fm test_creative test_effects test_rack test_audio_io test_plugin
 if ($LASTEXITCODE -ne 0) { throw 'Compilation echouee.' }
 ctest --test-dir build-win -C Release --output-on-failure
 if ($LASTEXITCODE -ne 0) { throw 'Les tests ont echoue.' }
@@ -45,9 +45,17 @@ $toneApp = Get-ChildItem -Path 'build-win/test_tone_artefacts/Release' -Filter '
 & $toneApp.FullName --bench | Tee-Object -FilePath 'build-win/performance-tone.csv'
 if ($LASTEXITCODE -ne 0) { throw 'Banc TONE en echec.' }
 
-$env:ANKS_UI_TONE = '1'
-$env:ANKS_UI_PREVIEW = Join-Path $PSScriptRoot 'build-win/Modular-preview-tone.png'
+$env:ANKS_UI_MORPH = '1'
+$env:ANKS_UI_PREVIEW = Join-Path $PSScriptRoot 'build-win/Modular-preview-morph.png'
 & $previewApp.FullName
-if ($LASTEXITCODE -ne 0) { throw 'Verification interface TONE echouee.' }
-Remove-Item Env:ANKS_UI_TONE
+if ($LASTEXITCODE -ne 0) { throw 'Verification interface morphing echouee.' }
+Remove-Item Env:ANKS_UI_MORPH
 Remove-Item Env:ANKS_UI_PREVIEW
+
+& (Join-Path $PSScriptRoot 'build-win/Release/bench_catalog.exe') | Out-File -Encoding utf8 (Join-Path $PSScriptRoot 'build-win/performance-catalog.csv')
+if ($LASTEXITCODE -ne 0) { throw 'Mesure du catalogue en echec.' }
+$referenceCPU = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+$referenceSystem = (Get-CimInstance Win32_OperatingSystem).Caption
+@{cpu=$referenceCPU;system=$referenceSystem;logical_cpus=$env:NUMBER_OF_PROCESSORS} | ConvertTo-Json | Set-Content -Encoding utf8 'build-win/reference-machine.json'
+python tools/build_manual.py --csv build-win/performance-catalog.csv --metadata build-win/reference-machine.json --output build-win/Mode_emploi.html
+if ($LASTEXITCODE -ne 0) { throw 'Generation du mode emploi en echec.' }

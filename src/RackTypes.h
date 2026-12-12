@@ -1,13 +1,15 @@
 #pragma once
 #include <array>
+#include "LightSchema.h"
 #include <algorithm>
 #include <vector>
 namespace anks {
 struct Stereo {double left=0,right=0;double mono()const{return (left+right)*.5;}};
 
-enum class ModuleType:int {Empty,Resonator,Filter,Saturation,Granular,Delay,Chorus,FrequencyShifter,SpectralFreeze,SemiModular,RingMod,BitCrusher,Phaser,Comb,Fm,Wavetable,SurgeWaveshaper,SurgeTreemonster,SurgeRotary,SurgeCombulator};
+enum class ModuleType:int {Empty,Resonator,Filter,Saturation,Granular,Delay,Chorus,FrequencyShifter,SpectralFreeze,SemiModular,RingMod,BitCrusher,Phaser,Comb,Fm,Wavetable,SurgeWaveshaper,SurgeTreemonster,SurgeRotary,SurgeCombulator,LowPassGate,SlewTexture,PowerMemory,EnvelopeFollower};
 struct RackBody {double decay=1.5,brightness=.8,position=.2,detune=0,level=0;bool on=true,odd=false;};
 struct RackParameters {
+ LightParameters light;
  bool modernDsp=false,grainReverse=false,grainFreeze=false;
  int grainMode=0,grainWindow=0;double grainWidth=.6,grainScan=1,fmInputGain=0,fmInputTone=18000;
 

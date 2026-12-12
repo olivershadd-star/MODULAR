@@ -1,0 +1,887 @@
+[
+  {
+    "type": 1,
+    "name": "Double corps",
+    "description": "Excite deux corps resonants accordes par la note MIDI. La position et la brillance changent le caractere ; les corps peuvent etre regles separement dans leur selecteur.",
+    "controls": [
+      {
+        "id": "b1_decay",
+        "label": "Corps 1 : Resonance s"
+      },
+      {
+        "id": "b1_brightness",
+        "label": "Corps 1 : Brillance"
+      },
+      {
+        "id": "b1_position",
+        "label": "Corps 1 : Position"
+      },
+      {
+        "id": "b1_detune",
+        "label": "Corps 1 : Accord cents"
+      },
+      {
+        "id": "b1_level",
+        "label": "Corps 1 : Niveau dB"
+      },
+      {
+        "id": "balance",
+        "label": "Balance : 0=A / 1=B"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 2,
+    "name": "Filtre / EQ",
+    "description": "Sculpte les frequences par filtre passe-bas, passe-haut, passe-bande, coupe-bande ou EQ a quatre bandes. Les commandes de facade suivent le mode choisi.",
+    "controls": [
+      {
+        "id": "cutoff",
+        "label": "Frequence Hz"
+      },
+      {
+        "id": "q",
+        "label": "Resonance Q"
+      },
+      {
+        "id": "lfo_rate",
+        "label": "LFO Hz"
+      },
+      {
+        "id": "lfo_depth",
+        "label": "LFO octaves"
+      },
+      {
+        "id": "filter_morph",
+        "label": "Morphologie"
+      },
+      {
+        "id": "filter_follow",
+        "label": "Suivi entree octaves"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 3,
+    "name": "Saturation",
+    "description": "Ajoute des harmoniques par saturation douce, ecretage dur ou wavefolding. Commencer avec peu de drive et ajuster la sortie pour comparer a niveau proche.",
+    "controls": [
+      {
+        "id": "drive",
+        "label": "Drive dB"
+      },
+      {
+        "id": "disto_bias",
+        "label": "Biais"
+      },
+      {
+        "id": "disto_asym",
+        "label": "Asymetrie"
+      },
+      {
+        "id": "input_hp",
+        "label": "Coupe-bas avant disto Hz"
+      },
+      {
+        "id": "tone",
+        "label": "Couleur Hz"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 4,
+    "name": "Granulaire",
+    "description": "Decoupe le flux sonore en grains. Live suit le signal, Nuage disperse les declenchements et Sync suit le tempo. Taille, densite, recul, dispersion et hauteur interagissent ; commencer progressivement.",
+    "controls": [
+      {
+        "id": "grain_size",
+        "label": "Grain s"
+      },
+      {
+        "id": "density",
+        "label": "Grains / seconde"
+      },
+      {
+        "id": "position",
+        "label": "Recul s"
+      },
+      {
+        "id": "scatter",
+        "label": "Dispersion"
+      },
+      {
+        "id": "pitch",
+        "label": "Hauteur demi-tons"
+      },
+      {
+        "id": "grain_width",
+        "label": "Largeur grains"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 5,
+    "name": "Delay",
+    "description": "Repete le son avec retour filtre, saturation de boucle et ecart stereo. Le feedback allonge les queues et peut accumuler du niveau.",
+    "controls": [
+      {
+        "id": "time",
+        "label": "Temps s"
+      },
+      {
+        "id": "feedback",
+        "label": "Feedback"
+      },
+      {
+        "id": "tone",
+        "label": "Couleur Hz"
+      },
+      {
+        "id": "input_hp",
+        "label": "Coupe-bas avant disto Hz"
+      },
+      {
+        "id": "delay_sat",
+        "label": "Saturation boucle"
+      },
+      {
+        "id": "delay_spread",
+        "label": "Ecart stereo delay"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 6,
+    "name": "Chorus",
+    "description": "Superpose de petites variations de retard pour elargir ou animer le son. Le reglage Feedback colore les repetitions internes.",
+    "controls": [
+      {
+        "id": "rate",
+        "label": "Vitesse Hz"
+      },
+      {
+        "id": "depth",
+        "label": "Profondeur"
+      },
+      {
+        "id": "chorus_delay",
+        "label": "Delai chorus s"
+      },
+      {
+        "id": "chorus_width",
+        "label": "Largeur chorus"
+      },
+      {
+        "id": "chorus_balance",
+        "label": "Repartition chorus"
+      },
+      {
+        "id": "chorus_feedback",
+        "label": "Feedback chorus"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 7,
+    "name": "Decalage de frequence",
+    "description": "Decale les composantes du spectre en hertz. La relation harmonique change : textures metalliques, battements et mouvements lents sont possibles.",
+    "controls": [
+      {
+        "id": "shift_hz",
+        "label": "Decalage Hz"
+      },
+      {
+        "id": "fine_hz",
+        "label": "Accord fin Hz"
+      },
+      {
+        "id": "motion_rate",
+        "label": "Mouvement Hz"
+      },
+      {
+        "id": "motion_depth",
+        "label": "Profondeur mouvement"
+      },
+      {
+        "id": "color",
+        "label": "Couleur Hz"
+      },
+      {
+        "id": "shift_feedback",
+        "label": "Feedback shifter"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 8,
+    "name": "Freeze spectral",
+    "description": "Capture et entretient une empreinte spectrale. Les fondus facilitent les transitions entre le flux direct et la matiere maintenue. Le mode de capture influence le cout.",
+    "controls": [
+      {
+        "id": "freeze_attack",
+        "label": "Fondu capture s"
+      },
+      {
+        "id": "freeze_release",
+        "label": "Fondu liberation s"
+      },
+      {
+        "id": "freeze_hp",
+        "label": "Coupe-bas freeze Hz"
+      },
+      {
+        "id": "color",
+        "label": "Couleur Hz"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 9,
+    "name": "Semi-modulaire",
+    "description": "Traite le signal par un filtre, une enveloppe et des modulations internes. Les raccords et temps ADSR avances sont accessibles dans le panneau complet.",
+    "controls": [
+      {
+        "id": "sm_cutoff",
+        "label": "VCF frequence Hz"
+      },
+      {
+        "id": "sm_resonance",
+        "label": "VCF resonance"
+      },
+      {
+        "id": "sm_drive",
+        "label": "VCF drive dB"
+      },
+      {
+        "id": "sm_attack",
+        "label": "EG attaque s"
+      },
+      {
+        "id": "sm_release",
+        "label": "EG relachement s"
+      },
+      {
+        "id": "sm_patch1_amount",
+        "label": "Patch 1 dosage"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 10,
+    "name": "Ring mod",
+    "description": "Multiplie le signal par une porteuse. Les frequences se combinent en somme/difference ; la balance Ring/AM et la forme de porteuse changent le grain.",
+    "controls": [
+      {
+        "id": "fx_frequency",
+        "label": "Frequence FX Hz"
+      },
+      {
+        "id": "fine_hz",
+        "label": "Accord fin Hz"
+      },
+      {
+        "id": "ring_shape",
+        "label": "Forme porteuse"
+      },
+      {
+        "id": "ring_offset",
+        "label": "Ring vers AM"
+      },
+      {
+        "id": "motion_rate",
+        "label": "Mouvement Hz"
+      },
+      {
+        "id": "motion_depth",
+        "label": "Profondeur mouvement"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 11,
+    "name": "Bitcrusher",
+    "description": "Reduit la precision et/ou la frequence de mise a jour du signal. Jitter, entree et couleur permettent de passer du discret au numerique rugueux.",
+    "controls": [
+      {
+        "id": "fx_bits",
+        "label": "Resolution bits"
+      },
+      {
+        "id": "fx_hold",
+        "label": "Reduction echantillonnage"
+      },
+      {
+        "id": "crush_jitter",
+        "label": "Instabilite horloge"
+      },
+      {
+        "id": "crush_dither",
+        "label": "Dither"
+      },
+      {
+        "id": "crush_drive",
+        "label": "Entree crusher dB"
+      },
+      {
+        "id": "color",
+        "label": "Couleur Hz"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 12,
+    "name": "Phaser",
+    "description": "Fait evoluer des creux spectraux par reseau de filtres de phase. Le feedback accentue la coloration et le stereo deplace le mouvement entre canaux.",
+    "controls": [
+      {
+        "id": "fx_frequency",
+        "label": "Frequence FX Hz"
+      },
+      {
+        "id": "rate",
+        "label": "Vitesse Hz"
+      },
+      {
+        "id": "depth",
+        "label": "Profondeur"
+      },
+      {
+        "id": "fx_feedback",
+        "label": "Feedback FX"
+      },
+      {
+        "id": "phaser_spread",
+        "label": "Etalement etages"
+      },
+      {
+        "id": "phaser_stereo",
+        "label": "Decalage stereo"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 13,
+    "name": "Peigne / Comb",
+    "description": "Utilise un retard accorde et sa retroaction pour produire une coloration de peigne, des cordes ou des resonances metalliques.",
+    "controls": [
+      {
+        "id": "fx_frequency",
+        "label": "Frequence FX Hz"
+      },
+      {
+        "id": "fine_hz",
+        "label": "Accord fin Hz"
+      },
+      {
+        "id": "fx_feedback",
+        "label": "Feedback FX"
+      },
+      {
+        "id": "color",
+        "label": "Couleur Hz"
+      },
+      {
+        "id": "motion_rate",
+        "label": "Mouvement Hz"
+      },
+      {
+        "id": "motion_depth",
+        "label": "Profondeur mouvement"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 14,
+    "name": "FM",
+    "description": "Avec une entree amont, le signal pilote une transformation FM. Sans entree connectee, le module peut generer une note. Les commandes de facade suivent ce role ; le Mix et le niveau aident a garder une transformation lisible.",
+    "controls": [
+      {
+        "id": "gen_index",
+        "label": "FM / entree intensite"
+      },
+      {
+        "id": "fm_input_gain",
+        "label": "FM entree modulation dB"
+      },
+      {
+        "id": "fm_input_tone",
+        "label": "FM filtre entree Hz"
+      },
+      {
+        "id": "gen_tune",
+        "label": "Accord demi-tons"
+      },
+      {
+        "id": "gen_decay",
+        "label": "FM declin modulation s"
+      },
+      {
+        "id": "gen_sustain",
+        "label": "FM maintien modulation"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 15,
+    "name": "Wavetable",
+    "description": "Utilise des tables d'onde comme generation ou transformation selon la presence d'une entree. La position et son mouvement modifient le contenu harmonique.",
+    "controls": [
+      {
+        "id": "wt_position",
+        "label": "Wavetable position"
+      },
+      {
+        "id": "gen_tune",
+        "label": "Accord demi-tons"
+      },
+      {
+        "id": "gen_index",
+        "label": "FM / entree intensite"
+      },
+      {
+        "id": "wt_rate",
+        "label": "Wavetable mouvement Hz"
+      },
+      {
+        "id": "wt_depth",
+        "label": "Wavetable mouvement profondeur"
+      },
+      {
+        "id": "wt_color",
+        "label": "Wavetable couleur Hz"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 16,
+    "name": "Surge Waveshaper",
+    "description": "Transfere la forme du signal a travers differentes courbes de distorsion. Les filtres avant/apres, le biais et l'asymetrie enrichissent le controle.",
+    "controls": [
+      {
+        "id": "sg_shape",
+        "label": "Forme Surge"
+      },
+      {
+        "id": "sg_drive",
+        "label": "Drive fin dB"
+      },
+      {
+        "id": "sg_bias",
+        "label": "Biais"
+      },
+      {
+        "id": "sg_asym",
+        "label": "Asymetrie"
+      },
+      {
+        "id": "sg_low",
+        "label": "Coupe-bas Hz"
+      },
+      {
+        "id": "sg_high",
+        "label": "Coupe-haut Hz"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 17,
+    "name": "Surge Treemonster",
+    "description": "Suit le signal pour construire une modulation accordee et des traitements ring. Le seuil et la vitesse de suivi conditionnent la reaction.",
+    "controls": [
+      {
+        "id": "sg_threshold",
+        "label": "Seuil detection dB"
+      },
+      {
+        "id": "sg_speed",
+        "label": "Vitesse suivi"
+      },
+      {
+        "id": "sg_pitch",
+        "label": "Transposition suivie"
+      },
+      {
+        "id": "sg_ring",
+        "label": "Sinus / Ring"
+      },
+      {
+        "id": "sg_low",
+        "label": "Coupe-bas Hz"
+      },
+      {
+        "id": "sg_high",
+        "label": "Coupe-haut Hz"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 18,
+    "name": "Surge Rotary",
+    "description": "Simule une rotation par effets de niveau, panorama et hauteur/retard. La vitesse, le rotor et le Doppler reglent des aspects differents du mouvement.",
+    "controls": [
+      {
+        "id": "sg_rate",
+        "label": "Rotation Hz"
+      },
+      {
+        "id": "sg_rotor",
+        "label": "Rapport rotor"
+      },
+      {
+        "id": "sg_doppler",
+        "label": "Doppler"
+      },
+      {
+        "id": "sg_tremolo",
+        "label": "Tremolo"
+      },
+      {
+        "id": "sg_drive",
+        "label": "Drive fin dB"
+      },
+      {
+        "id": "sg_width",
+        "label": "Largeur"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 19,
+    "name": "Surge Combulator",
+    "description": "Combine plusieurs retards/resonances accordes. Les accords, le bruit suivi et le feedback ouvrent des textures complexes ; surveiller le niveau.",
+    "controls": [
+      {
+        "id": "sg_frequency",
+        "label": "Accord fondamental Hz"
+      },
+      {
+        "id": "sg_offset2",
+        "label": "Accord peigne 2"
+      },
+      {
+        "id": "sg_offset3",
+        "label": "Accord peigne 3"
+      },
+      {
+        "id": "sg_feedback",
+        "label": "Resonance peignes"
+      },
+      {
+        "id": "sg_noise",
+        "label": "Bruit suivi"
+      },
+      {
+        "id": "sg_spread",
+        "label": "Ecart stereo"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 20,
+    "name": "LPG / Low-pass gate",
+    "description": "Associe une enveloppe, un filtre et un gain couples. Frappe donne un comportement pince ; Tenu suit la duree de la note. Le couplage timbre, la fuite des aigus et la courbe optique changent le caractere sans moteur de synthese supplementaire.",
+    "controls": [
+      {
+        "id": "lg_attack",
+        "label": "Attaque s"
+      },
+      {
+        "id": "lg_decay",
+        "label": "Decroissance s"
+      },
+      {
+        "id": "lg_tone",
+        "label": "Ouverture Hz"
+      },
+      {
+        "id": "lg_couple",
+        "label": "Couplage timbre"
+      },
+      {
+        "id": "lg_drive",
+        "label": "Drive dB"
+      },
+      {
+        "id": "lg_bleed",
+        "label": "Fuite des aigus"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 21,
+    "name": "Texture slew",
+    "description": "Travaille les contours montants et descendants du signal autour d'une separation grave/aigu. Les reglages donnent de l'adouci ou une matiere differente d'une saturation statique. Le suivi dynamique et l'ecart stereo sont optionnels.",
+    "controls": [
+      {
+        "id": "sl_rise",
+        "label": "Contour montant"
+      },
+      {
+        "id": "sl_fall",
+        "label": "Contour descendant"
+      },
+      {
+        "id": "sl_focus",
+        "label": "Separation Hz"
+      },
+      {
+        "id": "sl_asym",
+        "label": "Asymetrie"
+      },
+      {
+        "id": "sl_follow",
+        "label": "Suivi dynamique"
+      },
+      {
+        "id": "sl_color",
+        "label": "Couleur Hz"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 22,
+    "name": "Saturation a memoire",
+    "description": "Reagit a l'energie recente du son par un reservoir a decharge et recuperation. Le drive, le biais et la couleur completent l'affaissement. La liaison stereo conserve une pression commune ou laisse reagir les canaux separement.",
+    "controls": [
+      {
+        "id": "ps_drive",
+        "label": "Drive dB"
+      },
+      {
+        "id": "ps_sag",
+        "label": "Affaissement"
+      },
+      {
+        "id": "ps_attack",
+        "label": "Decharge s"
+      },
+      {
+        "id": "ps_recover",
+        "label": "Recuperation s"
+      },
+      {
+        "id": "ps_color",
+        "label": "Couleur Hz"
+      },
+      {
+        "id": "ps_bias",
+        "label": "Biais"
+      },
+      {
+        "id": "mix",
+        "label": "Melange"
+      },
+      {
+        "id": "level",
+        "label": "Sortie dB"
+      }
+    ]
+  },
+  {
+    "type": 23,
+    "name": "Suiveur assignable",
+    "description": "Observe le niveau du son et module des reglages du module immediatement suivant. Il laisse le signal audio intact. Choisir les cibles nommees ; quatre affectations sont disponibles dans le panneau complet, avec amplitudes positives ou negatives.",
+    "controls": [
+      {
+        "id": "ef_sensitivity",
+        "label": "Sensibilite dB"
+      },
+      {
+        "id": "ef_attack",
+        "label": "Attaque s"
+      },
+      {
+        "id": "ef_release",
+        "label": "Relachement s"
+      },
+      {
+        "id": "ef_curve",
+        "label": "Courbe"
+      },
+      {
+        "id": "ef_amount",
+        "label": "Amplitude 1"
+      },
+      {
+        "id": "ef_smooth",
+        "label": "Lissage s"
+      },
+      {
+        "id": "mix",
+        "label": "Dose globale"
+      },
+      {
+        "id": "ef_offset",
+        "label": "Decalage"
+      }
+    ]
+  }
+]

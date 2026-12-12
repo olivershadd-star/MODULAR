@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Modular VERSION 1.11.0 LANGUAGES C CXX)
+project(Modular VERSION 1.11.1 LANGUAGES C CXX)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_CXX_STANDARD 20)
 add_compile_definitions(FMT_HEADER_ONLY=1 SIMDE_UNAVAILABLE=1 _USE_MATH_DEFINES=1)
@@ -9,15 +9,25 @@ if(MSVC)
  add_link_options(/STACK:8388608)
 endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_executable(test_light_modules tests/test_light_modules.cpp)
+target_include_directories(test_light_modules PRIVATE src)
+add_executable(test_morph_source tests/test_morph_source.cpp)
+target_include_directories(test_morph_source PRIVATE src)
+add_executable(bench_catalog tests/bench_catalog.cpp)
+target_include_directories(bench_catalog PRIVATE src)
 add_executable(test_simple_sequence tests/test_simple_sequence.cpp)
 target_include_directories(test_simple_sequence PRIVATE src)
 add_executable(test_core tests/test_engine.cpp)
 target_include_directories(test_core PRIVATE src)
 enable_testing()
+add_test(NAME light_modules COMMAND test_light_modules)
+add_test(NAME morph_source COMMAND test_morph_source)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
- add_test(NAME factory_bank COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_factory_bank.py")
+ add_test(NAME manual_report COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_manual_report.py")
 endif()
+
+
 add_test(NAME simple_sequence COMMAND test_simple_sequence)
 add_test(NAME core COMMAND test_core)
 add_executable(test_rack tests/test_rack.cpp)
@@ -93,48 +103,6 @@ if(ANKS_BUILD_PLUGIN)
  endif()
  add_subdirectory("${ANKS_JUCE_PATH}" "${CMAKE_BINARY_DIR}/JUCE")
  endif()
- juce_add_binary_data(ANKSFactory NAMESPACE ANKSFactory HEADER_NAME FactoryBinary.h SOURCES
-  Excitations/Clap_Triplet.wav
-  Excitations/FM_C2.wav
-  Excitations/Friction_Rugueuse.wav
-  Excitations/Grain_Numerique.wav
-  Excitations/Impact_Sec.wav
-  Excitations/Kick_Pulse.wav
-  Excitations/Lame_110Hz.wav
-  Excitations/Metal_Cluster.wav
-  Excitations/Snare_Poudre.wav
-  Excitations/Souffle_Continu.wav
-  Excitations/Verre_Aigu.wav
-  Excitations/Voyelle_Synthetique.wav
-  Excitations/Bois_Creux.wav
-  Excitations/Corde_Pincee.wav
-  Excitations/Kalimba_Douce.wav
-  Excitations/Marimba_Fibre.wav
-  Excitations/Corde_Frottee.wav
-  Excitations/Bambou_Pulse.wav
-  Excitations/Cloche_Felee.wav
-  Excitations/Plaque_Vibrante.wav
-  Excitations/Ressort_Metallique.wav
-  Excitations/Bol_Chantant.wav
-  Excitations/Carillon_Mobile.wav
-  Excitations/Lamelle_Rouillee.wav
-  Excitations/Papier_Froisse.wav
-  Excitations/Sable_Roulant.wav
-  Excitations/Brosse_Granuleuse.wav
-  Excitations/Gouttes_Resonantes.wav
-  Excitations/Souffle_Anche.wav
-  Excitations/Crepitement_Doux.wav
-  Excitations/FM_Evolutive.wav
-  Excitations/Impulsions_Irisees.wav
-  Excitations/Spectre_Mouvant.wav
-  Excitations/Voyelle_Morphing.wav
-  Excitations/Pixels_Fondants.wav
-  Excitations/Nuage_Harmonique.wav
-)
- add_library(ANKSFactoryAdapter STATIC src/FactorySources.cpp)
- set_target_properties(ANKSFactory ANKSFactoryAdapter PROPERTIES POSITION_INDEPENDENT_CODE ON)
- target_include_directories(ANKSFactoryAdapter PRIVATE src)
- target_link_libraries(ANKSFactoryAdapter PRIVATE ANKSFactory)
  juce_add_console_app(test_audio_io PRODUCT_NAME "ANKS Audio IO Tests")
  target_sources(test_audio_io PRIVATE tests/test_audio_io.cpp)
  target_include_directories(test_audio_io PRIVATE src)
@@ -152,7 +120,7 @@ if(ANKS_BUILD_PLUGIN)
  third_party/rmc/Core/Params.cpp third_party/rmc/Engine/ToneEngine.cpp third_party/rmc/DSP/Wavetables.cpp third_party/rmc/TonePresets.cpp)
  target_include_directories(test_plugin PRIVATE src plugin third_party/rmc)
  target_compile_definitions(test_plugin PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
- target_link_libraries(test_plugin PRIVATE juce::juce_audio_utils ANKSFactoryAdapter)
+ target_link_libraries(test_plugin PRIVATE juce::juce_audio_utils)
  add_test(NAME plugin COMMAND test_plugin)
  juce_add_plugin(Modular COMPANY_NAME "ANKS" IS_SYNTH TRUE
   NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE
@@ -162,5 +130,5 @@ if(ANKS_BUILD_PLUGIN)
  third_party/rmc/Core/Params.cpp third_party/rmc/Engine/ToneEngine.cpp third_party/rmc/DSP/Wavetables.cpp third_party/rmc/TonePresets.cpp plugin/PluginProcessor.h)
  target_include_directories(Modular PRIVATE src third_party/rmc)
  target_compile_definitions(Modular PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
- target_link_libraries(Modular PRIVATE juce::juce_audio_utils ANKSFactoryAdapter PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+ target_link_libraries(Modular PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()

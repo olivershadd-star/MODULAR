@@ -2,7 +2,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Engine.h"
 #include "RackSchema.h"
-#include "FactorySources.h"
 #include "SimpleSequencer.h"
 #include "ToneSource.h"
 class ModularProcessor final:public juce::AudioProcessor,private juce::Timer {
@@ -20,10 +19,11 @@ public:
  void getStateInformation(juce::MemoryBlock&)override;void setStateInformation(const void*,int)override;
  void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&)override;
  bool saveRecipe(const juce::File&,bool module,int identity=0);bool loadRecipe(const juce::File&,bool module,int identity=0);
+ std::array<juce::String,8>modulationTargetLabels(int identity)const;
  bool moduleHasInput(int identity)const;int rackOrderIndex()const;int moduleType(int identity)const;void setModuleType(int identity,int type);void setRackOrder(int order);
  void swapRackSlots(int,int);void convertLegacy();
  bool savePreset(const juce::File&);bool loadPreset(const juce::File&);
- juce::String loadFactory(int);juce::String loadSampleBytes(juce::MemoryBlock,const juce::String&);
+ juce::String loadSampleBytes(juce::MemoryBlock,const juce::String&);
  juce::String loadSample(const juce::File&);juce::String sampleLabel();
  anks::simple::Pattern sequencePattern()const;void setSequencePattern(const anks::simple::Pattern&);
  std::atomic<int>lineCursor{-1};
@@ -42,6 +42,7 @@ private:
  bool restoreState(const void*,int);void readRack();
  std::array<std::atomic<float>*,11>fmPointers{};
  std::atomic<float>*rackEnabled=nullptr,*rackOrder=nullptr,*wavePointer=nullptr,*polyphonyPointer=nullptr,*noSourcePointer=nullptr,*rackOrder8=nullptr,*stereoPointer=nullptr;
+ std::array<std::atomic<float>*,8>lightKinds{};std::array<std::array<std::atomic<float>*,anks::lightFieldCount>,8>lightPointers{};std::array<std::atomic<float>*,4>sourcePointers{};
  std::array<std::atomic<float>*,anks::rackSlotCount>rackTypes{},rackKinds{},surgeKinds{};std::array<std::array<std::atomic<float>*,anks::rackFields.size()>,anks::rackSlotCount>rackPointers{};
  double freePpq=0,audioRate=48000;
  static juce::AudioProcessorValueTreeState::ParameterLayout layout();
@@ -53,5 +54,5 @@ private:
  std::atomic<float>*toneEnabled=nullptr,*tonePresetPointer=nullptr;
  anks::Engine engine;std::unique_ptr<anks::Sample> source;
  juce::CriticalSection sampleStateLock;bool droppedBlock=false;
- juce::MemoryBlock sourceBytes;juce::String sourceName="Impact synthetique interne";
+ std::atomic<bool>hasWaveSource{false};juce::MemoryBlock sourceBytes;juce::String sourceName="Importer un WAV pour commencer";
 };

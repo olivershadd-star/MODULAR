@@ -1,6 +1,7 @@
 #include "RackGenerators.h"
 #include "SurgeEffects.h"
 #include "GranularV2.h"
+#include "LightDsp.h"
 #pragma once
 #include "RackTypes.h"
 #include "CreativeDsp.h"
@@ -193,14 +194,16 @@ namespace anks {
 class StereoRackModule {
 public:
  void setSpectralPhase(int phase){left.setSpectralPhase(phase);right.setSpectralPhase(phase);}
- void setGate(bool held){gate=held;left.setGate(held);right.setGate(held);granular.setGate(held);}
- void prepare(double sr){left.prepare(sr);right.prepare(sr,true);generator.prepare(sr);surge.prepare(sr);granular.prepare(sr);slew=1-std::exp(-1/(sr*.01));}
- void reset(){left.reset();right.reset();generator.reset();surge.reset();granular.reset();grainSleeping=false;grainWet=0;}
+ double modulation()const{return light.modulation();}
+ void setGate(bool held){gate=held;light.setGate(held);left.setGate(held);right.setGate(held);granular.setGate(held);}
+ void prepare(double sr){left.prepare(sr);right.prepare(sr,true);generator.prepare(sr);surge.prepare(sr);granular.prepare(sr);light.prepare(sr);slew=1-std::exp(-1/(sr*.01));}
+ void reset(){left.reset();right.reset();generator.reset();surge.reset();granular.reset();light.reset();grainSleeping=false;grainWet=0;}
  void setSourceEnvelope(double value){generator.setEnvelope(value);}
  void configure(const RackParameters&p,double hz,double bpm,double ppq,bool first=false,bool clock=true){
   const bool useGrains=p.type==4&&p.grainMode>0;
   const bool changed=type!=p.type||useGrains!=grainV2;
   type=p.type;grainV2=useGrains;
+  if(isLight(type)){light.configure(p,first||changed);return;}
   if(isSurge(type)){surge.configure(p,first||changed);return;}
   if(isGenerator(type)){generator.configure(p,hz,first||changed);return;}
   if(grainV2){
@@ -213,7 +216,7 @@ public:
   left.configure(p,hz,bpm,ppq,first||changed,clock);right.configure(p,hz,bpm,ppq,first||changed,clock,&left);
  }
  Stereo next(Stereo x){
-  if(isSurge(type))return surge.next(x);if(isGenerator(type))return generator.next(x);
+  if(isLight(type))return light.next(x);if(isSurge(type))return surge.next(x);if(isGenerator(type))return generator.next(x);
   if(grainV2){
    if(grainSleeping)return x;
    if(!grainOn&&grainWet<1e-7){grainWet=0;grainSleeping=true;return x;}
@@ -225,7 +228,7 @@ public:
   return {left.next(x.left),right.next(x.right)};
  }
 private:
- RackModule left,right;RackGenerator generator;SurgeEffects surge;GranularV2 granular;int type=0;
+ RackModule left,right;RackGenerator generator;SurgeEffects surge;GranularV2 granular;LightDsp light;int type=0;
  bool grainV2=false,grainSleeping=false,grainOn=true,gate=true;
  double slew=.002,grainWet=0,grainMix=0,grainMixTarget=0,grainLevel=1,grainLevelTarget=1;
 };

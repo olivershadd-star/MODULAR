@@ -21,3 +21,19 @@ https://github.com/olivershadd-star/RMC7 — AGPL-3.0-or-later.
 Native TONE DSP, parameter model and six adapted preset recipes. Modifications
 and source mapping in third_party/rmc/README.md. Full licence in LICENSE.
 This independent engine is not proprietary Roland ZEN-Core.
+
+## Modules natifs légers — Modular 1.11.1
+
+LPG, Texture slew, Saturation à mémoire et Suiveur assignable sont des
+implémentations natives de Modular. Les principes étudiés incluent les low-pass
+gates de Mutable Instruments, les traitements Slew et PowerSag d'Airwindows
+(Chris Johnson), ainsi que les suiveurs d'enveloppe de Bogaudio. Aucun de ces
+quatre modules n'est un portage littéral ou une reproduction de leur circuit.
+Leur code ne contient pas de source copiée de ces projets.
+
+Références : https://github.com/pichenettes/eurorack ,
+https://github.com/airwindows/airwindows et https://github.com/bogaudio/BogaudioModules .
+Ces auteurs n'ont pas validé ces adaptations indépendantes.
+
+La banque d'excitations intégrée a été retirée en 1.11.1. Les anciens états
+peuvent conserver leur audio incorporé et leurs anciennes sources en compatibilité.
