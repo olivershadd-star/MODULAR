@@ -237,7 +237,7 @@ private:
 };
 inline double rackTailSeconds(const RackConfig&r){
  double seconds=0;for(auto&p:r.modules)if(p.on){
-  if(p.type==24)seconds+=6;
+  if(p.type==24&&p.mix>0)for(int side=0;side<2;++side)if(p.fx.on[side])seconds+=p.fx.kind[side]==7?6:p.fx.kind[side]==6?2:p.fx.kind[side]==5?.2:0;
   if(p.type==17||p.type==18)seconds+=1;
   if(p.type==19)seconds+=4;
   if((p.type==7||p.type==8||p.type==10||p.type==11)&&p.color<18000)seconds+=.1;
