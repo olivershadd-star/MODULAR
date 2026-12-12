@@ -37,3 +37,16 @@ Ces auteurs n'ont pas validé ces adaptations indépendantes.
 
 La banque d'excitations intégrée a été retirée en 1.11.1. Les anciens états
 peuvent conserver leur audio incorporé et leurs anciennes sources en compatibilité.
+
+## FX Rack Airwindows — Modular 1.11.2
+
+Chris Johnson / Airwindows, MIT, copyright 2016/2018. Huit traitements repris du
+code utilise dans Kick, revision 168d7fa735ee46606e8f3c8e17c563d37eed0098,
+experiments/kicklab/source/vendor/AudIO/airwindows. Originaux et licence dans
+third_party/airwindows/reference et third_party/airwindows/LICENSE.
+Adaptations : classe DSP native double precision sans enveloppe VST/AudIO, graines
+aleatoires deterministes, historique a generations pour les grands retards,
+parametres lisses, suspension et transitions dans le FX Rack. Pas de copie du
+wrapper AudIO ; seuls le DSP et les initialisations MIT sont adaptes.
+Generation reproductible : tools/generate_airwindows_adapter.py.
+Cette adaptation n'est pas validee par Airwindows.

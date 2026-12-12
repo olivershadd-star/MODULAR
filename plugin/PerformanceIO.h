@@ -1,7 +1,7 @@
 #pragma once
 ModularProcessor::MacroInfo ModularProcessor::macroInfo(int i)const{const juce::SpinLock::ScopedLockType guard(performanceLock);return {macros[size_t(i)],macroPointers[size_t(i)]->load(),macroOutputs[size_t(i)].load()};}
 void ModularProcessor::setMacro(int i,const anks::performance::Macro&m){if(i<0||i>7)return;const juce::SpinLock::ScopedLockType guard(performanceLock);macros[size_t(i)]=m;}
-void ModularProcessor::recordMacro(int i){const juce::SpinLock::ScopedLockType guard(performanceLock);macros[size_t(i)].mode=0;macros[size_t(i)].record=true;macros[size_t(i)].recording=false;}
+void ModularProcessor::recordMacro(int i){const juce::SpinLock::ScopedLockType guard(performanceLock);if(macros[size_t(i)].record||macros[size_t(i)].recording){macros[size_t(i)].record=macros[size_t(i)].recording=false;return;}macros[size_t(i)].mode=0;macros[size_t(i)].record=true;macros[size_t(i)].recording=false;}
 void ModularProcessor::clearMacro(int i){const juce::SpinLock::ScopedLockType guard(performanceLock);macros[size_t(i)].clear();}
 void ModularProcessor::learnMacro(int i){midiLearn.store(midiLearn.load()==i?-1:i);}
 void ModularProcessor::prepareFxBanks(){for(int i=0;i<8;++i)if(moduleType(i)==24&&!fxPrepared[size_t(i)]){const juce::ScopedLock lock(getCallbackLock());engine.prepareFx(size_t(i));fxPrepared[size_t(i)]=true;}}

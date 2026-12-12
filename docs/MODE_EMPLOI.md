@@ -1,9 +1,9 @@
-# Modular 1.11.1 — Mode d'emploi
+# Modular 1.11.2 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
 peuvent produire un resultat plus lisible qu'un rack entier de moteurs complexes.
-La bibliotheque contient 23 types de modules, utilisables plusieurs fois.
+La bibliotheque propose 22 types selectionnables, utilisables plusieurs fois. Deux traitements historiques restent lisibles en compatibilite.
 
 ## Demarrer sans installation
 
@@ -119,7 +119,7 @@ de ce moteur, en plus de celui du suiveur.
 
 ## Comprendre les ressources
 
-Le document HTML inclus dans le ZIP contient le graphique mesure des 23 modules,
+Le document HTML inclus dans le ZIP contient le graphique mesure des traitements (dont les deux historiques),
 classes par consommation croissante. Choisir une ou huit voix, et le profil normal
 ou avec parametres mobiles. Les barres indiquent la moyenne ; les valeurs P99 et
 maximum montrent les fluctuations observees. P99 signifie que 99 % environ des
@@ -170,6 +170,106 @@ reglages d'une instance. Charger une chaine ou un module conserve la source.
 Les anciens projets et mappings sont conserves par des identifiants historiques.
 Les nouveaux controles sont ajoutes a leur suite.
 
-Les versions evoluent dans la serie 1.11.x : 1.11.1, 1.11.2, etc. Le programme
+Les versions evoluent dans la serie 1.11.x : 1.11.2, 1.11.2, etc. Le programme
 reste experimental. Le manuel et les credits accompagnent le ZIP ; les sources
 correspondantes sont accessibles dans le tag de chaque version GitHub.
+
+
+## FX Rack : deux effets Airwindows
+
+Le FX Rack occupe une case ordinaire et se deplace comme les autres modules.
+Choisir A et B dans ses deux menus. Vide laisse passer le signal. A ON et B ON
+permettent de contourner chaque effet ; A>B / B>A inverse leur ordre. Le signal
+traverse les deux effets en serie, sans branche parallele. Deux effets identiques
+sont autorises. La premiere moitie des potards pilote A ; la seconde pilote B.
+Une cellule inutilisee reste vide. Le panneau ... contient les autres parametres,
+le Mix global du rack et son niveau de sortie. PurestEcho a cinq parametres : son
+quatrieme tap est donc dans ce panneau. L'inversion ne deplace pas les identifiants
+A et B : une macro affectee a A continue de commander le meme effet.
+
+Huit effets internes sont disponibles : PurestDrive (saturation douce), Mackity
+(entree de console poussee), Highpass, Lowpass, Chorus, PurestEcho (echo a quatre
+taps), Reverb et Mojo (couleur de gain). Les parametres suivent le code Airwindows
+et sont normalises de zero a un. Ils n'ont pas tous un cout equivalent. Reverb
+peut etre plus lourde ; verifier les mesures et la marge sur son ordinateur.
+Les anciens Delay et Chorus sont conserves pour ouvrir les creations historiques ;
+leurs entrees du menu sont marquees anciennes et ne sont plus selectionnables.
+
+Les banques DSP sont preparees hors du calcul audio. Aucun effet ne tourne juste
+parce qu'il existe dans la bibliotheque. Les FX Racks presents reservent toutefois
+de la memoire pour leurs traitements par voix. Les banques deja preparees peuvent rester en cache meme si on retire un rack : surveiller aussi la RAM si on en
+empile beaucoup. Les grandes memoires de retard ne sont pas effacees a chaque note.
+Leur contenu est invalide par generations. L'adaptation du DSP est documentee dans
+third_party/airwindows ; les sources originales et leur licence MIT sont conservees.
+
+## Six boucles d'accompagnement a gauche
+
+Charger de une a six boucles WAV ou AIFF, mono ou stereo, jusqu'a 60 secondes et
+32 Mo chacune. Charger remplace la boucle de la ligne ; X la retire. Mute coupe
+une ligne ; Solo permet d'isoler une ou plusieurs lignes. Un Solo muet reste muet.
+Niveau boucles regle l'accompagnement entier, avec une valeur initiale de -12 dB
+pour garder de la marge. Reduire ce niveau si la somme avec le synthe sature.
+
+PLAY lance les boucles au debut en meme temps que la ligne de sequence. STOP les
+arrete avec une courte transition de volume. Elles sont lues en continu, avec leur
+propre duree de repetition, a hauteur et vitesse natives. Il n'y a pas de detection
+de BPM ni de time-stretch : preparer des boucles deja au tempo de la sequence et
+sur un nombre entier de mesures. Changer le tempo du sequenceur ne change pas la
+vitesse des fichiers. Les boucles peuvent avoir des longueurs differentes, par
+exemple une et quatre mesures, si elles partagent le meme tempo.
+
+Leur son rejoint directement la sortie, sans traverser les huit modules. Les six
+lecteurs fonctionnent une seule fois pour tout l'instrument, independamment de sa
+polyphonie. Le chargement se fait hors du traitement audio. L'audio est embarque
+dans les creations completes, donc leur taille depend des boucles chargees.
+
+## Huit macros : manuel, geste enregistre ou LFO
+
+Ouvrir ... sur une macro. Choisir l'instance du module puis le parametre cible.
+Les Mix des modules sont de bons premiers essais. Les huit commandes principales
+sont proposees, ainsi que les commandes supplementaires des modules legers et
+les effets internes du FX Rack. Regler Minimum et Maximum dans la course normalisee
+du parametre. Inverser ces bornes inverse le mouvement. Une macro manuelle commande
+immediatement sa cible. Une commande cible animee affiche son mouvement sans
+reecrire la valeur de base sauvegardee dans le module.
+
+REC arme l'enregistrement. Si la sequence tourne deja, l'enregistrement commence
+au prochain bloc audio et dure un cycle complet de 16 pas, soit quatre temps. Sinon,
+il attend PLAY. Tourner la macro a la souris ou avec un controleur MIDI : la courbe
+se dessine et se repete ensuite sur chaque cycle. REC pendant l'enregistrement
+l'arrete. Eff. supprime le mouvement et rend la commande manuelle. STOP interrompt
+l'enregistrement en cours et conserve le geste deja capture ; la relecture reprend
+avec PLAY. La courbe stocke 512 points interpoles sur le cycle.
+
+Pour le MPK Mini MK3 : cliquer MIDI sur une macro, puis tourner le potard du
+controleur a associer. Le CC et son canal sont memorises ; aucun preset Akai
+particulier n'est impose. Le bouton affiche ensuite son numero de CC. Maj+clic sur
+MIDI oublie cette affectation. Les CC appris sont reserves aux macros ; ils ne sont
+pas egalement interpretes comme volume ou autre controle du moteur. Le clavier
+MIDI reste disponible pour jouer les notes.
+
+En mode LFO, choisir Sinus, Triangle, Dent de scie ou Carre. Amplitude dose le
+mouvement. Le mode synchronise exprime la duree en mesures ; il suit la position
+du sequenceur. Le mode libre utilise la vitesse en Hz et peut tourner a l'arret.
+Les reglages fins sont dans ... pour conserver huit potards principaux de meme
+format. Les sources de modulation sont calculees globalement par bloc audio ;
+les destinations lissent leurs parametres selon leur propre moteur.
+
+Une affectation suit l'identite du module quand il change de place. Remplacer son
+type retire ses affectations. Si plusieurs macros ciblent le meme parametre,
+le numero le plus eleve prend la priorite. Les valeurs de base restent intactes.
+Les anciennes automations de l'hote restent possibles ; eviter de faire commander
+la meme destination simultanement par l'hote et une macro sans le vouloir.
+
+## Disposition et sauvegardes de la version 1.11.2
+
+La page reunit les boucles a gauche, les huit cases au centre et les macros a droite.
+Le sequenceur garde une marge visible sous ses pas. Tous les modules et potards
+conservent leurs dimensions de reference, et l'ensemble s'adapte a la fenetre.
+Les boutons fermer, reduire et maximiser restent disponibles en autonome.
+
+Une creation complete enregistre les sons embarques, l'accompagnement, les macros,
+leurs gestes et affectations MIDI, et le motif. Une recette de chaine ou de module
+ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
+qui remplace les types, verifier les destinations encore affectees. Les anciens
+projets s'ouvrent avec accompagnement vide et macros non affectees.

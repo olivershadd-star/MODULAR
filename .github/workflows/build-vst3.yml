@@ -44,6 +44,8 @@ jobs:
           Copy-Item -Path (Join-Path $projectPath 'INSTALLATION.txt') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'README.md') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'build-win/Mode_emploi.html') -Destination $stagePath
+          Copy-Item -Path (Join-Path $projectPath 'third_party/airwindows/LICENSE') -Destination (Join-Path $stagePath 'AIRWINDOWS-LICENSE.txt')
+          Copy-Item -Path (Join-Path $projectPath 'build-win/performance-workspace.csv') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'LICENSE') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'THIRD_PARTY_NOTICES.md') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'third_party/surge/licenses') -Destination (Join-Path $stagePath 'Licences') -Recurse
@@ -55,6 +57,7 @@ jobs:
           Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_granular_v2.exe') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/performance-modules.csv') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_catalog.exe') -Destination $diagnosticsPath
+          Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_performance.exe') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/performance-catalog.csv') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/reference-machine.json') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/performance-tone.csv') -Destination $diagnosticsPath
@@ -117,7 +120,7 @@ jobs:
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
-            **Nouveautés 1.11.1 :** deux entrées WAV / oscillateur à morphing continu, banque d’excitations intégrées retirée, quatre modules légers supplémentaires (LPG, texture slew, saturation à mémoire et suiveur assignable), soit **23 types de modules**. Huit commandes principales et réglages avancés par « … ». Ligne simple de 16 pas conservée. Le ZIP contient **Mode_emploi.html**, utilisable hors ligne, avec le classement des ressources mesurées à une et huit voix sur la machine de référence. Créations et mappings anciens conservés en compatibilité. Source et crédits inclus sous AGPLv3 ou ultérieure.
+            **Nouveautés 1.11.2 :** FX Rack à deux effets Airwindows interchangeables, six boucles d’accompagnement globales et huit macros MIDI enregistrables ou LFO. Nouvelle interface à trois colonnes et marge sous le séquenceur. Delay et Chorus historiques restent lisibles en compatibilité. Huit commandes principales et réglages avancés par « … ». Ligne simple de 16 pas conservée. Le ZIP contient **Mode_emploi.html**, utilisable hors ligne, avec le classement des ressources mesurées à une et huit voix sur la machine de référence. Créations et mappings anciens conservés en compatibilité. Source et crédits inclus sous AGPLv3 ou ultérieure.
 
             1. Télécharge `MODULAR-Windows-x64.zip` ci-dessous (rubrique *Assets*) et fais clic droit → **Extraire tout**.
             2. **Plugin pour Ableton** : copie le dossier `Modular.vst3` dans `C:\Program Files\Common Files\VST3`.

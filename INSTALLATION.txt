@@ -1,4 +1,4 @@
-MODULAR 1.11.1 — WINDOWS x64 — VERSION EXPERIMENTALE
+MODULAR 1.11.2 — WINDOWS x64 — VERSION EXPERIMENTALE
 
 SANS INSTALLATION
 1. Telecharger MODULAR-Windows-x64.zip depuis Releases / derniere version.
@@ -26,3 +26,5 @@ Huit voix par defaut ; quatre peuvent aider pour une chaine lourde.
 
 Pour mesurer sur son PC : Diagnostics/bench_catalog.exe > performance-local.csv
 Le guide, les credits et les sources sont disponibles depuis le README.
+
+FX Rack : deux effets Airwindows par emplacement. Accompagnement : six boucles au meme BPM, sans time-stretch. Huit macros avec MIDI learn / REC / LFO a droite. Lire Mode_emploi.html.
