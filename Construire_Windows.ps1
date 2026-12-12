@@ -59,3 +59,10 @@ $referenceSystem = (Get-CimInstance Win32_OperatingSystem).Caption
 @{cpu=$referenceCPU;system=$referenceSystem;logical_cpus=$env:NUMBER_OF_PROCESSORS} | ConvertTo-Json | Set-Content -Encoding utf8 'build-win/reference-machine.json'
 python tools/build_manual.py --csv build-win/performance-catalog.csv --metadata build-win/reference-machine.json --output build-win/Mode_emploi.html
 if ($LASTEXITCODE -ne 0) { throw 'Generation du mode emploi en echec.' }
+
+Write-Host 'MODULAR_REFERENCE_JSON_START'
+Get-Content 'build-win/reference-machine.json'
+Write-Host 'MODULAR_REFERENCE_JSON_END'
+Write-Host 'MODULAR_CATALOG_CSV_START'
+Get-Content 'build-win/performance-catalog.csv'
+Write-Host 'MODULAR_CATALOG_CSV_END'
