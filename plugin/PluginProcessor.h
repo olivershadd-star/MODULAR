@@ -4,11 +4,12 @@
 #include "RackSchema.h"
 #include "SimpleSequencer.h"
 #include "ToneSource.h"
+#include "PerformanceCore.h"
 class ModularProcessor final:public juce::AudioProcessor,private juce::Timer {
 public:
  ModularProcessor();~ModularProcessor()override{stopTimer();}
  const juce::String getName()const override{return "Modular";}
- void prepareToPlay(double,int)override;void releaseResources()override{engine.panic();linePlayer.reset();lineCursor=-1;activeVoiceCount.store(0);}
+ void prepareToPlay(double,int)override;void releaseResources()override{engine.panic();linePlayer.reset();loopPlayer.reset();lineCursor=-1;activeVoiceCount.store(0);}
  bool isBusesLayoutSupported(const BusesLayout&l)const override{return l.getMainOutputChannelSet()==juce::AudioChannelSet::stereo();}
  bool acceptsMidi()const override{return true;}bool producesMidi()const override{return false;}
  double getTailLengthSeconds()const override{return 35;}
@@ -25,6 +26,12 @@ public:
  bool savePreset(const juce::File&);bool loadPreset(const juce::File&);
  juce::String loadSampleBytes(juce::MemoryBlock,const juce::String&);
  juce::String loadSample(const juce::File&);juce::String sampleLabel();
+
+ struct MacroInfo{anks::performance::Macro settings;float manual=0,output=0;};
+ MacroInfo macroInfo(int)const;void setMacro(int,const anks::performance::Macro&);void recordMacro(int);void clearMacro(int);void learnMacro(int);int learningMacro()const{return midiLearn.load();}
+ juce::String loadLoop(int,const juce::File&);juce::String loadLoopBytes(int,juce::MemoryBlock,const juce::String&);void removeLoop(int);juce::String loopLabel(int)const;
+ void selectFx(int,int,int);double liveModulation(const juce::String&)const;
+ std::vector<std::pair<int,juce::String>>macroTargets(int)const;
  anks::simple::Pattern sequencePattern()const;void setSequencePattern(const anks::simple::Pattern&);
  std::atomic<int>lineCursor{-1};
  juce::AudioProcessorValueTreeState state;
@@ -35,6 +42,11 @@ public:
  void setRouteOrder(const std::array<int,3>&);
  void editBodyParameter(size_t,float);
 private:
+
+ mutable juce::SpinLock performanceLock;std::array<anks::performance::Macro,8>macros;std::array<std::atomic<float>*,8>macroPointers{};std::array<std::atomic<float>,8>macroOutputs{},midiValues{};std::array<std::atomic<bool>,8>midiPending{};std::atomic<int>midiLearn{-1};
+ std::array<std::array<std::atomic<float>*,16>,8>fxPointers{};std::array<bool,8>fxPrepared{};
+ struct LoopFile{std::unique_ptr<anks::Sample>sample;juce::MemoryBlock bytes;juce::String name="Vide";};std::array<LoopFile,6>loopFiles;mutable juce::CriticalSection loopFileLock;anks::performance::Loops loopPlayer;std::array<std::atomic<float>*,6>loopMute{},loopSolo{};std::atomic<float>*loopLevel=nullptr;double controlSeconds=0,loopGain=.25;
+ void prepareFxBanks();void processMacros(const juce::MidiBuffer&,bool,double,int);juce::ValueTree savePerformance()const;bool restorePerformance(const juce::ValueTree&);
  mutable juce::SpinLock lineLock;anks::simple::Pattern lineEdit,lineAudio;anks::simple::Player linePlayer;std::atomic<bool>lineDirty{true};
  std::array<std::atomic<float>*,2>lineParams{};
  juce::ValueTree saveLine()const;void restoreLine(const juce::ValueTree&);

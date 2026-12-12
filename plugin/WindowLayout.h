@@ -3,7 +3,7 @@
 namespace modular_ui {
 // Display areas are JUCE logical coordinates, already adjusted for Windows DPI.
 inline juce::Point<int> initialEditorSize(juce::Rectangle<int> work){
- return {juce::jlimit(1,960,work.getWidth()-64),juce::jlimit(1,640,work.getHeight()-112)};
+ return {juce::jlimit(1,1500,work.getWidth()-64),juce::jlimit(1,900,work.getHeight()-112)};
 }
 inline juce::Rectangle<int> fittedWindow(juce::Rectangle<int> bounds,juce::Rectangle<int> work){
  auto safe=work.reduced(12);if(safe.isEmpty())safe=work;
