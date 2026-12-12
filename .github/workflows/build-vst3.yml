@@ -17,11 +17,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Only our superseded 1.11.2 build; never cancel unrelated user runs.
-          foreach ($oldRun in @(49014696184,49014995503,49015379030)) { try { Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/olivershadd-star/MODULAR/actions/runs/$oldRun/cancel" -Headers @{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'} | Out-Null } catch { Write-Host 'Build precedent deja clos ou indisponible.' } }
+          foreach ($oldRun in @(49014696184,49014995503,49015379030,49016394840)) { try { Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/olivershadd-star/MODULAR/actions/runs/$oldRun/cancel" -Headers @{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'} | Out-Null } catch { Write-Host 'Build precedent deja clos ou indisponible.' } }
       - name: Recuperer les sources
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Reutiliser les objets JUCE
+        id: buildcache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .deps
+            build-win
+          key: windows2022-juce806-objects-${{ github.sha }}
+          restore-keys: windows2022-juce806-objects-
       - name: Lire le numéro de version
         id: version
         shell: pwsh
@@ -141,3 +150,12 @@ jobs:
             *Windows peut afficher « Windows a protégé votre ordinateur » : Informations complémentaires → Exécuter quand même (programme gratuit non signé).*
 
             **EN —** Download `MODULAR-Windows-x64.zip`, extract it and copy `Modular.vst3` to `C:\Program Files\Common Files\VST3`, then rescan plug-ins in your DAW. Or run `Standalone\Modular.exe` standalone.
+
+      - name: Conserver les objets de compilation
+        if: always() && steps.buildcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .deps
+            build-win
+          key: windows2022-juce806-objects-${{ github.sha }}
