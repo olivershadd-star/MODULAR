@@ -43,7 +43,7 @@ public:
  void editBodyParameter(size_t,float);
 private:
 
- mutable juce::SpinLock performanceLock;std::array<anks::performance::Macro,8>macros;std::array<std::atomic<float>*,8>macroPointers{};std::array<std::atomic<float>,8>macroOutputs{},midiValues{};std::array<std::atomic<bool>,8>midiPending{};std::array<std::atomic<uint64_t>,8>midiVersion{},midiApplied{};std::atomic<int>midiLearn{-1};
+ struct CachedMacro{int module=-1,field=1;double output=0;};std::array<CachedMacro,8>macroCache;mutable juce::SpinLock performanceLock;std::array<anks::performance::Macro,8>macros;std::array<std::atomic<float>*,8>macroPointers{};std::array<std::atomic<float>,8>macroOutputs{},midiValues{};std::array<std::atomic<bool>,8>midiPending{};std::array<std::atomic<uint64_t>,8>midiVersion{},midiApplied{};std::atomic<int>midiLearn{-1};
  std::array<std::array<std::atomic<float>*,16>,8>fxPointers{};std::array<bool,8>fxPrepared{};
  struct LoopFile{std::unique_ptr<anks::Sample>sample;juce::MemoryBlock bytes;juce::String name="Vide";};std::array<LoopFile,6>loopFiles;mutable juce::CriticalSection loopFileLock;anks::performance::Loops loopPlayer;std::array<std::atomic<float>*,6>loopMute{},loopSolo{};std::atomic<float>*loopLevel=nullptr;double controlSeconds=0,loopGain=.25;
  void prepareFxBanks();void processMacros(const juce::MidiBuffer&,bool,double,int);juce::ValueTree savePerformance()const;bool restorePerformance(const juce::ValueTree&);

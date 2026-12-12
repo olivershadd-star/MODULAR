@@ -214,7 +214,7 @@ PLAY lance les boucles au debut en meme temps que la ligne de sequence. STOP les
 arrete avec une courte transition de volume. Elles sont lues en continu, avec leur
 propre duree de repetition, a hauteur et vitesse natives. Il n'y a pas de detection
 de BPM ni de time-stretch : preparer des boucles deja au tempo de la sequence et
-sur un nombre entier de mesures. Changer le tempo du sequenceur ne change pas la
+sur un nombre entier de mesures. Le chargement d'une boucle pendant la lecture suit la position deja ecoulee. Changer le tempo du sequenceur ne change pas la
 vitesse des fichiers. Les boucles peuvent avoir des longueurs differentes, par
 exemple une et quatre mesures, si elles partagent le meme tempo.
 
@@ -252,7 +252,7 @@ En mode LFO, le potard principal dose l'amplitude autour du milieu de la plage. 
 mouvement. Le mode synchronise exprime la duree en mesures ; il suit la position
 du sequenceur. Le mode libre utilise la vitesse en Hz et peut tourner a l'arret.
 Les reglages fins sont dans ... pour conserver huit potards principaux de meme
-format. Les sources de modulation sont calculees globalement par bloc audio ;
+format. Les sources de modulation sont calculees globalement par bloc audio ; en cas de contention avec l'interface, leurs dernieres valeurs sont conservees.
 les destinations lissent leurs parametres selon leur propre moteur.
 
 Une affectation suit l'identite du module quand il change de place. Remplacer son

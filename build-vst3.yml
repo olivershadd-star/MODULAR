@@ -17,7 +17,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Only our superseded 1.11.2 build; never cancel unrelated user runs.
-          foreach ($oldRun in @(49014696184,49014995503)) { try { Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/olivershadd-star/MODULAR/actions/runs/$oldRun/cancel" -Headers @{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'} | Out-Null } catch { Write-Host 'Build precedent deja clos ou indisponible.' } }
+          foreach ($oldRun in @(49014696184,49014995503,49015379030)) { try { Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/olivershadd-star/MODULAR/actions/runs/$oldRun/cancel" -Headers @{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'} | Out-Null } catch { Write-Host 'Build precedent deja clos ou indisponible.' } }
       - name: Recuperer les sources
         uses: actions/checkout@v4
         with:
