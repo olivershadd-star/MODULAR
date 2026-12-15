@@ -7,270 +7,1975 @@
 #include <cstdlib>
 #include <thread>
 #include <future>
-void check(bool ok,const char*msg){if(!ok)throw std::runtime_error(msg);}
-void set(ModularProcessor&p,const char*id,float v){if(juce::String(id)=="waveform"||juce::String(id)=="sample"||juce::String(id)=="fm_on"||juce::String(id)=="tone_source"||juce::String(id)=="source_none"){auto*m=p.state.getParameter("source_mode");m->setValueNotifyingHost(m->convertTo0to1(-1));}auto*q=p.state.getParameter(id);q->setValueNotifyingHost(q->convertTo0to1(v));}
-float get(ModularProcessor&p,const char*id){return p.state.getRawParameterValue(id)->load();}
+void check(bool ok, const char* msg) {
+    if (!ok)
+        throw std::runtime_error(msg);
+}
+void set(ModularProcessor& p, const char* id, float v) {
+    if (juce::String(id) == "waveform" || juce::String(id) == "sample" || juce::String(id) == "fm_on" ||
+        juce::String(id) == "tone_source" || juce::String(id) == "source_none") {
+        auto* m = p.state.getParameter("source_mode");
+        m->setValueNotifyingHost(m->convertTo0to1(-1));
+    }
+    auto* q = p.state.getParameter(id);
+    q->setValueNotifyingHost(q->convertTo0to1(v));
+}
+float get(ModularProcessor& p, const char* id) {
+    return p.state.getRawParameterValue(id)->load();
+}
 // Test-only WAV fixtures. No factory audio is linked into the application.
-juce::String loadTestSample(ModularProcessor&p,int index=0){constexpr int n=12000;juce::MemoryOutputStream wav;wav.write("RIFF",4);wav.writeInt(36+n*2);wav.write("WAVEfmt ",8);wav.writeInt(16);wav.writeShort(1);wav.writeShort(1);wav.writeInt(48000);wav.writeInt(96000);wav.writeShort(2);wav.writeShort(16);wav.write("data",4);wav.writeInt(n*2);for(int i=0;i<n;++i)wav.writeShort(short(12000*std::sin((220+index*17)*2*anks::pi*i/48000)*std::exp(-i/5000.)));return p.loadSampleBytes(juce::MemoryBlock(wav.getData(),wav.getDataSize()),"test-wave.wav");}
-class RackPlayHead final:public juce::AudioPlayHead{
-public: juce::Optional<PositionInfo>position;juce::Optional<PositionInfo>getPosition()const override{return position;}
- void set(double ppq,bool playing,double bpm=120){PositionInfo p;p.setBpm(bpm);p.setPpqPosition(ppq);p.setIsPlaying(playing);position=p;}
+juce::String loadTestSample(ModularProcessor& p, int index = 0) {
+    constexpr int n = 12000;
+    juce::MemoryOutputStream wav;
+    wav.write("RIFF", 4);
+    wav.writeInt(36 + n * 2);
+    wav.write("WAVEfmt ", 8);
+    wav.writeInt(16);
+    wav.writeShort(1);
+    wav.writeShort(1);
+    wav.writeInt(48000);
+    wav.writeInt(96000);
+    wav.writeShort(2);
+    wav.writeShort(16);
+    wav.write("data", 4);
+    wav.writeInt(n * 2);
+    for (int i = 0; i < n; ++i)
+        wav.writeShort(
+            short(12000 * std::sin((220 + index * 17) * 2 * anks::pi * i / 48000) * std::exp(-i / 5000.)));
+    return p.loadSampleBytes(juce::MemoryBlock(wav.getData(), wav.getDataSize()), "test-wave.wav");
+}
+class RackPlayHead final : public juce::AudioPlayHead {
+public:
+    juce::Optional<PositionInfo> position;
+    juce::Optional<PositionInfo> getPosition() const override { return position; }
+    void set(double ppq, bool playing, double bpm = 120) {
+        PositionInfo p;
+        p.setBpm(bpm);
+        p.setPpqPosition(ppq);
+        p.setIsPlaying(playing);
+        position = p;
+    }
 };
-juce::Component*findControl(juce::Component&root,const juce::String&id){for(int i=0;i<root.getNumChildComponents();++i){auto*c=root.getChildComponent(i);if(c->getComponentID()==id&&dynamic_cast<juce::Slider*>(c))return c;if(auto*match=findControl(*c,id))return match;}return nullptr;}
-juce::Component*findAny(juce::Component&root,const juce::String&id){if(root.getComponentID()==id)return &root;for(int i=0;i<root.getNumChildComponents();++i)if(auto*c=findAny(*root.getChildComponent(i),id))return c;return nullptr;}
+juce::Component* findControl(juce::Component& root, const juce::String& id) {
+    for (int i = 0; i < root.getNumChildComponents(); ++i) {
+        auto* c = root.getChildComponent(i);
+        if (c->getComponentID() == id && dynamic_cast<juce::Slider*>(c))
+            return c;
+        if (auto* match = findControl(*c, id))
+            return match;
+    }
+    return nullptr;
+}
+juce::Component* findAny(juce::Component& root, const juce::String& id) {
+    if (root.getComponentID() == id)
+        return &root;
+    for (int i = 0; i < root.getNumChildComponents(); ++i)
+        if (auto* c = findAny(*root.getChildComponent(i), id))
+            return c;
+    return nullptr;
+}
 // Frozen 1.7 parameter sequence: every existing Ableton Configure index must remain stable.
-void checkV17ParameterIndices(ModularProcessor&p){
- const char*fields[]={"on","mix","level","balance","link","b1_decay","b1_brightness","b1_position","b1_detune","b1_level","b1_on","b1_odd","b2_decay","b2_brightness","b2_position","b2_detune","b2_level","b2_on","b2_odd","filter_mode","cutoff","q","lfo_rate","lfo_depth","lfo_shape","lfo_sync","lfo_beats","eq1_freq","eq1_gain","eq1_q","eq2_freq","eq2_gain","eq2_q","eq3_freq","eq3_gain","eq3_q","eq4_freq","eq4_gain","eq4_q","drive","tone","grain_size","density","position","scatter","pitch","time","feedback","rate","depth","disto_mode","shift_hz","freeze_hold","sm_cutoff","sm_resonance","sm_drive","sm_highpass","sm_attack","sm_decay","sm_sustain","sm_release","sm_drone","sm_lfo_rate","sm_lfo_shape","sm_patch1_source","sm_patch1_dest","sm_patch1_amount","sm_patch2_source","sm_patch2_dest","sm_patch2_amount","fx_frequency","fx_feedback","fx_bits","fx_hold","fine_hz","color","motion_rate","motion_depth","ring_shape","ring_offset","crush_jitter","crush_dither","crush_drive","filter_morph","filter_follow","eq_shift","eq_width","disto_bias","disto_asym","input_hp","grain_softness","delay_spread","delay_sat","chorus_delay","chorus_width","chorus_balance","chorus_feedback","phaser_spread","phaser_stereo","freeze_attack","freeze_release","freeze_hp","shift_feedback","gen_tune","gen_ratio","gen_index","gen_feedback","gen_decay","gen_sustain","wt_position","wt_rate","wt_depth","wt_color","sg_threshold","sg_speed","sg_pitch","sg_ring","sg_low","sg_high","sg_drive","sg_shape","sg_bias","sg_asym","sg_rate","sg_rotor","sg_doppler","sg_tremolo","sg_width","sg_frequency","sg_offset2","sg_offset3","sg_feedback","sg_noise","sg_spread"};
- int index=0;
- auto expect=[&](const juce::String&id){auto*parameter=p.state.getParameter(id);check(parameter&&parameter->getParameterIndex()==index,"1.7 host parameter index changed");++index;};
- for(auto pre:{"a_","b_"})for(auto key:{"decay","brightness","position","detune","level","on","odd"})expect(juce::String(pre)+key);
- for(auto id:{"input","output","mix","balance","cutoff","drive","attack","release","root","filter_on","drive_on","bodies_on","sample","loop","route","edit","seq_on","seq_run","seq_clock","seq_bpm","seq_length","seq_division","seq_channel"})expect(id);
- for(int i=1;i<=16;++i)for(auto key:{"on","note","velocity","gate"})expect("seq_"+juce::String(i).paddedLeft('0',2)+"_"+key);
- for(auto id:{"rack_on","rack_order","waveform"})expect(id);
- auto range=[&](int first,int last,int begin,int end){for(int i=first;i<=last;++i)for(int j=begin;j<end;++j)expect("m"+juce::String(i)+"_"+fields[j]);};
- for(int i=1;i<=4;++i){expect("m"+juce::String(i)+"_type");range(i,i,0,50);}
- range(1,4,50,51);range(1,4,51,70);
- for(auto id:{"fm_on","fm_ratio","fm_index","fm_feedback","fm_mod_attack","fm_mod_decay","fm_mod_sustain","fm_mod_release","fm_velocity","fm_amp_decay","fm_amp_sustain"})expect(id);
- for(int i=5;i<=6;++i){expect("m"+juce::String(i)+"_type");range(i,i,0,70);}
- range(1,6,70,74);expect("polyphony");range(1,6,74,103);expect("source_none");expect("rack_order8");
- for(int i=1;i<=8;++i){if(i>=7){expect("m"+juce::String(i)+"_type");range(i,i,0,103);}expect("m"+juce::String(i)+"_kind");range(i,i,103,113);}
- for(int i=1;i<=8;++i){expect("m"+juce::String(i)+"_surge_kind");range(i,i,113,134);}
- check(index==1214,"frozen 1.7 parameter sequence incomplete");expect("source_stereo");
- for(int i=1;i<=8;++i)for(size_t j=134;j<143;++j)expect("m"+juce::String(i)+"_"+anks::rackFields[j].id);
- for(auto id:{"line_play","line_host","line_bpm","line_fill","tone_source","tone_preset"})expect(id);
- for(auto id:{"source_mode","osc_morph","osc_tune","osc_phase"})expect(id);for(int i=1;i<=8;++i){auto pre="m"+juce::String(i)+"_";expect(pre+"light_kind");for(const auto&f:anks::lightFields)expect(pre+f.id);}
- for(int i=1;i<=8;++i){auto pre="m"+juce::String(i)+"_";for(auto id:{"fx_kind","aw_a_kind","aw_b_kind","aw_a_on","aw_b_on","aw_reverse","aw_a1","aw_a2","aw_a3","aw_a4","aw_a5","aw_b1","aw_b2","aw_b3","aw_b4","aw_b5"})expect(pre+id);}for(int i=1;i<=8;++i)expect("macro"+juce::String(i));for(int i=1;i<=6;++i){expect("loop"+juce::String(i)+"_mute");expect("loop"+juce::String(i)+"_solo");}expect("loop_level");expect("synth_mute");
- check(p.getParameters().size()==index,"duplicate or missing appended host parameter");
- for(int i=1;i<=8;++i){auto pre="m"+juce::String(i)+"_";auto type=p.state.getParameter(pre+"type")->getNormalisableRange();check(type.start==0&&type.end==13,"old module type range changed");auto kind=p.state.getParameter(pre+"kind")->getNormalisableRange();check(kind.start==-1&&kind.end==15,"old extended type range changed");auto surge=p.state.getParameter(pre+"surge_kind")->getNormalisableRange();check(surge.start==-1&&surge.end==19,"old Surge type range changed");}
- auto order=p.state.getParameter("rack_order")->getNormalisableRange();check(order.start==0&&order.end==719,"old order automation range changed");
+void checkV17ParameterIndices(ModularProcessor& p) {
+    const char* fields[] = {"on",
+                            "mix",
+                            "level",
+                            "balance",
+                            "link",
+                            "b1_decay",
+                            "b1_brightness",
+                            "b1_position",
+                            "b1_detune",
+                            "b1_level",
+                            "b1_on",
+                            "b1_odd",
+                            "b2_decay",
+                            "b2_brightness",
+                            "b2_position",
+                            "b2_detune",
+                            "b2_level",
+                            "b2_on",
+                            "b2_odd",
+                            "filter_mode",
+                            "cutoff",
+                            "q",
+                            "lfo_rate",
+                            "lfo_depth",
+                            "lfo_shape",
+                            "lfo_sync",
+                            "lfo_beats",
+                            "eq1_freq",
+                            "eq1_gain",
+                            "eq1_q",
+                            "eq2_freq",
+                            "eq2_gain",
+                            "eq2_q",
+                            "eq3_freq",
+                            "eq3_gain",
+                            "eq3_q",
+                            "eq4_freq",
+                            "eq4_gain",
+                            "eq4_q",
+                            "drive",
+                            "tone",
+                            "grain_size",
+                            "density",
+                            "position",
+                            "scatter",
+                            "pitch",
+                            "time",
+                            "feedback",
+                            "rate",
+                            "depth",
+                            "disto_mode",
+                            "shift_hz",
+                            "freeze_hold",
+                            "sm_cutoff",
+                            "sm_resonance",
+                            "sm_drive",
+                            "sm_highpass",
+                            "sm_attack",
+                            "sm_decay",
+                            "sm_sustain",
+                            "sm_release",
+                            "sm_drone",
+                            "sm_lfo_rate",
+                            "sm_lfo_shape",
+                            "sm_patch1_source",
+                            "sm_patch1_dest",
+                            "sm_patch1_amount",
+                            "sm_patch2_source",
+                            "sm_patch2_dest",
+                            "sm_patch2_amount",
+                            "fx_frequency",
+                            "fx_feedback",
+                            "fx_bits",
+                            "fx_hold",
+                            "fine_hz",
+                            "color",
+                            "motion_rate",
+                            "motion_depth",
+                            "ring_shape",
+                            "ring_offset",
+                            "crush_jitter",
+                            "crush_dither",
+                            "crush_drive",
+                            "filter_morph",
+                            "filter_follow",
+                            "eq_shift",
+                            "eq_width",
+                            "disto_bias",
+                            "disto_asym",
+                            "input_hp",
+                            "grain_softness",
+                            "delay_spread",
+                            "delay_sat",
+                            "chorus_delay",
+                            "chorus_width",
+                            "chorus_balance",
+                            "chorus_feedback",
+                            "phaser_spread",
+                            "phaser_stereo",
+                            "freeze_attack",
+                            "freeze_release",
+                            "freeze_hp",
+                            "shift_feedback",
+                            "gen_tune",
+                            "gen_ratio",
+                            "gen_index",
+                            "gen_feedback",
+                            "gen_decay",
+                            "gen_sustain",
+                            "wt_position",
+                            "wt_rate",
+                            "wt_depth",
+                            "wt_color",
+                            "sg_threshold",
+                            "sg_speed",
+                            "sg_pitch",
+                            "sg_ring",
+                            "sg_low",
+                            "sg_high",
+                            "sg_drive",
+                            "sg_shape",
+                            "sg_bias",
+                            "sg_asym",
+                            "sg_rate",
+                            "sg_rotor",
+                            "sg_doppler",
+                            "sg_tremolo",
+                            "sg_width",
+                            "sg_frequency",
+                            "sg_offset2",
+                            "sg_offset3",
+                            "sg_feedback",
+                            "sg_noise",
+                            "sg_spread"};
+    int index = 0;
+    auto expect = [&](const juce::String& id) {
+        auto* parameter = p.state.getParameter(id);
+        check(parameter && parameter->getParameterIndex() == index, "1.7 host parameter index changed");
+        ++index;
+    };
+    for (auto pre : {"a_", "b_"})
+        for (auto key : {"decay", "brightness", "position", "detune", "level", "on", "odd"})
+            expect(juce::String(pre) + key);
+    for (auto id : {"input",     "output",  "mix",        "balance",      "cutoff",     "drive",
+                    "attack",    "release", "root",       "filter_on",    "drive_on",   "bodies_on",
+                    "sample",    "loop",    "route",      "edit",         "seq_on",     "seq_run",
+                    "seq_clock", "seq_bpm", "seq_length", "seq_division", "seq_channel"})
+        expect(id);
+    for (int i = 1; i <= 16; ++i)
+        for (auto key : {"on", "note", "velocity", "gate"})
+            expect("seq_" + juce::String(i).paddedLeft('0', 2) + "_" + key);
+    for (auto id : {"rack_on", "rack_order", "waveform"})
+        expect(id);
+    auto range = [&](int first, int last, int begin, int end) {
+        for (int i = first; i <= last; ++i)
+            for (int j = begin; j < end; ++j)
+                expect("m" + juce::String(i) + "_" + fields[j]);
+    };
+    for (int i = 1; i <= 4; ++i) {
+        expect("m" + juce::String(i) + "_type");
+        range(i, i, 0, 50);
+    }
+    range(1, 4, 50, 51);
+    range(1, 4, 51, 70);
+    for (auto id : {"fm_on", "fm_ratio", "fm_index", "fm_feedback", "fm_mod_attack", "fm_mod_decay",
+                    "fm_mod_sustain", "fm_mod_release", "fm_velocity", "fm_amp_decay", "fm_amp_sustain"})
+        expect(id);
+    for (int i = 5; i <= 6; ++i) {
+        expect("m" + juce::String(i) + "_type");
+        range(i, i, 0, 70);
+    }
+    range(1, 6, 70, 74);
+    expect("polyphony");
+    range(1, 6, 74, 103);
+    expect("source_none");
+    expect("rack_order8");
+    for (int i = 1; i <= 8; ++i) {
+        if (i >= 7) {
+            expect("m" + juce::String(i) + "_type");
+            range(i, i, 0, 103);
+        }
+        expect("m" + juce::String(i) + "_kind");
+        range(i, i, 103, 113);
+    }
+    for (int i = 1; i <= 8; ++i) {
+        expect("m" + juce::String(i) + "_surge_kind");
+        range(i, i, 113, 134);
+    }
+    check(index == 1214, "frozen 1.7 parameter sequence incomplete");
+    expect("source_stereo");
+    for (int i = 1; i <= 8; ++i)
+        for (size_t j = 134; j < 143; ++j)
+            expect("m" + juce::String(i) + "_" + anks::rackFields[j].id);
+    for (auto id : {"line_play", "line_host", "line_bpm", "line_fill", "tone_source", "tone_preset"})
+        expect(id);
+    for (auto id : {"source_mode", "osc_morph", "osc_tune", "osc_phase"})
+        expect(id);
+    for (int i = 1; i <= 8; ++i) {
+        auto pre = "m" + juce::String(i) + "_";
+        expect(pre + "light_kind");
+        for (const auto& f : anks::lightFields)
+            expect(pre + f.id);
+    }
+    for (int i = 1; i <= 8; ++i) {
+        auto pre = "m" + juce::String(i) + "_";
+        for (auto id : {"fx_kind", "aw_a_kind", "aw_b_kind", "aw_a_on", "aw_b_on", "aw_reverse", "aw_a1",
+                        "aw_a2", "aw_a3", "aw_a4", "aw_a5", "aw_b1", "aw_b2", "aw_b3", "aw_b4", "aw_b5"})
+            expect(pre + id);
+    }
+    for (int i = 1; i <= 8; ++i)
+        expect("macro" + juce::String(i));
+    for (int i = 1; i <= 6; ++i) {
+        expect("loop" + juce::String(i) + "_mute");
+        expect("loop" + juce::String(i) + "_solo");
+    }
+    expect("loop_level");
+    expect("synth_mute");
+    check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
+    for (int i = 1; i <= 8; ++i) {
+        auto pre = "m" + juce::String(i) + "_";
+        auto type = p.state.getParameter(pre + "type")->getNormalisableRange();
+        check(type.start == 0 && type.end == 13, "old module type range changed");
+        auto kind = p.state.getParameter(pre + "kind")->getNormalisableRange();
+        check(kind.start == -1 && kind.end == 15, "old extended type range changed");
+        auto surge = p.state.getParameter(pre + "surge_kind")->getNormalisableRange();
+        check(surge.start == -1 && surge.end == 19, "old Surge type range changed");
+    }
+    auto order = p.state.getParameter("rack_order")->getNormalisableRange();
+    check(order.start == 0 && order.end == 719, "old order automation range changed");
 }
-void strip18(juce::XmlElement&xml){for(auto*e=xml.getFirstChildElement();e;){auto*next=e->getNextElement();auto id=e->getStringAttribute("id");bool added=id=="source_stereo";for(size_t j=134;j<anks::rackFields.size();++j)added=added||id==anks::rackFields[j].id||id.endsWith("_"+juce::String(anks::rackFields[j].id));if(added)xml.removeChildElement(e,true);e=next;}}
-void checkWindowLayout(ModularProcessor&p,bool extra=false,bool surge=false){
- for(auto area:{juce::Rectangle<int>{0,0,1366,728},juce::Rectangle<int>{0,0,1920,1040},juce::Rectangle<int>{-1280,100,1280,680},juce::Rectangle<int>{1920,0,1024,560},juce::Rectangle<int>{0,0,640,400}}){auto size=modular_ui::initialEditorSize(area);check(size.x<area.getWidth()&&size.y+32<area.getHeight(),"initial window does not fit work area");auto fitted=modular_ui::fittedWindow({area.getX()-100,area.getY()-100,1800,1200},area);check(area.contains(fitted),"window clipping on laptop/secondary screen");}
- float previousTypes[8];const int mainTypes[]={1,4,6,7,8,9,14,15},extraTypes[]={2,3,10,11,12,13,14,15};const int surgeTypes[]={16,17,18,19,14,15,1,4};const int*types=surge?surgeTypes:extra?extraTypes:mainTypes;for(int i=0;i<8;++i){auto id="m"+juce::String(i+1)+"_type";previousTypes[i]=float(p.moduleType(i));p.setModuleType(i,types[i]);}
- std::unique_ptr<juce::AudioProcessorEditor>editor(p.createEditor());editor->setVisible(true);
- auto checkSiblings=[](juce::Component&parent){for(int i=0;i<parent.getNumChildComponents();++i){auto*a=parent.getChildComponent(i);if(!a->isVisible())continue;check(parent.getLocalBounds().contains(a->getBounds()),"control outside its panel");for(int j=i+1;j<parent.getNumChildComponents();++j){auto*b=parent.getChildComponent(j);if(b->isVisible())check(!a->getBounds().intersects(b->getBounds()),"controls overlap");}}};
- for(auto size:{juce::Point<int>{480,360},juce::Point<int>{760,480},juce::Point<int>{960,600},juce::Point<int>{1366,650},juce::Point<int>{1920,980}}){
-  editor->setSize(size.x,size.y);check(!findAny(*editor,"piano_keyboard")&&!findAny(*editor,"sequence_panel"),"removed performance widgets still present");auto*canvas=findAny(*editor,"rack_canvas");auto*page=findAny(*editor,"rack_page");check(canvas&&page,"single-page controls missing");auto*left=findAny(*editor,"loops_panel");auto*right=findAny(*editor,"macros_panel");auto*header=findAny(*editor,"main_controls_header");auto*strip=findAny(*editor,"simple_sequence_strip");auto*first=findAny(*editor,"module_slot_0");check(left&&right&&header&&strip&&first,"geometric regions missing");auto a=canvas->getLocalArea(first,first->getLocalBounds()),b=canvas->getLocalArea(strip,strip->getLocalBounds());check(left->getY()==a.getY()&&right->getY()==a.getY()&&left->getBottom()==b.getBottom()&&right->getBottom()==b.getBottom(),"side panels not aligned to modules and sequence");check(header->getX()==left->getX()&&header->getRight()==right->getRight()&&header->getBottom()<a.getY(),"global header not aligned");auto*gain=findControl(*editor,"loop_level");check(gain&&header->isParentOf(gain),"loop level not in global header");check(findAny(*header,"bounce_to_loop")&&findAny(*header,"bounce_measures")&&findAny(*header,"synth_mute"),"bounce controls missing");checkSiblings(*header);checkSiblings(*left);checkSiblings(*right);for(int c=0;c<right->getNumChildComponents();++c)if(auto*card=dynamic_cast<MacroCard*>(right->getChildComponent(c)))checkSiblings(*card);check(!findAny(*editor,"workspace_scroll"),"workspace still scrolls");
-  auto canvasArea=editor->getLocalArea(canvas,canvas->getLocalBounds().toFloat());check(juce::Rectangle<float>(0,0,float(size.x),float(size.y)).expanded(.01f).contains(canvasArea),"single page outside window");
-  juce::Rectangle<int>reference;for(int i=0;i<8;++i){auto*slot=findAny(*editor,"module_slot_"+juce::String(i));check(slot,"module missing");if(i==0)reference=slot->getLocalBounds();else check(slot->getLocalBounds()==reference,"module frames differ in size");check(editor->getLocalBounds().toFloat().contains(editor->getLocalArea(slot,slot->getLocalBounds().toFloat())),"module clipped");checkSiblings(*slot);}
-  auto*budget=findAny(*editor,"voice_budget_strip");check(budget&&editor->getLocalBounds().toFloat().contains(editor->getLocalArea(budget,budget->getLocalBounds().toFloat())),"voice budget clipped");checkSiblings(*page);checkSiblings(*budget);
-  for(int i=1;i<=8;++i){auto prefix="m"+juce::String(i)+"_";auto*mix=findControl(*editor,prefix+"mix");auto*level=findControl(*editor,prefix+"level");check(mix&&level,"common mix/output missing");auto*mixKnob=mix->getParentComponent();auto*levelKnob=level->getParentComponent();check(mixKnob->getX()==14+6*knobWidth&&levelKnob->getX()==14+7*knobWidth,"mix/output positions not uniform");if(int(get(p,(prefix+"type").toRawUTF8()))==13){auto*frequency=dynamic_cast<juce::Slider*>(findControl(*editor,prefix+"fx_frequency"));check(frequency&&frequency->getMinimum()==20,"comb still has a dead frequency range");}}
-  std::function<void(juce::Component&)>checkKnobs=[&](juce::Component&parent){for(int i=0;i<parent.getNumChildComponents();++i){auto*c=parent.getChildComponent(i);if(auto*k=dynamic_cast<ParamKnob*>(c)){if(k->isVisible())check(k->getWidth()==knobWidth&&k->getHeight()==knobHeight,"rotary controls differ in size");}else checkKnobs(*c);}};checkKnobs(*canvas);
- }
- for(int i=0;i<8;++i){auto id="m"+juce::String(i+1)+"_type";p.setModuleType(i,int(previousTypes[i]));}
- class Frame final:public juce::DocumentWindow{public:Frame():DocumentWindow("Modular",juce::Colour(0xff111114),0,false){}void closeButtonPressed()override{}};
- juce::Component screen;screen.setSize(1366,728);screen.setVisible(true);Frame frame;screen.addAndMakeVisible(frame);modular_ui::enableWindowControls(frame);check(frame.getCloseButton()&&frame.getMinimiseButton()&&frame.getMaximiseButton(),"window control missing");
- frame.setContentNonOwned(editor.get(),false);frame.setBounds(50,40,960,640);frame.maximiseButtonPressed();check(frame.isFullScreen()&&screen.getLocalBounds().contains(frame.getBounds()),"maximise escapes work area");check(!findAny(*editor,"piano_keyboard")&&!findAny(*editor,"sequence_panel"),"maximise restored removed UI");frame.maximiseButtonPressed();check(!frame.isFullScreen(),"restore did not exit maximised mode");frame.clearContentComponent();
+void strip18(juce::XmlElement& xml) {
+    for (auto* e = xml.getFirstChildElement(); e;) {
+        auto* next = e->getNextElement();
+        auto id = e->getStringAttribute("id");
+        bool added = id == "source_stereo";
+        for (size_t j = 134; j < anks::rackFields.size(); ++j)
+            added = added || id == anks::rackFields[j].id ||
+                    id.endsWith("_" + juce::String(anks::rackFields[j].id));
+        if (added)
+            xml.removeChildElement(e, true);
+        e = next;
+    }
 }
-void strip16(juce::XmlElement&xml){for(auto*e=xml.getFirstChildElement();e;){auto*next=e->getNextElement();auto id=e->getStringAttribute("id");bool added=id.contains("_aw_")||id=="rack_order8"||id.startsWith("m7_")||id.startsWith("m8_")||id.endsWith("_kind");for(size_t j=103;j<anks::rackFields.size();++j)added=added||id.endsWith("_"+juce::String(anks::rackFields[j].id))||id==anks::rackFields[j].id;if(added)xml.removeChildElement(e,true);e=next;}}
-void checkV18State(ModularProcessor&p,ModularProcessor&q){
- p.setRackOrder(0);set(p,"source_none",0);set(p,"fm_on",0);set(p,"sample",0);set(p,"waveform",1);set(p,"rack_on",1);set(p,"input",0);set(p,"output",-12);set(p,"release",.03f);
- for(int i=0;i<8;++i){p.setModuleType(i,0);set(p,("m"+juce::String(i+1)+"_on").toRawUTF8(),1);set(p,("m"+juce::String(i+1)+"_dsp_v2").toRawUTF8(),1);set(p,("m"+juce::String(i+1)+"_grain_mode").toRawUTF8(),1);}
- p.setModuleType(0,4);p.setModuleType(1,14);set(p,"source_stereo",1);set(p,"m1_grain_mode",3);set(p,"m1_grain_width",.27f);set(p,"m1_grain_scan",-.7f);set(p,"m1_grain_reverse",1);set(p,"m1_grain_freeze",1);set(p,"m1_grain_window",2);set(p,"m2_fm_input_gain",-6);set(p,"m2_fm_input_tone",3900);
- juce::MemoryBlock modern;p.getStateInformation(modern);auto xml=juce::AudioProcessor::getXmlFromBinary(modern.getData(),int(modern.getSize()));check(xml&&xml->getIntAttribute("anksSuiteSchema")==14,"project schema is not 8");q.setStateInformation(modern.getData(),int(modern.getSize()));
- check(get(q,"source_stereo")==1&&get(q,"m1_dsp_v2")==1&&get(q,"m1_grain_mode")==3&&std::abs(get(q,"m1_grain_width")-.27f)<.0011&&std::abs(get(q,"m1_grain_scan")+.7f)<.0011&&get(q,"m1_grain_reverse")==1&&get(q,"m1_grain_freeze")==1&&get(q,"m1_grain_window")==2,"granular V2 state did not restore");
- check(std::abs(get(q,"m2_fm_input_gain")+6)<.011&&std::abs(get(q,"m2_fm_input_tone")-3900)<1.1,"FM input controls not saved in project");
- auto recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-v18-granular",".anksmod");check(p.saveRecipe(recipe,true,0),"V2 granular recipe save");{auto saved=juce::XmlDocument::parse(recipe);check(saved&&saved->getIntAttribute("schema")==10,"recipe schema is not 8");}
- check(q.loadRecipe(recipe,true,7)&&q.moduleType(7)==4&&get(q,"m8_grain_mode")==3&&get(q,"m8_grain_freeze")==1&&std::abs(get(q,"m8_grain_scan")+.7f)<.0011,"V2 module recipe remap failed");recipe.deleteFile();
- recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-v18-fm",".anksmod");check(p.saveRecipe(recipe,true,1)&&q.loadRecipe(recipe,true,6)&&q.moduleType(6)==14&&std::abs(get(q,"m7_fm_input_gain")+6)<.011&&std::abs(get(q,"m7_fm_input_tone")-3900)<1.1,"FM input recipe remap failed");recipe.deleteFile();
- recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-v18-chain",".ankschain");check(p.saveRecipe(recipe,false),"V2 chain save");set(q,"source_stereo",0);set(q,"m1_grain_mode",0);set(q,"m2_fm_input_gain",12);check(q.loadRecipe(recipe,false)&&get(q,"m1_grain_mode")==3&&std::abs(get(q,"m2_fm_input_gain")+6)<.011&&get(q,"source_stereo")==0,"V2 chain restore or source separation failed");
- {auto old=juce::XmlDocument::parse(recipe);strip18(*old);old->setAttribute("schema",7);check(recipe.replaceWithText(old->toString()),"legacy 1.7 chain fixture write");}
- for(int i=1;i<=8;++i){set(q,("m"+juce::String(i)+"_dsp_v2").toRawUTF8(),1);set(q,("m"+juce::String(i)+"_grain_mode").toRawUTF8(),2);}check(q.loadRecipe(recipe,false),"legacy 1.7 chain rejected");for(int i=1;i<=8;++i){auto pre="m"+juce::String(i)+"_";check(get(q,(pre+"dsp_v2").toRawUTF8())==0&&get(q,(pre+"grain_mode").toRawUTF8())==0,"legacy chain enabled modern DSP");}check(get(q,"source_stereo")==0,"legacy chain changed WAV source mode");recipe.deleteFile();
- recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-v17-module",".anksmod");check(p.saveRecipe(recipe,true,0),"legacy 1.7 module fixture save");{auto old=juce::XmlDocument::parse(recipe);strip18(*old);old->setAttribute("schema",7);check(recipe.replaceWithText(old->toString()),"legacy 1.7 module fixture write");}set(q,"m8_dsp_v2",1);set(q,"m8_grain_mode",2);check(q.loadRecipe(recipe,true,7)&&get(q,"m8_dsp_v2")==0&&get(q,"m8_grain_mode")==0&&q.moduleType(7)==4,"legacy module remap lost Classic mode");recipe.deleteFile();
- // The same old project must render the explicit Classic path, rather than inherit fresh defaults.
- strip18(*xml);xml->setAttribute("anksSuiteSchema",7);xml->setAttribute("instrumentVersion","1.7.0");juce::MemoryBlock old;juce::AudioProcessor::copyXmlToBinary(*xml,old);q.setStateInformation(old.getData(),int(old.getSize()));check(get(q,"source_stereo")==0,"old project silently enabled stereo WAV");
- for(int i=1;i<=8;++i){auto pre="m"+juce::String(i)+"_";check(get(q,(pre+"dsp_v2").toRawUTF8())==0&&get(q,(pre+"grain_mode").toRawUTF8())==0,"old project inherited modern DSP");set(p,(pre+"dsp_v2").toRawUTF8(),0);set(p,(pre+"grain_mode").toRawUTF8(),0);}set(p,"source_stereo",0);
- p.prepareToPlay(48000,128);q.prepareToPlay(48000,128);juce::AudioBuffer<float>a(2,128),b(2,128);juce::MidiBuffer ma,mb;double difference=0,energy=0;
- for(int block=0;block<40;++block){ma.clear();mb.clear();if(block==0){ma.addEvent(juce::MidiMessage::noteOn(1,60,.3f),0);mb.addEvent(juce::MidiMessage::noteOn(1,60,.3f),0);}p.processBlock(a,ma);q.processBlock(b,mb);for(int ch=0;ch<2;++ch)for(int i=0;i<128;++i){difference+=std::abs(a.getSample(ch,i)-b.getSample(ch,i));energy+=std::abs(a.getSample(ch,i));}}
- check(energy>.01&&difference<1e-5,"legacy project audio differs from explicit Classic rendering");
- // Native latency remains fixed through Mix=0 and OFF. FM does not advertise a fixed delay.
- for(int i=0;i<8;++i)p.setModuleType(i,0);p.setModuleType(0,7);p.setModuleType(1,8);set(p,"m1_dsp_v2",1);set(p,"m2_dsp_v2",1);p.prepareToPlay(48000,128);check(p.getLatencySamples()==1087,"native V2 latency sum not declared");set(p,"m1_on",0);set(p,"m2_on",0);set(p,"m1_mix",0);set(p,"m2_mix",0);p.prepareToPlay(48000,128);check(p.getLatencySamples()==1087,"native bypass changed declared latency");set(p,"m1_dsp_v2",0);set(p,"m2_dsp_v2",0);p.prepareToPlay(48000,128);check(p.getLatencySamples()==0,"Classic native latency was changed");set(p,"rack_on",0);set(p,"m1_dsp_v2",1);set(p,"m2_dsp_v2",1);p.prepareToPlay(48000,128);check(p.getLatencySamples()==0,"disabled rack reports native latency");
- set(p,"rack_on",1);p.setModuleType(0,14);p.setModuleType(1,0);set(p,"m1_on",1);p.prepareToPlay(48000,128);check(p.getLatencySamples()==0,"FM incorrectly reports a fixed delay");
- for(int i=0;i<8;++i){p.setModuleType(i,0);q.setModuleType(i,0);}set(p,"source_none",0);set(q,"source_none",0);
+void checkWindowLayout(ModularProcessor& p, bool extra = false, bool surge = false) {
+    for (auto area : {juce::Rectangle<int>{0, 0, 1366, 728}, juce::Rectangle<int>{0, 0, 1920, 1040},
+                      juce::Rectangle<int>{-1280, 100, 1280, 680}, juce::Rectangle<int>{1920, 0, 1024, 560},
+                      juce::Rectangle<int>{0, 0, 640, 400}}) {
+        auto size = modular_ui::initialEditorSize(area);
+        check(size.x < area.getWidth() && size.y + 32 < area.getHeight(),
+              "initial window does not fit work area");
+        auto fitted = modular_ui::fittedWindow({area.getX() - 100, area.getY() - 100, 1800, 1200}, area);
+        check(area.contains(fitted), "window clipping on laptop/secondary screen");
+    }
+    float previousTypes[8];
+    const int mainTypes[] = {1, 4, 6, 7, 8, 9, 14, 15}, extraTypes[] = {2, 3, 10, 11, 12, 13, 14, 15};
+    const int surgeTypes[] = {16, 17, 18, 19, 14, 15, 1, 4};
+    const int* types = surge ? surgeTypes : extra ? extraTypes : mainTypes;
+    for (int i = 0; i < 8; ++i) {
+        auto id = "m" + juce::String(i + 1) + "_type";
+        previousTypes[i] = float(p.moduleType(i));
+        p.setModuleType(i, types[i]);
+    }
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+    editor->setVisible(true);
+    auto checkSiblings = [](juce::Component& parent) {
+        for (int i = 0; i < parent.getNumChildComponents(); ++i) {
+            auto* a = parent.getChildComponent(i);
+            if (!a->isVisible())
+                continue;
+            check(parent.getLocalBounds().contains(a->getBounds()), "control outside its panel");
+            for (int j = i + 1; j < parent.getNumChildComponents(); ++j) {
+                auto* b = parent.getChildComponent(j);
+                if (b->isVisible())
+                    check(!a->getBounds().intersects(b->getBounds()), "controls overlap");
+            }
+        }
+    };
+    for (auto size : {juce::Point<int>{480, 360}, juce::Point<int>{760, 480}, juce::Point<int>{960, 600},
+                      juce::Point<int>{1366, 650}, juce::Point<int>{1920, 980}}) {
+        editor->setSize(size.x, size.y);
+        check(!findAny(*editor, "piano_keyboard") && !findAny(*editor, "sequence_panel"),
+              "removed performance widgets still present");
+        auto* canvas = findAny(*editor, "rack_canvas");
+        auto* page = findAny(*editor, "rack_page");
+        check(canvas && page, "single-page controls missing");
+        auto* left = findAny(*editor, "loops_panel");
+        auto* right = findAny(*editor, "macros_panel");
+        auto* header = findAny(*editor, "main_controls_header");
+        auto* strip = findAny(*editor, "simple_sequence_strip");
+        auto* first = findAny(*editor, "module_slot_0");
+        check(left && right && header && strip && first, "geometric regions missing");
+        auto a = canvas->getLocalArea(first, first->getLocalBounds()),
+             b = canvas->getLocalArea(strip, strip->getLocalBounds());
+        check(left->getY() == a.getY() && right->getY() == a.getY() && left->getBottom() == b.getBottom() &&
+                  right->getBottom() == b.getBottom(),
+              "side panels not aligned to modules and sequence");
+        check(header->getX() == left->getX() && header->getRight() == right->getRight() &&
+                  header->getBottom() < a.getY(),
+              "global header not aligned");
+        auto* gain = findControl(*editor, "loop_level");
+        check(gain && header->isParentOf(gain), "loop level not in global header");
+        check(findAny(*header, "bounce_to_loop") && findAny(*header, "bounce_measures") &&
+                  findAny(*header, "synth_mute"),
+              "bounce controls missing");
+        checkSiblings(*header);
+        checkSiblings(*left);
+        checkSiblings(*right);
+        for (int c = 0; c < right->getNumChildComponents(); ++c)
+            if (auto* card = dynamic_cast<MacroCard*>(right->getChildComponent(c)))
+                checkSiblings(*card);
+        check(!findAny(*editor, "workspace_scroll"), "workspace still scrolls");
+        auto canvasArea = editor->getLocalArea(canvas, canvas->getLocalBounds().toFloat());
+        check(juce::Rectangle<float>(0, 0, float(size.x), float(size.y)).expanded(.01f).contains(canvasArea),
+              "single page outside window");
+        juce::Rectangle<int> reference;
+        for (int i = 0; i < 8; ++i) {
+            auto* slot = findAny(*editor, "module_slot_" + juce::String(i));
+            check(slot, "module missing");
+            if (i == 0)
+                reference = slot->getLocalBounds();
+            else
+                check(slot->getLocalBounds() == reference, "module frames differ in size");
+            check(editor->getLocalBounds().toFloat().contains(
+                      editor->getLocalArea(slot, slot->getLocalBounds().toFloat())),
+                  "module clipped");
+            checkSiblings(*slot);
+        }
+        auto* budget = findAny(*editor, "voice_budget_strip");
+        check(budget && editor->getLocalBounds().toFloat().contains(
+                            editor->getLocalArea(budget, budget->getLocalBounds().toFloat())),
+              "voice budget clipped");
+        checkSiblings(*page);
+        checkSiblings(*budget);
+        for (int i = 1; i <= 8; ++i) {
+            auto prefix = "m" + juce::String(i) + "_";
+            auto* mix = findControl(*editor, prefix + "mix");
+            auto* level = findControl(*editor, prefix + "level");
+            check(mix && level, "common mix/output missing");
+            auto* mixKnob = mix->getParentComponent();
+            auto* levelKnob = level->getParentComponent();
+            check(mixKnob->getX() == 14 + 6 * knobWidth && levelKnob->getX() == 14 + 7 * knobWidth,
+                  "mix/output positions not uniform");
+            if (int(get(p, (prefix + "type").toRawUTF8())) == 13) {
+                auto* frequency = dynamic_cast<juce::Slider*>(findControl(*editor, prefix + "fx_frequency"));
+                check(frequency && frequency->getMinimum() == 20, "comb still has a dead frequency range");
+            }
+        }
+        std::function<void(juce::Component&)> checkKnobs = [&](juce::Component& parent) {
+            for (int i = 0; i < parent.getNumChildComponents(); ++i) {
+                auto* c = parent.getChildComponent(i);
+                if (auto* k = dynamic_cast<ParamKnob*>(c)) {
+                    if (k->isVisible())
+                        check(k->getWidth() == knobWidth && k->getHeight() == knobHeight,
+                              "rotary controls differ in size");
+                } else
+                    checkKnobs(*c);
+            }
+        };
+        checkKnobs(*canvas);
+    }
+    for (int i = 0; i < 8; ++i) {
+        auto id = "m" + juce::String(i + 1) + "_type";
+        p.setModuleType(i, int(previousTypes[i]));
+    }
+    class Frame final : public juce::DocumentWindow {
+    public:
+        Frame() : DocumentWindow("Modular", juce::Colour(0xff111114), 0, false) {}
+        void closeButtonPressed() override {}
+    };
+    juce::Component screen;
+    screen.setSize(1366, 728);
+    screen.setVisible(true);
+    Frame frame;
+    screen.addAndMakeVisible(frame);
+    modular_ui::enableWindowControls(frame);
+    check(frame.getCloseButton() && frame.getMinimiseButton() && frame.getMaximiseButton(),
+          "window control missing");
+    frame.setContentNonOwned(editor.get(), false);
+    frame.setBounds(50, 40, 960, 640);
+    frame.maximiseButtonPressed();
+    check(frame.isFullScreen() && screen.getLocalBounds().contains(frame.getBounds()),
+          "maximise escapes work area");
+    check(!findAny(*editor, "piano_keyboard") && !findAny(*editor, "sequence_panel"),
+          "maximise restored removed UI");
+    frame.maximiseButtonPressed();
+    check(!frame.isFullScreen(), "restore did not exit maximised mode");
+    frame.clearContentComponent();
 }
-void checkV18Editor(ModularProcessor&p){
- p.setRackOrder(0);for(int i=0;i<8;++i)p.setModuleType(i,0);set(p,"source_none",0);set(p,"fm_on",0);set(p,"m1_on",1);set(p,"m1_dsp_v2",1);p.setModuleType(0,4);
- for(int mode:{0,1,2,3}){set(p,"m1_grain_mode",float(mode));std::unique_ptr<juce::AudioProcessorEditor>editor(p.createEditor());auto*modeChoice=dynamic_cast<juce::ComboBox*>(findAny(*editor,"m1_grain_mode"));check(modeChoice&&modeChoice->getNumItems()==4&&modeChoice->getSelectedId()==mode+1,"granular mode selector missing or unbound");check(findAny(*editor,"source_stereo"),"WAV stereo source command missing");for(auto id:{"grain_size","density","position","scatter","pitch","mix","level"})check(findControl(*editor,"m1_"+juce::String(id)),"granular main command missing");check(findControl(*editor,mode==0?"m1_grain_softness":"m1_grain_width"),"granular sixth command does not follow mode");if(mode!=0)check(findAny(*editor,"m1_grain_freeze")&&findAny(*editor,"m1_grain_reverse"),"granular freeze/reverse commands missing");}
- p.setModuleType(0,14);
- for(bool source:{false,true}){set(p,"source_none",source?1:0);std::unique_ptr<juce::AudioProcessorEditor>editor(p.createEditor());check(findControl(*editor,"m1_gen_index")&&findControl(*editor,"m1_gen_tune")&&findControl(*editor,"m1_gen_decay")&&findControl(*editor,"m1_gen_sustain"),"FM common main commands missing");check(findControl(*editor,source?"m1_gen_ratio":"m1_fm_input_gain")&&findControl(*editor,source?"m1_gen_feedback":"m1_fm_input_tone"),"FM commands do not follow source/treatment role");check(!findControl(*editor,source?"m1_fm_input_gain":"m1_gen_ratio"),"FM shows inactive treatment/source control");}
- set(p,"source_none",0);set(p,"m1_dsp_v2",0);{std::unique_ptr<juce::AudioProcessorEditor>editor(p.createEditor());check(findControl(*editor,"m1_gen_ratio")&&findControl(*editor,"m1_gen_feedback"),"Classic FM editor controls changed");}
- p.setModuleType(0,0);set(p,"m2_dsp_v2",1);set(p,"m2_grain_mode",1);checkWindowLayout(p);
+void strip16(juce::XmlElement& xml) {
+    for (auto* e = xml.getFirstChildElement(); e;) {
+        auto* next = e->getNextElement();
+        auto id = e->getStringAttribute("id");
+        bool added = id.contains("_aw_") || id == "rack_order8" || id.startsWith("m7_") ||
+                     id.startsWith("m8_") || id.endsWith("_kind");
+        for (size_t j = 103; j < anks::rackFields.size(); ++j)
+            added = added || id.endsWith("_" + juce::String(anks::rackFields[j].id)) ||
+                    id == anks::rackFields[j].id;
+        if (added)
+            xml.removeChildElement(e, true);
+        e = next;
+    }
 }
-void checkNewCatalog(ModularProcessor&p,ModularProcessor&q){
- set(p,"line_play",0);for(int i=0;i<8;++i){p.setModuleType(i,0);set(p,("m"+juce::String(i+1)+"_on").toRawUTF8(),1);}for(auto id:{"input","output","attack","fm_on","tone_source","source_none"})set(p,id,0);set(p,"rack_on",1);set(p,"root",60);set(p,"source_mode",1);set(p,"osc_morph",.67f);set(p,"m1_lg_response",2.8f);for(int i=0;i<4;++i)p.setModuleType(i,20+i);p.setModuleType(4,2);set(p,"m5_cutoff",300);set(p,"m4_ef_amount",.7f);set(p,"m4_mix",1);set(p,"m4_ef_target",0);
- {std::unique_ptr<juce::AudioProcessorEditor>editor(p.createEditor());auto*source=dynamic_cast<juce::ComboBox*>(findAny(*editor,"source_choice"));check(source&&source->getNumItems()==2&&source->getSelectedId()==2,"source is not the exclusive WAV/morph pair");auto*morph=findControl(*editor,"osc_morph");check(morph&&morph->isShowing()==editor->isShowing(),"morph command missing");for(int i=0;i<4;++i){auto*slot=findAny(*editor,"module_slot_"+juce::String(i));check(slot,"new module panel missing");int visible=0;for(int n=0;n<slot->getNumChildComponents();++n)if(auto*k=dynamic_cast<ParamKnob*>(slot->getChildComponent(n)))if(k->isVisible()){++visible;check(k->getWidth()==knobWidth&&k->getHeight()==knobHeight,"new knobs have inconsistent size");}check(visible==8,"new module lacks eight main controls");for(int a=0;a<slot->getNumChildComponents();++a){auto*x=slot->getChildComponent(a);if(!x->isVisible())continue;for(int b=a+1;b<slot->getNumChildComponents();++b){auto*y=slot->getChildComponent(b);if(y->isVisible())check(!x->getBounds().intersects(y->getBounds()),"new module header/control overlap");}}
- ModuleDetails details(p,i,20+i);const char*advanced[]={"lg_response","sl_bass","ps_curve","ef_target4"};check(findAny(details,"m"+juce::String(i+1)+"_"+advanced[i]),"advanced light parameter not exposed");}
- auto*target=dynamic_cast<juce::ComboBox*>(findAny(*editor,"m4_ef_target"));check(target&&target->getNumItems()==9&&target->getItemText(1).contains("Frequence"),"follower target labels do not describe next module");
- }
- p.prepareToPlay(48000,128);juce::AudioBuffer<float>audio(2,128);juce::MidiBuffer notes;double energy=0;for(int b=0;b<300;++b){notes.clear();if(b==0)notes.addEvent(juce::MidiMessage::noteOn(1,60,.5f),0);p.processBlock(audio,notes);energy+=audio.getMagnitude(0,128);}check(energy>.01&&get(p,"m5_cutoff")==300,"new chain silent or follower rewrote saved host value");
- juce::MemoryBlock state;p.getStateInformation(state);q.setStateInformation(state.getData(),int(state.getSize()));check(get(q,"source_mode")==1&&std::abs(get(q,"osc_morph")-.67f)<.001f&&q.moduleType(0)==20&&q.moduleType(3)==23,"new source/module state did not restore");
- auto recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-light",".anksmod");check(p.saveRecipe(recipe,true,0)&&q.loadRecipe(recipe,true,6)&&q.moduleType(6)==20&&std::abs(get(q,"m7_lg_response")-2.8f)<.002f&&get(q,"source_mode")==1,"light module recipe remapping lost controls or changed source");recipe.deleteFile();
- check(loadTestSample(p).isEmpty()&&get(p,"source_mode")==0,"WAV import did not leave morph mode");for(int i=0;i<8;++i){p.setModuleType(i,0);q.setModuleType(i,0);}set(p,"line_play",0);set(q,"line_play",0);
+void checkV18State(ModularProcessor& p, ModularProcessor& q) {
+    p.setRackOrder(0);
+    set(p, "source_none", 0);
+    set(p, "fm_on", 0);
+    set(p, "sample", 0);
+    set(p, "waveform", 1);
+    set(p, "rack_on", 1);
+    set(p, "input", 0);
+    set(p, "output", -12);
+    set(p, "release", .03f);
+    for (int i = 0; i < 8; ++i) {
+        p.setModuleType(i, 0);
+        set(p, ("m" + juce::String(i + 1) + "_on").toRawUTF8(), 1);
+        set(p, ("m" + juce::String(i + 1) + "_dsp_v2").toRawUTF8(), 1);
+        set(p, ("m" + juce::String(i + 1) + "_grain_mode").toRawUTF8(), 1);
+    }
+    p.setModuleType(0, 4);
+    p.setModuleType(1, 14);
+    set(p, "source_stereo", 1);
+    set(p, "m1_grain_mode", 3);
+    set(p, "m1_grain_width", .27f);
+    set(p, "m1_grain_scan", -.7f);
+    set(p, "m1_grain_reverse", 1);
+    set(p, "m1_grain_freeze", 1);
+    set(p, "m1_grain_window", 2);
+    set(p, "m2_fm_input_gain", -6);
+    set(p, "m2_fm_input_tone", 3900);
+    juce::MemoryBlock modern;
+    p.getStateInformation(modern);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(modern.getData(), int(modern.getSize()));
+    check(xml && xml->getIntAttribute("anksSuiteSchema") == 14, "project schema is not 8");
+    q.setStateInformation(modern.getData(), int(modern.getSize()));
+    check(get(q, "source_stereo") == 1 && get(q, "m1_dsp_v2") == 1 && get(q, "m1_grain_mode") == 3 &&
+              std::abs(get(q, "m1_grain_width") - .27f) < .0011 &&
+              std::abs(get(q, "m1_grain_scan") + .7f) < .0011 && get(q, "m1_grain_reverse") == 1 &&
+              get(q, "m1_grain_freeze") == 1 && get(q, "m1_grain_window") == 2,
+          "granular V2 state did not restore");
+    check(std::abs(get(q, "m2_fm_input_gain") + 6) < .011 &&
+              std::abs(get(q, "m2_fm_input_tone") - 3900) < 1.1,
+          "FM input controls not saved in project");
+    auto recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                      .getNonexistentChildFile("modular-v18-granular", ".anksmod");
+    check(p.saveRecipe(recipe, true, 0), "V2 granular recipe save");
+    {
+        auto saved = juce::XmlDocument::parse(recipe);
+        check(saved && saved->getIntAttribute("schema") == 10, "recipe schema is not 8");
+    }
+    check(q.loadRecipe(recipe, true, 7) && q.moduleType(7) == 4 && get(q, "m8_grain_mode") == 3 &&
+              get(q, "m8_grain_freeze") == 1 && std::abs(get(q, "m8_grain_scan") + .7f) < .0011,
+          "V2 module recipe remap failed");
+    recipe.deleteFile();
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("modular-v18-fm", ".anksmod");
+    check(p.saveRecipe(recipe, true, 1) && q.loadRecipe(recipe, true, 6) && q.moduleType(6) == 14 &&
+              std::abs(get(q, "m7_fm_input_gain") + 6) < .011 &&
+              std::abs(get(q, "m7_fm_input_tone") - 3900) < 1.1,
+          "FM input recipe remap failed");
+    recipe.deleteFile();
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("modular-v18-chain", ".ankschain");
+    check(p.saveRecipe(recipe, false), "V2 chain save");
+    set(q, "source_stereo", 0);
+    set(q, "m1_grain_mode", 0);
+    set(q, "m2_fm_input_gain", 12);
+    check(q.loadRecipe(recipe, false) && get(q, "m1_grain_mode") == 3 &&
+              std::abs(get(q, "m2_fm_input_gain") + 6) < .011 && get(q, "source_stereo") == 0,
+          "V2 chain restore or source separation failed");
+    {
+        auto old = juce::XmlDocument::parse(recipe);
+        strip18(*old);
+        old->setAttribute("schema", 7);
+        check(recipe.replaceWithText(old->toString()), "legacy 1.7 chain fixture write");
+    }
+    for (int i = 1; i <= 8; ++i) {
+        set(q, ("m" + juce::String(i) + "_dsp_v2").toRawUTF8(), 1);
+        set(q, ("m" + juce::String(i) + "_grain_mode").toRawUTF8(), 2);
+    }
+    check(q.loadRecipe(recipe, false), "legacy 1.7 chain rejected");
+    for (int i = 1; i <= 8; ++i) {
+        auto pre = "m" + juce::String(i) + "_";
+        check(get(q, (pre + "dsp_v2").toRawUTF8()) == 0 && get(q, (pre + "grain_mode").toRawUTF8()) == 0,
+              "legacy chain enabled modern DSP");
+    }
+    check(get(q, "source_stereo") == 0, "legacy chain changed WAV source mode");
+    recipe.deleteFile();
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("modular-v17-module", ".anksmod");
+    check(p.saveRecipe(recipe, true, 0), "legacy 1.7 module fixture save");
+    {
+        auto old = juce::XmlDocument::parse(recipe);
+        strip18(*old);
+        old->setAttribute("schema", 7);
+        check(recipe.replaceWithText(old->toString()), "legacy 1.7 module fixture write");
+    }
+    set(q, "m8_dsp_v2", 1);
+    set(q, "m8_grain_mode", 2);
+    check(q.loadRecipe(recipe, true, 7) && get(q, "m8_dsp_v2") == 0 && get(q, "m8_grain_mode") == 0 &&
+              q.moduleType(7) == 4,
+          "legacy module remap lost Classic mode");
+    recipe.deleteFile();
+    // The same old project must render the explicit Classic path, rather than inherit fresh defaults.
+    strip18(*xml);
+    xml->setAttribute("anksSuiteSchema", 7);
+    xml->setAttribute("instrumentVersion", "1.7.0");
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*xml, old);
+    q.setStateInformation(old.getData(), int(old.getSize()));
+    check(get(q, "source_stereo") == 0, "old project silently enabled stereo WAV");
+    for (int i = 1; i <= 8; ++i) {
+        auto pre = "m" + juce::String(i) + "_";
+        check(get(q, (pre + "dsp_v2").toRawUTF8()) == 0 && get(q, (pre + "grain_mode").toRawUTF8()) == 0,
+              "old project inherited modern DSP");
+        set(p, (pre + "dsp_v2").toRawUTF8(), 0);
+        set(p, (pre + "grain_mode").toRawUTF8(), 0);
+    }
+    set(p, "source_stereo", 0);
+    p.prepareToPlay(48000, 128);
+    q.prepareToPlay(48000, 128);
+    juce::AudioBuffer<float> a(2, 128), b(2, 128);
+    juce::MidiBuffer ma, mb;
+    double difference = 0, energy = 0;
+    for (int block = 0; block < 40; ++block) {
+        ma.clear();
+        mb.clear();
+        if (block == 0) {
+            ma.addEvent(juce::MidiMessage::noteOn(1, 60, .3f), 0);
+            mb.addEvent(juce::MidiMessage::noteOn(1, 60, .3f), 0);
+        }
+        p.processBlock(a, ma);
+        q.processBlock(b, mb);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < 128; ++i) {
+                difference += std::abs(a.getSample(ch, i) - b.getSample(ch, i));
+                energy += std::abs(a.getSample(ch, i));
+            }
+    }
+    check(energy > .01 && difference < 1e-5, "legacy project audio differs from explicit Classic rendering");
+    // Native latency remains fixed through Mix=0 and OFF. FM does not advertise a fixed delay.
+    for (int i = 0; i < 8; ++i)
+        p.setModuleType(i, 0);
+    p.setModuleType(0, 7);
+    p.setModuleType(1, 8);
+    set(p, "m1_dsp_v2", 1);
+    set(p, "m2_dsp_v2", 1);
+    p.prepareToPlay(48000, 128);
+    check(p.getLatencySamples() == 1087, "native V2 latency sum not declared");
+    set(p, "m1_on", 0);
+    set(p, "m2_on", 0);
+    set(p, "m1_mix", 0);
+    set(p, "m2_mix", 0);
+    p.prepareToPlay(48000, 128);
+    check(p.getLatencySamples() == 1087, "native bypass changed declared latency");
+    set(p, "m1_dsp_v2", 0);
+    set(p, "m2_dsp_v2", 0);
+    p.prepareToPlay(48000, 128);
+    check(p.getLatencySamples() == 0, "Classic native latency was changed");
+    set(p, "rack_on", 0);
+    set(p, "m1_dsp_v2", 1);
+    set(p, "m2_dsp_v2", 1);
+    p.prepareToPlay(48000, 128);
+    check(p.getLatencySamples() == 0, "disabled rack reports native latency");
+    set(p, "rack_on", 1);
+    p.setModuleType(0, 14);
+    p.setModuleType(1, 0);
+    set(p, "m1_on", 1);
+    p.prepareToPlay(48000, 128);
+    check(p.getLatencySamples() == 0, "FM incorrectly reports a fixed delay");
+    for (int i = 0; i < 8; ++i) {
+        p.setModuleType(i, 0);
+        q.setModuleType(i, 0);
+    }
+    set(p, "source_none", 0);
+    set(q, "source_none", 0);
 }
-void checkSimpleLine(ModularProcessor&p,ModularProcessor&q){
- // The audition line must reproduce a stereo float WAV, including near-full-scale
- // peaks and samples beyond a sixteenth, rather than truncate/re-pitch it.
- for(int i=0;i<8;++i){p.setModuleType(i,0);set(p,("m"+juce::String(i+1)+"_on").toRawUTF8(),0);}
- for(auto id:{"input","output","attack","fm_on","tone_source","source_none","loop"})set(p,id,0);set(p,"rack_on",1);set(p,"source_stereo",1);set(p,"root",60);set(p,"line_bpm",120);
- constexpr int frames=14000;std::array<float,frames>expectedL{},expectedR{};juce::MemoryOutputStream wav;wav.write("RIFF",4);wav.writeInt(36+frames*8);wav.write("WAVEfmt ",8);wav.writeInt(16);wav.writeShort(3);wav.writeShort(2);wav.writeInt(48000);wav.writeInt(384000);wav.writeShort(8);wav.writeShort(32);wav.write("data",4);wav.writeInt(frames*8);for(int i=0;i<frames;++i){expectedL[i]=i==37?.999f:float(.8*std::sin(i*.027));expectedR[i]=i==89?-.999f:float(.7*std::cos(i*.013));wav.writeFloat(expectedL[i]);wav.writeFloat(expectedR[i]);}
- check(p.loadSampleBytes(juce::MemoryBlock(wav.getData(),wav.getDataSize()),"dry-stereo-test.wav").isEmpty(),"dry WAV fixture rejected");anks::simple::Pattern pattern;p.setSequencePattern(pattern);set(p,"line_play",1);p.prepareToPlay(48000,128);juce::AudioBuffer<float>audio(2,128);juce::MidiBuffer notes;double error=0;
- for(int base=0;base<frames+1024;base+=128){p.processBlock(audio,notes);for(int j=0;j<128;++j){int i=base+j;error+=std::abs(audio.getSample(0,j)-(i<frames?expectedL[i]:0));error+=std::abs(audio.getSample(1,j)-(i<frames?expectedR[i]:0));}}check(error==0,"sequenced dry WAV was pitched, clipped, downmixed or cut early");
- pattern.steps[5]={true,3,77};p.setSequencePattern(pattern);
- {std::unique_ptr<juce::AudioProcessorEditor>editor(p.createEditor());auto*strip=findAny(*editor,"simple_sequence_strip");check(strip&&strip->isVisible()&&!findAny(*editor,"rack_sequence_switch")&&!findAny(*editor,"line_sequence_page"),"simple line missing or old sequencer page retained");auto*pad=dynamic_cast<SimpleStepPad*>(findAny(*editor,"simple_step_5"));auto*value=dynamic_cast<SequenceValue*>(findAny(*editor,"simple_value"));auto*velocity=dynamic_cast<juce::Slider*>(findAny(*editor,"simple_velocity"));check(pad&&value&&velocity,"step/value/velocity control missing");pad->onClick();check(p.sequencePattern().steps[5].on&&value->getValue()==3,"left selection changed enabled step");value->wheelStep(.1f);velocity->setValue(64,juce::sendNotificationSync);check(p.sequencePattern().steps[5].transpose==4&&p.sequencePattern().steps[5].velocity==64,"one wheel notch was not one semitone or velocity edit missed selected step");auto*original=dynamic_cast<juce::TextButton*>(findAny(*editor,"simple_original"));original->onClick();check(p.sequencePattern().steps[5].transpose==0,"original WAV pitch reset failed");pad->toggle();check(!p.sequencePattern().steps[5].on,"step square did not toggle activation");
- for(auto size:{juce::Point<int>{480,360},juce::Point<int>{960,640},juce::Point<int>{1920,1080}}){editor->setSize(size.x,size.y);check(editor->getLocalBounds().toFloat().expanded(.01f).contains(editor->getLocalArea(strip,strip->getLocalBounds().toFloat())),"sequence strip clipped at screen size");for(int a=0;a<strip->getNumChildComponents();++a){auto*x=strip->getChildComponent(a);check(strip->getLocalBounds().contains(x->getBounds()),"simple control outside strip");for(int b=a+1;b<strip->getNumChildComponents();++b)check(!x->getBounds().intersects(strip->getChildComponent(b)->getBounds()),"simple controls overlap");}}
- }
- juce::MemoryBlock saved;p.getStateInformation(saved);q.setStateInformation(saved.getData(),int(saved.getSize()));check(q.sequencePattern().steps[5].transpose==0&&q.sequencePattern().steps[5].velocity==64&&!q.sequencePattern().steps[5].on&&get(q,"line_play")==1,"simple step state lost");
- auto xml=juce::AudioProcessor::getXmlFromBinary(saved.getData(),int(saved.getSize()));auto tree=juce::ValueTree::fromXml(*xml);tree.removeChild(tree.getChildWithName("SIMPLE_SEQUENCE"),nullptr);juce::ValueTree old("LINE_SEQUENCE");old.setProperty("gen_mode",1,nullptr);old.setProperty("length",64,nullptr);tree.addChild(old,-1,nullptr);auto legacy=tree.createXml();juce::MemoryBlock bytes;juce::AudioProcessor::copyXmlToBinary(*legacy,bytes);q.setStateInformation(bytes.getData(),int(bytes.getSize()));check(get(q,"line_play")==0&&q.sequencePattern().steps[0].transpose==0&&!q.state.state.getChildWithName("LINE_SEQUENCE").isValid(),"old MLG state unexpectedly replayed");set(p,"line_play",0);set(q,"line_play",0);
+void checkV18Editor(ModularProcessor& p) {
+    p.setRackOrder(0);
+    for (int i = 0; i < 8; ++i)
+        p.setModuleType(i, 0);
+    set(p, "source_none", 0);
+    set(p, "fm_on", 0);
+    set(p, "m1_on", 1);
+    set(p, "m1_dsp_v2", 1);
+    p.setModuleType(0, 4);
+    for (int mode : {0, 1, 2, 3}) {
+        set(p, "m1_grain_mode", float(mode));
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+        auto* modeChoice = dynamic_cast<juce::ComboBox*>(findAny(*editor, "m1_grain_mode"));
+        check(modeChoice && modeChoice->getNumItems() == 4 && modeChoice->getSelectedId() == mode + 1,
+              "granular mode selector missing or unbound");
+        check(findAny(*editor, "source_stereo"), "WAV stereo source command missing");
+        for (auto id : {"grain_size", "density", "position", "scatter", "pitch", "mix", "level"})
+            check(findControl(*editor, "m1_" + juce::String(id)), "granular main command missing");
+        check(findControl(*editor, mode == 0 ? "m1_grain_softness" : "m1_grain_width"),
+              "granular sixth command does not follow mode");
+        if (mode != 0)
+            check(findAny(*editor, "m1_grain_freeze") && findAny(*editor, "m1_grain_reverse"),
+                  "granular freeze/reverse commands missing");
+    }
+    p.setModuleType(0, 14);
+    for (bool source : {false, true}) {
+        set(p, "source_none", source ? 1 : 0);
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+        check(findControl(*editor, "m1_gen_index") && findControl(*editor, "m1_gen_tune") &&
+                  findControl(*editor, "m1_gen_decay") && findControl(*editor, "m1_gen_sustain"),
+              "FM common main commands missing");
+        check(findControl(*editor, source ? "m1_gen_ratio" : "m1_fm_input_gain") &&
+                  findControl(*editor, source ? "m1_gen_feedback" : "m1_fm_input_tone"),
+              "FM commands do not follow source/treatment role");
+        check(!findControl(*editor, source ? "m1_fm_input_gain" : "m1_gen_ratio"),
+              "FM shows inactive treatment/source control");
+    }
+    set(p, "source_none", 0);
+    set(p, "m1_dsp_v2", 0);
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+        check(findControl(*editor, "m1_gen_ratio") && findControl(*editor, "m1_gen_feedback"),
+              "Classic FM editor controls changed");
+    }
+    p.setModuleType(0, 0);
+    set(p, "m2_dsp_v2", 1);
+    set(p, "m2_grain_mode", 1);
+    checkWindowLayout(p);
 }
-void checkTone(ModularProcessor&p,ModularProcessor&q){
- check(get(p,"tone_source")==0,"TONE unexpectedly enabled");
- set(p,"tone_source",1);set(p,"tone_preset",5);set(p,"source_none",1);set(p,"fm_on",0);set(p,"polyphony",4);set(p,"rack_on",1);set(p,"output",-12);set(p,"line_play",0);
- for(int i=0;i<8;++i)p.setModuleType(i,0);
- check(p.moduleHasInput(0),"TONE not connected to rack generator treatment");
- juce::MemoryBlock saved;p.getStateInformation(saved);q.setStateInformation(saved.getData(),int(saved.getSize()));check(get(q,"tone_source")==1&&get(q,"tone_preset")==5,"TONE preset state lost");
- p.prepareToPlay(48000,128);q.prepareToPlay(48000,128);juce::AudioBuffer<float>a(2,128),b(2,128);juce::MidiBuffer ma,mb;double energy=0,difference=0;
- for(int block=0;block<500;++block){ma.clear();mb.clear();if(block==0)for(int n=48;n<60;++n){ma.addEvent(juce::MidiMessage::noteOn(1,n,.15f),0);mb.addEvent(juce::MidiMessage::noteOn(1,n,.15f),0);}p.processBlock(a,ma);q.processBlock(b,mb);for(int ch=0;ch<2;++ch)for(int j=0;j<128;++j){energy+=std::abs(a.getSample(ch,j));difference+=std::abs(a.getSample(ch,j)-b.getSample(ch,j));}}
- check(energy>.01&&difference<1e-5&&p.activeVoiceCount.load()==4,"TONE state audio/budget failed");
- {std::unique_ptr<juce::AudioProcessorEditor>editor(p.createEditor());auto*source=dynamic_cast<juce::ComboBox*>(findAny(*editor,"source_choice"));check(source&&source->getNumItems()==2&&source->getSelectedId()==0&&!findAny(*editor,"tone_preset"),"legacy source exposed as a third new source");source->setSelectedId(1,juce::sendNotificationSync);check(get(p,"source_mode")==0,"WAV source choice failed");}
+void checkNewCatalog(ModularProcessor& p, ModularProcessor& q) {
+    set(p, "line_play", 0);
+    for (int i = 0; i < 8; ++i) {
+        p.setModuleType(i, 0);
+        set(p, ("m" + juce::String(i + 1) + "_on").toRawUTF8(), 1);
+    }
+    for (auto id : {"input", "output", "attack", "fm_on", "tone_source", "source_none"})
+        set(p, id, 0);
+    set(p, "rack_on", 1);
+    set(p, "root", 60);
+    set(p, "source_mode", 1);
+    set(p, "osc_morph", .67f);
+    set(p, "m1_lg_response", 2.8f);
+    for (int i = 0; i < 4; ++i)
+        p.setModuleType(i, 20 + i);
+    p.setModuleType(4, 2);
+    set(p, "m5_cutoff", 300);
+    set(p, "m4_ef_amount", .7f);
+    set(p, "m4_mix", 1);
+    set(p, "m4_ef_target", 0);
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+        auto* source = dynamic_cast<juce::ComboBox*>(findAny(*editor, "source_choice"));
+        check(source && source->getNumItems() == 2 && source->getSelectedId() == 2,
+              "source is not the exclusive WAV/morph pair");
+        auto* morph = findControl(*editor, "osc_morph");
+        check(morph && morph->isShowing() == editor->isShowing(), "morph command missing");
+        for (int i = 0; i < 4; ++i) {
+            auto* slot = findAny(*editor, "module_slot_" + juce::String(i));
+            check(slot, "new module panel missing");
+            int visible = 0;
+            for (int n = 0; n < slot->getNumChildComponents(); ++n)
+                if (auto* k = dynamic_cast<ParamKnob*>(slot->getChildComponent(n)))
+                    if (k->isVisible()) {
+                        ++visible;
+                        check(k->getWidth() == knobWidth && k->getHeight() == knobHeight,
+                              "new knobs have inconsistent size");
+                    }
+            check(visible == 8, "new module lacks eight main controls");
+            for (int a = 0; a < slot->getNumChildComponents(); ++a) {
+                auto* x = slot->getChildComponent(a);
+                if (!x->isVisible())
+                    continue;
+                for (int b = a + 1; b < slot->getNumChildComponents(); ++b) {
+                    auto* y = slot->getChildComponent(b);
+                    if (y->isVisible())
+                        check(!x->getBounds().intersects(y->getBounds()),
+                              "new module header/control overlap");
+                }
+            }
+            ModuleDetails details(p, i, 20 + i);
+            const char* advanced[] = {"lg_response", "sl_bass", "ps_curve", "ef_target4"};
+            check(findAny(details, "m" + juce::String(i + 1) + "_" + advanced[i]),
+                  "advanced light parameter not exposed");
+        }
+        auto* target = dynamic_cast<juce::ComboBox*>(findAny(*editor, "m4_ef_target"));
+        check(target && target->getNumItems() == 9 && target->getItemText(1).contains("Frequence"),
+              "follower target labels do not describe next module");
+    }
+    p.prepareToPlay(48000, 128);
+    juce::AudioBuffer<float> audio(2, 128);
+    juce::MidiBuffer notes;
+    double energy = 0;
+    for (int b = 0; b < 300; ++b) {
+        notes.clear();
+        if (b == 0)
+            notes.addEvent(juce::MidiMessage::noteOn(1, 60, .5f), 0);
+        p.processBlock(audio, notes);
+        energy += audio.getMagnitude(0, 128);
+    }
+    check(energy > .01 && get(p, "m5_cutoff") == 300,
+          "new chain silent or follower rewrote saved host value");
+    juce::MemoryBlock state;
+    p.getStateInformation(state);
+    q.setStateInformation(state.getData(), int(state.getSize()));
+    check(get(q, "source_mode") == 1 && std::abs(get(q, "osc_morph") - .67f) < .001f &&
+              q.moduleType(0) == 20 && q.moduleType(3) == 23,
+          "new source/module state did not restore");
+    auto recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                      .getNonexistentChildFile("modular-light", ".anksmod");
+    check(p.saveRecipe(recipe, true, 0) && q.loadRecipe(recipe, true, 6) && q.moduleType(6) == 20 &&
+              std::abs(get(q, "m7_lg_response") - 2.8f) < .002f && get(q, "source_mode") == 1,
+          "light module recipe remapping lost controls or changed source");
+    recipe.deleteFile();
+    check(loadTestSample(p).isEmpty() && get(p, "source_mode") == 0, "WAV import did not leave morph mode");
+    for (int i = 0; i < 8; ++i) {
+        p.setModuleType(i, 0);
+        q.setModuleType(i, 0);
+    }
+    set(p, "line_play", 0);
+    set(q, "line_play", 0);
+}
+void checkSimpleLine(ModularProcessor& p, ModularProcessor& q) {
+    // The audition line must reproduce a stereo float WAV, including near-full-scale
+    // peaks and samples beyond a sixteenth, rather than truncate/re-pitch it.
+    for (int i = 0; i < 8; ++i) {
+        p.setModuleType(i, 0);
+        set(p, ("m" + juce::String(i + 1) + "_on").toRawUTF8(), 0);
+    }
+    for (auto id : {"input", "output", "attack", "fm_on", "tone_source", "source_none", "loop"})
+        set(p, id, 0);
+    set(p, "rack_on", 1);
+    set(p, "source_stereo", 1);
+    set(p, "root", 60);
+    set(p, "line_bpm", 120);
+    constexpr int frames = 14000;
+    std::array<float, frames> expectedL{}, expectedR{};
+    juce::MemoryOutputStream wav;
+    wav.write("RIFF", 4);
+    wav.writeInt(36 + frames * 8);
+    wav.write("WAVEfmt ", 8);
+    wav.writeInt(16);
+    wav.writeShort(3);
+    wav.writeShort(2);
+    wav.writeInt(48000);
+    wav.writeInt(384000);
+    wav.writeShort(8);
+    wav.writeShort(32);
+    wav.write("data", 4);
+    wav.writeInt(frames * 8);
+    for (int i = 0; i < frames; ++i) {
+        expectedL[i] = i == 37 ? .999f : float(.8 * std::sin(i * .027));
+        expectedR[i] = i == 89 ? -.999f : float(.7 * std::cos(i * .013));
+        wav.writeFloat(expectedL[i]);
+        wav.writeFloat(expectedR[i]);
+    }
+    check(p.loadSampleBytes(juce::MemoryBlock(wav.getData(), wav.getDataSize()), "dry-stereo-test.wav")
+              .isEmpty(),
+          "dry WAV fixture rejected");
+    anks::simple::Pattern pattern;
+    p.setSequencePattern(pattern);
+    set(p, "line_play", 1);
+    p.prepareToPlay(48000, 128);
+    juce::AudioBuffer<float> audio(2, 128);
+    juce::MidiBuffer notes;
+    double error = 0;
+    for (int base = 0; base < frames + 1024; base += 128) {
+        p.processBlock(audio, notes);
+        for (int j = 0; j < 128; ++j) {
+            int i = base + j;
+            error += std::abs(audio.getSample(0, j) - (i < frames ? expectedL[i] : 0));
+            error += std::abs(audio.getSample(1, j) - (i < frames ? expectedR[i] : 0));
+        }
+    }
+    check(error == 0, "sequenced dry WAV was pitched, clipped, downmixed or cut early");
+    pattern.steps[5] = {true, 3, 77};
+    p.setSequencePattern(pattern);
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+        auto* strip = findAny(*editor, "simple_sequence_strip");
+        check(strip && strip->isVisible() && !findAny(*editor, "rack_sequence_switch") &&
+                  !findAny(*editor, "line_sequence_page"),
+              "simple line missing or old sequencer page retained");
+        auto* pad = dynamic_cast<SimpleStepPad*>(findAny(*editor, "simple_step_5"));
+        auto* value = dynamic_cast<SequenceValue*>(findAny(*editor, "simple_value"));
+        auto* velocity = dynamic_cast<juce::Slider*>(findAny(*editor, "simple_velocity"));
+        check(pad && value && velocity, "step/value/velocity control missing");
+        pad->onClick();
+        check(p.sequencePattern().steps[5].on && value->getValue() == 3,
+              "left selection changed enabled step");
+        value->wheelStep(.1f);
+        velocity->setValue(64, juce::sendNotificationSync);
+        check(p.sequencePattern().steps[5].transpose == 4 && p.sequencePattern().steps[5].velocity == 64,
+              "one wheel notch was not one semitone or velocity edit missed selected step");
+        auto* original = dynamic_cast<juce::TextButton*>(findAny(*editor, "simple_original"));
+        original->onClick();
+        check(p.sequencePattern().steps[5].transpose == 0, "original WAV pitch reset failed");
+        pad->toggle();
+        check(!p.sequencePattern().steps[5].on, "step square did not toggle activation");
+        for (auto size :
+             {juce::Point<int>{480, 360}, juce::Point<int>{960, 640}, juce::Point<int>{1920, 1080}}) {
+            editor->setSize(size.x, size.y);
+            check(editor->getLocalBounds().toFloat().expanded(.01f).contains(
+                      editor->getLocalArea(strip, strip->getLocalBounds().toFloat())),
+                  "sequence strip clipped at screen size");
+            for (int a = 0; a < strip->getNumChildComponents(); ++a) {
+                auto* x = strip->getChildComponent(a);
+                check(strip->getLocalBounds().contains(x->getBounds()), "simple control outside strip");
+                for (int b = a + 1; b < strip->getNumChildComponents(); ++b)
+                    check(!x->getBounds().intersects(strip->getChildComponent(b)->getBounds()),
+                          "simple controls overlap");
+            }
+        }
+    }
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    q.setStateInformation(saved.getData(), int(saved.getSize()));
+    check(q.sequencePattern().steps[5].transpose == 0 && q.sequencePattern().steps[5].velocity == 64 &&
+              !q.sequencePattern().steps[5].on && get(q, "line_play") == 1,
+          "simple step state lost");
+    auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), int(saved.getSize()));
+    auto tree = juce::ValueTree::fromXml(*xml);
+    tree.removeChild(tree.getChildWithName("SIMPLE_SEQUENCE"), nullptr);
+    juce::ValueTree old("LINE_SEQUENCE");
+    old.setProperty("gen_mode", 1, nullptr);
+    old.setProperty("length", 64, nullptr);
+    tree.addChild(old, -1, nullptr);
+    auto legacy = tree.createXml();
+    juce::MemoryBlock bytes;
+    juce::AudioProcessor::copyXmlToBinary(*legacy, bytes);
+    q.setStateInformation(bytes.getData(), int(bytes.getSize()));
+    check(get(q, "line_play") == 0 && q.sequencePattern().steps[0].transpose == 0 &&
+              !q.state.state.getChildWithName("LINE_SEQUENCE").isValid(),
+          "old MLG state unexpectedly replayed");
+    set(p, "line_play", 0);
+    set(q, "line_play", 0);
+}
+void checkTone(ModularProcessor& p, ModularProcessor& q) {
+    check(get(p, "tone_source") == 0, "TONE unexpectedly enabled");
+    set(p, "tone_source", 1);
+    set(p, "tone_preset", 5);
+    set(p, "source_none", 1);
+    set(p, "fm_on", 0);
+    set(p, "polyphony", 4);
+    set(p, "rack_on", 1);
+    set(p, "output", -12);
+    set(p, "line_play", 0);
+    for (int i = 0; i < 8; ++i)
+        p.setModuleType(i, 0);
+    check(p.moduleHasInput(0), "TONE not connected to rack generator treatment");
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    q.setStateInformation(saved.getData(), int(saved.getSize()));
+    check(get(q, "tone_source") == 1 && get(q, "tone_preset") == 5, "TONE preset state lost");
+    p.prepareToPlay(48000, 128);
+    q.prepareToPlay(48000, 128);
+    juce::AudioBuffer<float> a(2, 128), b(2, 128);
+    juce::MidiBuffer ma, mb;
+    double energy = 0, difference = 0;
+    for (int block = 0; block < 500; ++block) {
+        ma.clear();
+        mb.clear();
+        if (block == 0)
+            for (int n = 48; n < 60; ++n) {
+                ma.addEvent(juce::MidiMessage::noteOn(1, n, .15f), 0);
+                mb.addEvent(juce::MidiMessage::noteOn(1, n, .15f), 0);
+            }
+        p.processBlock(a, ma);
+        q.processBlock(b, mb);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int j = 0; j < 128; ++j) {
+                energy += std::abs(a.getSample(ch, j));
+                difference += std::abs(a.getSample(ch, j) - b.getSample(ch, j));
+            }
+    }
+    check(energy > .01 && difference < 1e-5 && p.activeVoiceCount.load() == 4,
+          "TONE state audio/budget failed");
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+        auto* source = dynamic_cast<juce::ComboBox*>(findAny(*editor, "source_choice"));
+        check(source && source->getNumItems() == 2 && source->getSelectedId() == 0 &&
+                  !findAny(*editor, "tone_preset"),
+              "legacy source exposed as a third new source");
+        source->setSelectedId(1, juce::sendNotificationSync);
+        check(get(p, "source_mode") == 0, "WAV source choice failed");
+    }
 
- auto recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-tone-chain",".ankschain");check(p.saveRecipe(recipe,false),"TONE chain fixture save");check(q.loadRecipe(recipe,false)&&get(q,"tone_source")==1&&get(q,"tone_preset")==5,"rack recipe overwrote global source");recipe.deleteFile();
- auto xml=juce::AudioProcessor::getXmlFromBinary(saved.getData(),int(saved.getSize()));for(auto id:{"tone_source","tone_preset"})for(auto*child=xml->getFirstChildElement();child;){auto*next=child->getNextElement();if(child->getStringAttribute("id")==id)xml->removeChildElement(child,true);child=next;}juce::MemoryBlock old;juce::AudioProcessor::copyXmlToBinary(*xml,old);q.setStateInformation(old.getData(),int(old.getSize()));check(get(q,"tone_source")==0&&get(q,"tone_preset")==0,"older project inherited TONE");
- set(p,"tone_source",1);check(loadTestSample(p,0).isEmpty()&&get(p,"tone_source")==0,"WAV import left TONE enabled");set(q,"tone_source",0);set(p,"source_none",0);set(q,"source_none",0);
+    auto recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                      .getNonexistentChildFile("modular-tone-chain", ".ankschain");
+    check(p.saveRecipe(recipe, false), "TONE chain fixture save");
+    check(q.loadRecipe(recipe, false) && get(q, "tone_source") == 1 && get(q, "tone_preset") == 5,
+          "rack recipe overwrote global source");
+    recipe.deleteFile();
+    auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), int(saved.getSize()));
+    for (auto id : {"tone_source", "tone_preset"})
+        for (auto* child = xml->getFirstChildElement(); child;) {
+            auto* next = child->getNextElement();
+            if (child->getStringAttribute("id") == id)
+                xml->removeChildElement(child, true);
+            child = next;
+        }
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*xml, old);
+    q.setStateInformation(old.getData(), int(old.getSize()));
+    check(get(q, "tone_source") == 0 && get(q, "tone_preset") == 0, "older project inherited TONE");
+    set(p, "tone_source", 1);
+    check(loadTestSample(p, 0).isEmpty() && get(p, "tone_source") == 0, "WAV import left TONE enabled");
+    set(q, "tone_source", 0);
+    set(p, "source_none", 0);
+    set(q, "source_none", 0);
 }
 
-void checkPerformanceWorkspace(ModularProcessor&p,ModularProcessor&q){
- check(loadTestSample(p).isEmpty(),"performance WAV fixture");for(int i=0;i<8;++i)p.setModuleType(i,0);p.setRackOrder(0);set(p,"source_mode",1);set(p,"rack_on",1);p.setModuleType(0,24);p.selectFx(0,0,1);p.selectFx(0,1,2);set(p,"m1_aw_a1",.73f);auto m=p.macroInfo(0).settings;m.module=0;m.field=1;m.low=.2;m.high=.8;p.setMacro(0,m);set(p,"macro1",.5f);p.learnMacro(0);p.prepareToPlay(48000,128);juce::AudioBuffer<float>out(2,128);juce::MidiBuffer midi;midi.addEvent(juce::MidiMessage::controllerEvent(1,74,96),0);midi.addEvent(juce::MidiMessage::noteOn(1,60,.5f),0);p.processBlock(out,midi);auto info=p.macroInfo(0);check(info.settings.cc==74&&std::abs(info.output-(.2+.6*96/127))<.002,"macro MIDI learn/range");check(get(p,"m1_mix")!=info.output,"macro overwrote base parameter");p.swapRackSlots(0,7);check(p.macroInfo(0).settings.module==0,"macro lost identity on reorder");juce::MemoryBlock fixture;p.getStateInformation(fixture);auto wavXml=juce::AudioProcessor::getXmlFromBinary(fixture.getData(),int(fixture.getSize()));juce::MemoryBlock wavBytes;check(wavBytes.fromBase64Encoding(wavXml->getStringAttribute("audioBase64"))&&!wavBytes.isEmpty(),"loop WAV fixture");check(p.loadLoopBytes(0,std::move(wavBytes),"accompagnement.wav").isEmpty(),"loop import");p.setLoopBeats(0,8);juce::MemoryBlock saved;p.getStateInformation(saved);q.setStateInformation(saved.getData(),int(saved.getSize()));check(q.loopLabel(0)=="accompagnement.wav"&&q.loopBeats(0)==p.loopBeats(0),"embedded loop and length restore");check(q.moduleType(0)==24&&get(q,"m1_aw_a_kind")==1&&get(q,"m1_aw_b_kind")==2&&std::abs(get(q,"m1_aw_a1")-.73f)<.001&&q.macroInfo(0).settings.cc==74,"FX/macro state");
- {std::unique_ptr<juce::AudioProcessorEditor>editor(p.createEditor());editor->setSize(1500,900);check(findAny(*editor,"loops_panel")&&findAny(*editor,"macros_panel"),"side panels missing");auto*strip=findAny(*editor,"simple_sequence_strip");auto*canvas=findAny(*editor,"rack_canvas");auto rect=canvas->getLocalArea(strip,strip->getLocalBounds());check(rect.getBottom()<=canvas->getHeight()-20,"sequence lacks bottom margin");MacroSettingsPanel macroSettings(p,0);auto*cycle=dynamic_cast<juce::Slider*>(findControl(macroSettings,"macro_setting_3"));check(cycle&&std::abs(cycle->getValue()-1)<1e-8,"LFO default duration drifted from one measure");ModuleDetails details(p,0,24);check(findAny(details,"m1_mix")&&findAny(details,"m1_aw_a1"),"FX advanced controls missing");}
- auto recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("fx-rack",".anksmod");check(p.saveRecipe(recipe,true,0)&&q.loadRecipe(recipe,true,3)&&q.moduleType(3)==24&&get(q,"m4_aw_b_kind")==2,"FX recipe remap");recipe.deleteFile();p.setModuleType(0,2);check(p.macroInfo(0).settings.module==-1,"replacement did not clear macro target");for(int i=0;i<8;++i){p.setModuleType(i,0);q.setModuleType(i,0);}p.setRackOrder(0);q.setRackOrder(0);p.removeLoop(0);q.removeLoop(0);auto empty=std::make_unique<ModularProcessor>();set(*empty,"source_mode",1);juce::MemoryBlock emptyState;empty->getStateInformation(emptyState);q.setStateInformation(emptyState.getData(),int(emptyState.getSize()));check(get(q,"source_mode")==1&&q.loopLabel(0)=="Vide","oscillator-only preset with empty loops failed");
+void checkPerformanceWorkspace(ModularProcessor& p, ModularProcessor& q) {
+    check(loadTestSample(p).isEmpty(), "performance WAV fixture");
+    for (int i = 0; i < 8; ++i)
+        p.setModuleType(i, 0);
+    p.setRackOrder(0);
+    set(p, "source_mode", 1);
+    set(p, "rack_on", 1);
+    p.setModuleType(0, 24);
+    p.selectFx(0, 0, 1);
+    p.selectFx(0, 1, 2);
+    set(p, "m1_aw_a1", .73f);
+    auto m = p.macroInfo(0).settings;
+    m.module = 0;
+    m.field = 1;
+    m.low = .2;
+    m.high = .8;
+    p.setMacro(0, m);
+    set(p, "macro1", .5f);
+    p.learnMacro(0);
+    p.prepareToPlay(48000, 128);
+    juce::AudioBuffer<float> out(2, 128);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 74, 96), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 60, .5f), 0);
+    p.processBlock(out, midi);
+    auto info = p.macroInfo(0);
+    check(info.settings.cc == 74 && std::abs(info.output - (.2 + .6 * 96 / 127)) < .002,
+          "macro MIDI learn/range");
+    check(get(p, "m1_mix") != info.output, "macro overwrote base parameter");
+    p.swapRackSlots(0, 7);
+    check(p.macroInfo(0).settings.module == 0, "macro lost identity on reorder");
+    juce::MemoryBlock fixture;
+    p.getStateInformation(fixture);
+    auto wavXml = juce::AudioProcessor::getXmlFromBinary(fixture.getData(), int(fixture.getSize()));
+    juce::MemoryBlock wavBytes;
+    check(wavBytes.fromBase64Encoding(wavXml->getStringAttribute("audioBase64")) && !wavBytes.isEmpty(),
+          "loop WAV fixture");
+    check(p.loadLoopBytes(0, std::move(wavBytes), "accompagnement.wav").isEmpty(), "loop import");
+    p.setLoopBeats(0, 8);
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    q.setStateInformation(saved.getData(), int(saved.getSize()));
+    check(q.loopLabel(0) == "accompagnement.wav" && q.loopBeats(0) == p.loopBeats(0),
+          "embedded loop and length restore");
+    check(q.moduleType(0) == 24 && get(q, "m1_aw_a_kind") == 1 && get(q, "m1_aw_b_kind") == 2 &&
+              std::abs(get(q, "m1_aw_a1") - .73f) < .001 && q.macroInfo(0).settings.cc == 74,
+          "FX/macro state");
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+        editor->setSize(1500, 900);
+        check(findAny(*editor, "loops_panel") && findAny(*editor, "macros_panel"), "side panels missing");
+        auto* strip = findAny(*editor, "simple_sequence_strip");
+        auto* canvas = findAny(*editor, "rack_canvas");
+        auto rect = canvas->getLocalArea(strip, strip->getLocalBounds());
+        check(rect.getBottom() <= canvas->getHeight() - 20, "sequence lacks bottom margin");
+        MacroSettingsPanel macroSettings(p, 0);
+        auto* cycle = dynamic_cast<juce::Slider*>(findControl(macroSettings, "macro_setting_3"));
+        check(cycle && std::abs(cycle->getValue() - 1) < 1e-8,
+              "LFO default duration drifted from one measure");
+        ModuleDetails details(p, 0, 24);
+        check(findAny(details, "m1_mix") && findAny(details, "m1_aw_a1"), "FX advanced controls missing");
+    }
+    auto recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                      .getNonexistentChildFile("fx-rack", ".anksmod");
+    check(p.saveRecipe(recipe, true, 0) && q.loadRecipe(recipe, true, 3) && q.moduleType(3) == 24 &&
+              get(q, "m4_aw_b_kind") == 2,
+          "FX recipe remap");
+    recipe.deleteFile();
+    p.setModuleType(0, 2);
+    check(p.macroInfo(0).settings.module == -1, "replacement did not clear macro target");
+    for (int i = 0; i < 8; ++i) {
+        p.setModuleType(i, 0);
+        q.setModuleType(i, 0);
+    }
+    p.setRackOrder(0);
+    q.setRackOrder(0);
+    p.removeLoop(0);
+    q.removeLoop(0);
+    auto empty = std::make_unique<ModularProcessor>();
+    set(*empty, "source_mode", 1);
+    juce::MemoryBlock emptyState;
+    empty->getStateInformation(emptyState);
+    q.setStateInformation(emptyState.getData(), int(emptyState.getSize()));
+    check(get(q, "source_mode") == 1 && q.loopLabel(0) == "Vide",
+          "oscillator-only preset with empty loops failed");
 }
 
-void checkBounce(){
- auto a=std::make_unique<ModularProcessor>(),b=std::make_unique<ModularProcessor>();
- for(auto*p:{a.get(),b.get()}){for(int i=0;i<8;++i)p->setModuleType(i,0);set(*p,"source_mode",1);set(*p,"output",-12);set(*p,"line_bpm",240);p->setModuleType(0,3);auto m=p->macroInfo(0).settings;m.module=0;m.field=1;m.mode=1;m.depth=.5;p->setMacro(0,m);set(*p,"macro1",1);p->prepareToPlay(48000,128);}
- check(loadTestSample(*a).isEmpty(),"bounce loop fixture source");set(*a,"source_mode",1);juce::MemoryBlock initial;a->getStateInformation(initial);auto xml=juce::AudioProcessor::getXmlFromBinary(initial.getData(),int(initial.getSize()));juce::MemoryBlock backing;check(backing.fromBase64Encoding(xml->getStringAttribute("audioBase64")),"bounce fixture bytes");check(a->loadLoopBytes(0,backing,"Already occupied.wav").isEmpty(),"bounce accompaniment import");
- check(a->startBounce(1).isEmpty()&&b->startBounce(1).isEmpty(),"arm bounce while stopped");juce::AudioBuffer<float>waiting(2,128);juce::MidiBuffer waitingMidi;for(int n=0;n<3;++n){a->processBlock(waiting,waitingMidi);b->processBlock(waiting,waitingMidi);}check(a->bounceBusy()&&b->bounceBusy(),"armed bounce cancelled while waiting for PLAY at non-default tempo");check(a->loadLoopBytes(1,backing,"overwrite.wav").isNotEmpty(),"reserved bounce slot can be overwritten");a->removeLoop(1);check(a->bounceBusy(),"remove deleted bounce reservation");
- set(*a,"line_play",1);set(*b,"line_play",1);juce::AudioBuffer<float>aa(2,128),bb(2,128);juce::MidiBuffer ma,mb;std::vector<float>expected;expected.reserve(96000);double difference=0;
- for(int block=0;block<375;++block){a->processBlock(aa,ma);b->processBlock(bb,mb);for(int i=0;i<128;++i){expected.push_back(bb.getSample(0,i));expected.push_back(bb.getSample(1,i));difference+=std::abs(aa.getSample(0,i)-bb.getSample(0,i));}}
- check(difference>1,"accompaniment exclusion test never played accompaniment");a->serviceBounce();b->serviceBounce();check(!a->bounceBusy()&&a->loopLabel(0)=="Already occupied.wav"&&a->loopLabel(1).startsWith("Bounce")&&a->loopBeats(1)==4,"bounce did not use first empty slot");
- juce::MemoryBlock saved;a->getStateInformation(saved);xml=juce::AudioProcessor::getXmlFromBinary(saved.getData(),int(saved.getSize()));auto tree=juce::ValueTree::fromXml(*xml);auto performance=tree.getChildWithName("PERFORMANCE");int li=0;juce::MemoryBlock captured;
- for(int i=0;i<performance.getNumChildren();++i){auto l=performance.getChild(i);if(l.hasType("LOOP")){if(li==0)check(l.getProperty("audio").toString()==backing.toBase64Encoding(),"bounce changed occupied audio");if(li++==1)check(captured.fromBase64Encoding(l.getProperty("audio").toString()),"bounce missing embedded WAV");}}
- std::unique_ptr<anks::Sample>decoded;check(anks::decodeSample(captured,decoded,60,32*1024*1024).isEmpty()&&decoded->left.size()==48000,"bounce WAV unreadable or wrong duration");for(size_t i=0;i<decoded->left.size();++i)check(std::abs(decoded->left[i]-expected[i*2])<1e-6&&std::abs(decoded->right[i]-expected[i*2+1])<1e-6,"bounce changed synth output or captured accompaniment");
- set(*a,"synth_mute",1);double energy=0;for(int n=0;n<16;++n){a->processBlock(aa,ma);for(int i=0;i<128;++i)energy+=std::abs(aa.getSample(0,i));}check(a->activeVoiceCount.load()==0&&energy>0&&get(*a,"line_play")==1,"synth mute stopped loops or retained voices");a->getStateInformation(saved);b->setStateInformation(saved.getData(),int(saved.getSize()));check(b->loopLabel(1).startsWith("Bounce")&&b->loopBeats(1)==4&&get(*b,"synth_mute")==1,"bounce/mute state did not survive restore");
- check(a->startBounce(1).isNotEmpty(),"muted synth allowed bounce");set(*a,"synth_mute",0);for(int i=2;i<6;++i)check(a->loadLoopBytes(i,backing,"Occupied.wav").isEmpty(),"fill loops fixture");check(a->startBounce(1).isNotEmpty(),"full looper allowed bounce overwrite");a->removeLoop(5);check(a->startBounce(1).isEmpty(),"rearm after completion");a->cancelBounce();a->serviceBounce();check(!a->bounceBusy()&&a->loopLabel(5)=="Vide","cancel committed partial bounce");
- check(a->startBounce(1).isEmpty(),"arm for reset");a->setStateInformation(saved.getData(),int(saved.getSize()));a->serviceBounce();check(!a->bounceBusy(),"state restore kept bounce reservation");
- set(*b,"synth_mute",0);b->prepareToPlay(48000,128);set(*b,"line_play",1);for(int n=0;n<50;++n)b->processBlock(bb,mb);check(b->startBounce(2).isEmpty(),"arm two-bar bounce");for(int n=0;n<1075;++n)b->processBlock(bb,mb);b->serviceBounce();check(!b->bounceBusy()&&b->loopBeats(2)==8,"two-bar bounce duration");b->getStateInformation(saved);xml=juce::AudioProcessor::getXmlFromBinary(saved.getData(),int(saved.getSize()));performance=juce::ValueTree::fromXml(*xml).getChildWithName("PERFORMANCE");li=0;bool offsetFound=false;for(int n=0;n<performance.getNumChildren();++n){auto l=performance.getChild(n);if(l.hasType("LOOP")&&li++==2)offsetFound=double(l.getProperty("offset"))==4;}check(offsetFound,"two-bar bounce phase not persisted");
+void checkBounce() {
+    auto a = std::make_unique<ModularProcessor>(), b = std::make_unique<ModularProcessor>();
+    for (auto* p : {a.get(), b.get()}) {
+        for (int i = 0; i < 8; ++i)
+            p->setModuleType(i, 0);
+        set(*p, "source_mode", 1);
+        set(*p, "output", -12);
+        set(*p, "line_bpm", 240);
+        p->setModuleType(0, 3);
+        auto m = p->macroInfo(0).settings;
+        m.module = 0;
+        m.field = 1;
+        m.mode = 1;
+        m.depth = .5;
+        p->setMacro(0, m);
+        set(*p, "macro1", 1);
+        p->prepareToPlay(48000, 128);
+    }
+    check(loadTestSample(*a).isEmpty(), "bounce loop fixture source");
+    set(*a, "source_mode", 1);
+    juce::MemoryBlock initial;
+    a->getStateInformation(initial);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(initial.getData(), int(initial.getSize()));
+    juce::MemoryBlock backing;
+    check(backing.fromBase64Encoding(xml->getStringAttribute("audioBase64")), "bounce fixture bytes");
+    check(a->loadLoopBytes(0, backing, "Already occupied.wav").isEmpty(), "bounce accompaniment import");
+    check(a->startBounce(1).isEmpty() && b->startBounce(1).isEmpty(), "arm bounce while stopped");
+    juce::AudioBuffer<float> waiting(2, 128);
+    juce::MidiBuffer waitingMidi;
+    for (int n = 0; n < 3; ++n) {
+        a->processBlock(waiting, waitingMidi);
+        b->processBlock(waiting, waitingMidi);
+    }
+    check(a->bounceBusy() && b->bounceBusy(),
+          "armed bounce cancelled while waiting for PLAY at non-default tempo");
+    check(a->loadLoopBytes(1, backing, "overwrite.wav").isNotEmpty(),
+          "reserved bounce slot can be overwritten");
+    a->removeLoop(1);
+    check(a->bounceBusy(), "remove deleted bounce reservation");
+    set(*a, "line_play", 1);
+    set(*b, "line_play", 1);
+    juce::AudioBuffer<float> aa(2, 128), bb(2, 128);
+    juce::MidiBuffer ma, mb;
+    std::vector<float> expected;
+    expected.reserve(96000);
+    double difference = 0;
+    for (int block = 0; block < 375; ++block) {
+        a->processBlock(aa, ma);
+        b->processBlock(bb, mb);
+        for (int i = 0; i < 128; ++i) {
+            expected.push_back(bb.getSample(0, i));
+            expected.push_back(bb.getSample(1, i));
+            difference += std::abs(aa.getSample(0, i) - bb.getSample(0, i));
+        }
+    }
+    check(difference > 1, "accompaniment exclusion test never played accompaniment");
+    a->serviceBounce();
+    b->serviceBounce();
+    check(!a->bounceBusy() && a->loopLabel(0) == "Already occupied.wav" &&
+              a->loopLabel(1).startsWith("Bounce") && a->loopBeats(1) == 4,
+          "bounce did not use first empty slot");
+    juce::MemoryBlock saved;
+    a->getStateInformation(saved);
+    xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), int(saved.getSize()));
+    auto tree = juce::ValueTree::fromXml(*xml);
+    auto performance = tree.getChildWithName("PERFORMANCE");
+    int li = 0;
+    juce::MemoryBlock captured;
+    for (int i = 0; i < performance.getNumChildren(); ++i) {
+        auto l = performance.getChild(i);
+        if (l.hasType("LOOP")) {
+            if (li == 0)
+                check(l.getProperty("audio").toString() == backing.toBase64Encoding(),
+                      "bounce changed occupied audio");
+            if (li++ == 1)
+                check(captured.fromBase64Encoding(l.getProperty("audio").toString()),
+                      "bounce missing embedded WAV");
+        }
+    }
+    std::unique_ptr<anks::Sample> decoded;
+    check(anks::decodeSample(captured, decoded, 60, 32 * 1024 * 1024).isEmpty() &&
+              decoded->left.size() == 48000,
+          "bounce WAV unreadable or wrong duration");
+    for (size_t i = 0; i < decoded->left.size(); ++i)
+        check(std::abs(decoded->left[i] - expected[i * 2]) < 1e-6 &&
+                  std::abs(decoded->right[i] - expected[i * 2 + 1]) < 1e-6,
+              "bounce changed synth output or captured accompaniment");
+    set(*a, "synth_mute", 1);
+    double energy = 0;
+    for (int n = 0; n < 16; ++n) {
+        a->processBlock(aa, ma);
+        for (int i = 0; i < 128; ++i)
+            energy += std::abs(aa.getSample(0, i));
+    }
+    check(a->activeVoiceCount.load() == 0 && energy > 0 && get(*a, "line_play") == 1,
+          "synth mute stopped loops or retained voices");
+    a->getStateInformation(saved);
+    b->setStateInformation(saved.getData(), int(saved.getSize()));
+    check(b->loopLabel(1).startsWith("Bounce") && b->loopBeats(1) == 4 && get(*b, "synth_mute") == 1,
+          "bounce/mute state did not survive restore");
+    check(a->startBounce(1).isNotEmpty(), "muted synth allowed bounce");
+    set(*a, "synth_mute", 0);
+    for (int i = 2; i < 6; ++i)
+        check(a->loadLoopBytes(i, backing, "Occupied.wav").isEmpty(), "fill loops fixture");
+    check(a->startBounce(1).isNotEmpty(), "full looper allowed bounce overwrite");
+    a->removeLoop(5);
+    check(a->startBounce(1).isEmpty(), "rearm after completion");
+    a->cancelBounce();
+    a->serviceBounce();
+    check(!a->bounceBusy() && a->loopLabel(5) == "Vide", "cancel committed partial bounce");
+    check(a->startBounce(1).isEmpty(), "arm for reset");
+    a->setStateInformation(saved.getData(), int(saved.getSize()));
+    a->serviceBounce();
+    check(!a->bounceBusy(), "state restore kept bounce reservation");
+    set(*b, "synth_mute", 0);
+    b->prepareToPlay(48000, 128);
+    set(*b, "line_play", 1);
+    for (int n = 0; n < 50; ++n)
+        b->processBlock(bb, mb);
+    check(b->startBounce(2).isEmpty(), "arm two-bar bounce");
+    for (int n = 0; n < 1075; ++n)
+        b->processBlock(bb, mb);
+    b->serviceBounce();
+    check(!b->bounceBusy() && b->loopBeats(2) == 8, "two-bar bounce duration");
+    b->getStateInformation(saved);
+    xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), int(saved.getSize()));
+    performance = juce::ValueTree::fromXml(*xml).getChildWithName("PERFORMANCE");
+    li = 0;
+    bool offsetFound = false;
+    for (int n = 0; n < performance.getNumChildren(); ++n) {
+        auto l = performance.getChild(n);
+        if (l.hasType("LOOP") && li++ == 2)
+            offsetFound = double(l.getProperty("offset")) == 4;
+    }
+    check(offsetFound, "two-bar bounce phase not persisted");
 }
 
-int runTests(){
- juce::ScopedJuceInitialiser_GUI init;
- auto p=std::make_unique<ModularProcessor>();checkV17ParameterIndices(*p);check(get(*p,"source_stereo")==1&&get(*p,"m1_dsp_v2")==1&&get(*p,"m1_grain_mode")==1&&get(*p,"m8_dsp_v2")==1&&get(*p,"m8_grain_mode")==1,"fresh instrument lost modern defaults");check(get(*p,"polyphony")==8,"new instrument does not default to eight voices");check(get(*p,"source_mode")==0,"fresh source is not WAV");set(*p,"source_mode",-1);set(*p,"rack_on",0);p->prepareToPlay(48000,512);
- set(*p,"edit",0);p->editBodyParameter(1,0.25f);check(std::abs(get(*p,"a_brightness")-0.25f)<0.001f,"A edit");check(get(*p,"b_brightness")>0.5f,"B changed while editing A");
- set(*p,"edit",1);p->editBodyParameter(1,0.7f);check(std::abs(get(*p,"a_brightness")-0.25f)<0.001f,"A changed while editing B");
- set(*p,"edit",2);check(get(*p,"a_brightness")!=get(*p,"b_brightness"),"link activation destroyed difference");p->editBodyParameter(1,0.35f);check(std::abs(get(*p,"a_brightness")-get(*p,"b_brightness"))<1e-7f,"linked edit");
- p->setRouteOrder({2,0,1});check(int(get(*p,"route"))==4,"module reordering");
- set(*p,"bodies_on",0);set(*p,"filter_on",0);set(*p,"drive_on",0);
- juce::AudioBuffer<float>audio(2,512);juce::MidiBuffer midi;midi.addEvent(juce::MidiMessage::noteOn(1,60,1.f),96);p->processBlock(audio,midi);
- double power=0;for(int i=0;i<512;++i){if(i<96)check(audio.getSample(0,i)==0,"MIDI sample offset");else power+=std::abs(audio.getSample(0,i));}check(power>0,"no internal excitation");
- juce::MemoryOutputStream wav;int frames=4096;wav.write("RIFF",4);wav.writeInt(36+frames*2);wav.write("WAVEfmt ",8);wav.writeInt(16);wav.writeShort(1);wav.writeShort(1);wav.writeInt(48000);wav.writeInt(96000);wav.writeShort(2);wav.writeShort(16);wav.write("data",4);wav.writeInt(frames*2);for(int i=0;i<frames;++i)wav.writeShort(short(9000*std::sin(2*anks::pi*220*i/48000)));
- auto file=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("anks-v03-test",".wav");check(file.replaceWithData(wav.getData(),wav.getDataSize()),"write fixture");check(p->loadSample(file).isEmpty(),"load excitation");file.deleteFile();
- set(*p,"input",-3);set(*p,"output",6);juce::MemoryBlock saved;p->getStateInformation(saved);auto q=std::make_unique<ModularProcessor>();q->setStateInformation(saved.getData(),int(saved.getSize()));check(std::abs(get(*q,"output")-6)<0.01f,"state parameters");check(q->sampleLabel()==p->sampleLabel(),"sample name restore");check(get(*q,"sample")>0.5f,"sample flag restore");
- p->prepareToPlay(48000,512);q->prepareToPlay(48000,512);juce::AudioBuffer<float>left(2,512),right(2,512);juce::MidiBuffer m1,m2;m1.addEvent(juce::MidiMessage::noteOn(1,60,1.f),0);m2.addEvent(juce::MidiMessage::noteOn(1,60,1.f),0);p->processBlock(left,m1);q->processBlock(right,m2);double difference=0,total=0;for(int i=0;i<512;++i){difference+=std::abs(left.getSample(0,i)-right.getSample(0,i));total+=std::abs(left.getSample(0,i));}check(total>0.1&&difference<1e-5,"embedded WAV audio restore");
- // Old enabled patterns must remain inert; only incoming MIDI creates voices.
- RackPlayHead head;q->setPlayHead(&head);set(*q,"seq_on",1);set(*q,"seq_run",1);set(*q,"seq_clock",1);set(*q,"seq_bpm",145.5f);set(*q,"seq_01_on",1);set(*q,"sample",0);set(*q,"waveform",1);set(*q,"rack_on",1);set(*q,"release",.01f);for(int i=1;i<=6;++i)set(*q,("m"+juce::String(i)+"_type").toRawUTF8(),0);q->prepareToPlay(48000,32);
- juce::AudioBuffer<float>chunk(2,32);juce::MidiBuffer empty;
- for(int i=0;i<64;++i){head.set(i/750.,true,137);q->processBlock(chunk,empty);check(chunk.getMagnitude(0,32)==0&&q->activeVoiceCount.load()==0,"legacy sequencer generated notes");}check(std::abs(q->currentBpm.load()-137)<.001,"effects lost host tempo");
- head.set(0,false,137);juce::MidiBuffer external;external.addEvent(juce::MidiMessage::noteOn(2,60,.5f),7);q->processBlock(chunk,external);double midiEnergy=0;for(int i=0;i<32;++i){if(i<7)check(chunk.getSample(0,i)==0,"external MIDI offset changed");else midiEnergy+=std::abs(chunk.getSample(0,i));}check(midiEnergy>0&&q->activeVoiceCount.load()==1,"external MIDI blocked while transport stopped");
- external.addEvent(juce::MidiMessage::noteOff(2,60),9);q->processBlock(chunk,external);for(int i=0;i<400;++i)q->processBlock(chunk,empty);check(q->activeVoiceCount.load()==0,"external note-off left a voice active");
- q->setPlayHead(nullptr);q->prepareToPlay(48000,32);q->processBlock(chunk,empty);check(q->activeVoiceCount.load()==0&&q->currentBpm.load()==120,"standalone fallback generated notes or used legacy sequencer tempo");
- set(*q,"seq_run",0);set(*q,"seq_01_note",52);set(*q,"seq_01_velocity",89);set(*q,"seq_01_gate",37);set(*q,"seq_bpm",145.5f);set(*q,"seq_length",7);
- auto preset=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("anks-suite-test",".anksres");check(q->savePreset(preset)&&p->loadPreset(preset),"preset file roundtrip");preset.deleteFile();check(get(*p,"seq_01_note")==52&&get(*p,"seq_01_gate")==37&&get(*p,"seq_length")==7,"pattern restore");check(p->sampleLabel()==q->sampleLabel(),"preset WAV restore");
- // Simulate a V0.3 state: unchanged old parameter IDs, no sequencer children.
- juce::MemoryBlock legacy;p->getStateInformation(legacy);auto legacyXml=juce::AudioProcessor::getXmlFromBinary(legacy.getData(),int(legacy.getSize()));auto tree=juce::ValueTree::fromXml(*legacyXml);for(int i=tree.getNumChildren()-1;i>=0;--i)if(tree.getChild(i).getProperty("id").toString().startsWith("seq_")||tree.getChild(i).getProperty("id").toString().startsWith("m1_")||tree.getChild(i).getProperty("id").toString().startsWith("m2_")||tree.getChild(i).getProperty("id").toString().startsWith("m3_")||tree.getChild(i).getProperty("id").toString().startsWith("m4_")||tree.getChild(i).getProperty("id").toString().startsWith("rack_")||tree.getChild(i).getProperty("id")==juce::var("waveform"))tree.removeChild(i,nullptr);tree.removeProperty("instrumentVersion",nullptr);tree.removeProperty("anksSuiteSchema",nullptr);auto xml=tree.createXml();juce::AudioProcessor::copyXmlToBinary(*xml,legacy);q->setStateInformation(legacy.getData(),int(legacy.getSize()));check(get(*q,"seq_on")==0&&get(*q,"seq_run")==0&&get(*q,"seq_length")==16,"V0.3 migration defaults");check(get(*q,"output")==6&&q->sampleLabel()==p->sampleLabel(),"V0.3 old settings preserved");
+int runTests() {
+    juce::ScopedJuceInitialiser_GUI init;
+    auto p = std::make_unique<ModularProcessor>();
+    checkV17ParameterIndices(*p);
+    check(get(*p, "source_stereo") == 1 && get(*p, "m1_dsp_v2") == 1 && get(*p, "m1_grain_mode") == 1 &&
+              get(*p, "m8_dsp_v2") == 1 && get(*p, "m8_grain_mode") == 1,
+          "fresh instrument lost modern defaults");
+    check(get(*p, "polyphony") == 8, "new instrument does not default to eight voices");
+    check(get(*p, "source_mode") == 0, "fresh source is not WAV");
+    set(*p, "source_mode", -1);
+    set(*p, "rack_on", 0);
+    p->prepareToPlay(48000, 512);
+    set(*p, "edit", 0);
+    p->editBodyParameter(1, 0.25f);
+    check(std::abs(get(*p, "a_brightness") - 0.25f) < 0.001f, "A edit");
+    check(get(*p, "b_brightness") > 0.5f, "B changed while editing A");
+    set(*p, "edit", 1);
+    p->editBodyParameter(1, 0.7f);
+    check(std::abs(get(*p, "a_brightness") - 0.25f) < 0.001f, "A changed while editing B");
+    set(*p, "edit", 2);
+    check(get(*p, "a_brightness") != get(*p, "b_brightness"), "link activation destroyed difference");
+    p->editBodyParameter(1, 0.35f);
+    check(std::abs(get(*p, "a_brightness") - get(*p, "b_brightness")) < 1e-7f, "linked edit");
+    p->setRouteOrder({2, 0, 1});
+    check(int(get(*p, "route")) == 4, "module reordering");
+    set(*p, "bodies_on", 0);
+    set(*p, "filter_on", 0);
+    set(*p, "drive_on", 0);
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 60, 1.f), 96);
+    p->processBlock(audio, midi);
+    double power = 0;
+    for (int i = 0; i < 512; ++i) {
+        if (i < 96)
+            check(audio.getSample(0, i) == 0, "MIDI sample offset");
+        else
+            power += std::abs(audio.getSample(0, i));
+    }
+    check(power > 0, "no internal excitation");
+    juce::MemoryOutputStream wav;
+    int frames = 4096;
+    wav.write("RIFF", 4);
+    wav.writeInt(36 + frames * 2);
+    wav.write("WAVEfmt ", 8);
+    wav.writeInt(16);
+    wav.writeShort(1);
+    wav.writeShort(1);
+    wav.writeInt(48000);
+    wav.writeInt(96000);
+    wav.writeShort(2);
+    wav.writeShort(16);
+    wav.write("data", 4);
+    wav.writeInt(frames * 2);
+    for (int i = 0; i < frames; ++i)
+        wav.writeShort(short(9000 * std::sin(2 * anks::pi * 220 * i / 48000)));
+    auto file = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                    .getNonexistentChildFile("anks-v03-test", ".wav");
+    check(file.replaceWithData(wav.getData(), wav.getDataSize()), "write fixture");
+    check(p->loadSample(file).isEmpty(), "load excitation");
+    file.deleteFile();
+    set(*p, "input", -3);
+    set(*p, "output", 6);
+    juce::MemoryBlock saved;
+    p->getStateInformation(saved);
+    auto q = std::make_unique<ModularProcessor>();
+    q->setStateInformation(saved.getData(), int(saved.getSize()));
+    check(std::abs(get(*q, "output") - 6) < 0.01f, "state parameters");
+    check(q->sampleLabel() == p->sampleLabel(), "sample name restore");
+    check(get(*q, "sample") > 0.5f, "sample flag restore");
+    p->prepareToPlay(48000, 512);
+    q->prepareToPlay(48000, 512);
+    juce::AudioBuffer<float> left(2, 512), right(2, 512);
+    juce::MidiBuffer m1, m2;
+    m1.addEvent(juce::MidiMessage::noteOn(1, 60, 1.f), 0);
+    m2.addEvent(juce::MidiMessage::noteOn(1, 60, 1.f), 0);
+    p->processBlock(left, m1);
+    q->processBlock(right, m2);
+    double difference = 0, total = 0;
+    for (int i = 0; i < 512; ++i) {
+        difference += std::abs(left.getSample(0, i) - right.getSample(0, i));
+        total += std::abs(left.getSample(0, i));
+    }
+    check(total > 0.1 && difference < 1e-5, "embedded WAV audio restore");
+    // Old enabled patterns must remain inert; only incoming MIDI creates voices.
+    RackPlayHead head;
+    q->setPlayHead(&head);
+    set(*q, "seq_on", 1);
+    set(*q, "seq_run", 1);
+    set(*q, "seq_clock", 1);
+    set(*q, "seq_bpm", 145.5f);
+    set(*q, "seq_01_on", 1);
+    set(*q, "sample", 0);
+    set(*q, "waveform", 1);
+    set(*q, "rack_on", 1);
+    set(*q, "release", .01f);
+    for (int i = 1; i <= 6; ++i)
+        set(*q, ("m" + juce::String(i) + "_type").toRawUTF8(), 0);
+    q->prepareToPlay(48000, 32);
+    juce::AudioBuffer<float> chunk(2, 32);
+    juce::MidiBuffer empty;
+    for (int i = 0; i < 64; ++i) {
+        head.set(i / 750., true, 137);
+        q->processBlock(chunk, empty);
+        check(chunk.getMagnitude(0, 32) == 0 && q->activeVoiceCount.load() == 0,
+              "legacy sequencer generated notes");
+    }
+    check(std::abs(q->currentBpm.load() - 137) < .001, "effects lost host tempo");
+    head.set(0, false, 137);
+    juce::MidiBuffer external;
+    external.addEvent(juce::MidiMessage::noteOn(2, 60, .5f), 7);
+    q->processBlock(chunk, external);
+    double midiEnergy = 0;
+    for (int i = 0; i < 32; ++i) {
+        if (i < 7)
+            check(chunk.getSample(0, i) == 0, "external MIDI offset changed");
+        else
+            midiEnergy += std::abs(chunk.getSample(0, i));
+    }
+    check(midiEnergy > 0 && q->activeVoiceCount.load() == 1, "external MIDI blocked while transport stopped");
+    external.addEvent(juce::MidiMessage::noteOff(2, 60), 9);
+    q->processBlock(chunk, external);
+    for (int i = 0; i < 400; ++i)
+        q->processBlock(chunk, empty);
+    check(q->activeVoiceCount.load() == 0, "external note-off left a voice active");
+    q->setPlayHead(nullptr);
+    q->prepareToPlay(48000, 32);
+    q->processBlock(chunk, empty);
+    check(q->activeVoiceCount.load() == 0 && q->currentBpm.load() == 120,
+          "standalone fallback generated notes or used legacy sequencer tempo");
+    set(*q, "seq_run", 0);
+    set(*q, "seq_01_note", 52);
+    set(*q, "seq_01_velocity", 89);
+    set(*q, "seq_01_gate", 37);
+    set(*q, "seq_bpm", 145.5f);
+    set(*q, "seq_length", 7);
+    auto preset = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                      .getNonexistentChildFile("anks-suite-test", ".anksres");
+    check(q->savePreset(preset) && p->loadPreset(preset), "preset file roundtrip");
+    preset.deleteFile();
+    check(get(*p, "seq_01_note") == 52 && get(*p, "seq_01_gate") == 37 && get(*p, "seq_length") == 7,
+          "pattern restore");
+    check(p->sampleLabel() == q->sampleLabel(), "preset WAV restore");
+    // Simulate a V0.3 state: unchanged old parameter IDs, no sequencer children.
+    juce::MemoryBlock legacy;
+    p->getStateInformation(legacy);
+    auto legacyXml = juce::AudioProcessor::getXmlFromBinary(legacy.getData(), int(legacy.getSize()));
+    auto tree = juce::ValueTree::fromXml(*legacyXml);
+    for (int i = tree.getNumChildren() - 1; i >= 0; --i)
+        if (tree.getChild(i).getProperty("id").toString().startsWith("seq_") ||
+            tree.getChild(i).getProperty("id").toString().startsWith("m1_") ||
+            tree.getChild(i).getProperty("id").toString().startsWith("m2_") ||
+            tree.getChild(i).getProperty("id").toString().startsWith("m3_") ||
+            tree.getChild(i).getProperty("id").toString().startsWith("m4_") ||
+            tree.getChild(i).getProperty("id").toString().startsWith("rack_") ||
+            tree.getChild(i).getProperty("id") == juce::var("waveform"))
+            tree.removeChild(i, nullptr);
+    tree.removeProperty("instrumentVersion", nullptr);
+    tree.removeProperty("anksSuiteSchema", nullptr);
+    auto xml = tree.createXml();
+    juce::AudioProcessor::copyXmlToBinary(*xml, legacy);
+    q->setStateInformation(legacy.getData(), int(legacy.getSize()));
+    check(get(*q, "seq_on") == 0 && get(*q, "seq_run") == 0 && get(*q, "seq_length") == 16,
+          "V0.3 migration defaults");
+    check(get(*q, "output") == 6 && q->sampleLabel() == p->sampleLabel(), "V0.3 old settings preserved");
 
- check(get(*q,"rack_on")==0,"legacy must keep classic sound");
- set(*p,"rack_on",1);set(*p,"m1_type",1);set(*p,"m1_b1_detune",123);set(*p,"m2_type",4);set(*p,"m2_pitch",7);p->swapRackSlots(0,1);auto ids=anks::rackOrders()[size_t(int(get(*p,"rack_order")))];check(ids[0]==1&&ids[1]==0&&get(*p,"m1_b1_detune")==123&&get(*p,"m2_pitch")==7,"move lost identity/parameters");
- auto recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("anks-chain",".ankschain");check(p->saveRecipe(recipe,false),"save chain");
- {auto x=juce::XmlDocument::parse(recipe);x->setAttribute("schema",1);strip16(*x);for(auto*e=x->getFirstChildElement();e;){auto*next=e->getNextElement();if(e->getStringAttribute("id").endsWith("_disto_mode")||e->getStringAttribute("id").startsWith("m5_")||e->getStringAttribute("id").startsWith("m6_")||e->getStringAttribute("id").contains("_fx_"))x->removeChildElement(e,true);e=next;}check(recipe.replaceWithText(x->toString()),"write legacy chain fixture");}auto oldSource=q->sampleLabel();float root=get(*q,"root"),note=get(*q,"seq_01_note");check(q->loadRecipe(recipe,false),"load chain");check(q->sampleLabel()==oldSource&&get(*q,"root")==root&&get(*q,"seq_01_note")==note,"chain overwrote source or sequence");check(get(*q,"m2_pitch")==7&&get(*q,"m1_b1_detune")==123&&get(*q,"rack_order")==get(*p,"rack_order"),"chain restoration");recipe.deleteFile();
- recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("anks-module",".anksmod");check(p->saveRecipe(recipe,true,1)&&q->loadRecipe(recipe,true,3),"module preset remap");check(get(*q,"m4_type")==4&&get(*q,"m4_pitch")==7,"module preset did not target selected instance");recipe.replaceWithText("<ANKS_RECIPE schema=\"1\" kind=\"module\"><PARAM id=\"pitch\" value=\"9999\"/></ANKS_RECIPE>");check(!q->loadRecipe(recipe,true,3)&&get(*q,"m4_pitch")==7,"bad recipe partially applied");recipe.deleteFile();
- juce::MemoryBlock rackState;q->getStateInformation(rackState);p->setStateInformation(rackState.getData(),int(rackState.getSize()));check(get(*p,"m4_type")==4&&get(*p,"m4_pitch")==7&&get(*p,"rack_on")==1,"rack state roundtrip");
- q->convertLegacy();check(get(*q,"rack_on")==1&&get(*q,"m1_type")==1&&std::abs(get(*q,"m1_b1_brightness")-get(*q,"a_brightness"))<1e-6,"classic conversion");
- {
- set(*q,"m1_link",1);std::unique_ptr<juce::AudioProcessorEditor>editor(q->createEditor());auto*control=dynamic_cast<juce::Slider*>(findControl(*editor,"m1_b1_brightness"));check(control!=nullptr,"rack body UI missing");check(editor->getControlParameterIndex(*control)==q->state.getParameter("m1_b1_brightness")->getParameterIndex(),"Ableton Configure knob identity");control->setValue(.432,juce::sendNotificationSync);check(std::abs(get(*q,"m1_b1_brightness")-.432f)<.001f&&std::abs(get(*q,"m1_b2_brightness")-.432f)<.001f,"linked rack UI gesture");set(*q,"m1_link",0);control->setValue(.6,juce::sendNotificationSync);check(std::abs(get(*q,"m1_b2_brightness")-.432f)<.001f,"independent rack UI gesture");
- }
+    check(get(*q, "rack_on") == 0, "legacy must keep classic sound");
+    set(*p, "rack_on", 1);
+    set(*p, "m1_type", 1);
+    set(*p, "m1_b1_detune", 123);
+    set(*p, "m2_type", 4);
+    set(*p, "m2_pitch", 7);
+    p->swapRackSlots(0, 1);
+    auto ids = anks::rackOrders()[size_t(int(get(*p, "rack_order")))];
+    check(ids[0] == 1 && ids[1] == 0 && get(*p, "m1_b1_detune") == 123 && get(*p, "m2_pitch") == 7,
+          "move lost identity/parameters");
+    auto recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                      .getNonexistentChildFile("anks-chain", ".ankschain");
+    check(p->saveRecipe(recipe, false), "save chain");
+    {
+        auto x = juce::XmlDocument::parse(recipe);
+        x->setAttribute("schema", 1);
+        strip16(*x);
+        for (auto* e = x->getFirstChildElement(); e;) {
+            auto* next = e->getNextElement();
+            if (e->getStringAttribute("id").endsWith("_disto_mode") ||
+                e->getStringAttribute("id").startsWith("m5_") ||
+                e->getStringAttribute("id").startsWith("m6_") || e->getStringAttribute("id").contains("_fx_"))
+                x->removeChildElement(e, true);
+            e = next;
+        }
+        check(recipe.replaceWithText(x->toString()), "write legacy chain fixture");
+    }
+    auto oldSource = q->sampleLabel();
+    float root = get(*q, "root"), note = get(*q, "seq_01_note");
+    check(q->loadRecipe(recipe, false), "load chain");
+    check(q->sampleLabel() == oldSource && get(*q, "root") == root && get(*q, "seq_01_note") == note,
+          "chain overwrote source or sequence");
+    check(get(*q, "m2_pitch") == 7 && get(*q, "m1_b1_detune") == 123 &&
+              get(*q, "rack_order") == get(*p, "rack_order"),
+          "chain restoration");
+    recipe.deleteFile();
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("anks-module", ".anksmod");
+    check(p->saveRecipe(recipe, true, 1) && q->loadRecipe(recipe, true, 3), "module preset remap");
+    check(get(*q, "m4_type") == 4 && get(*q, "m4_pitch") == 7,
+          "module preset did not target selected instance");
+    recipe.replaceWithText(
+        "<ANKS_RECIPE schema=\"1\" kind=\"module\"><PARAM id=\"pitch\" value=\"9999\"/></ANKS_RECIPE>");
+    check(!q->loadRecipe(recipe, true, 3) && get(*q, "m4_pitch") == 7, "bad recipe partially applied");
+    recipe.deleteFile();
+    juce::MemoryBlock rackState;
+    q->getStateInformation(rackState);
+    p->setStateInformation(rackState.getData(), int(rackState.getSize()));
+    check(get(*p, "m4_type") == 4 && get(*p, "m4_pitch") == 7 && get(*p, "rack_on") == 1,
+          "rack state roundtrip");
+    q->convertLegacy();
+    check(get(*q, "rack_on") == 1 && get(*q, "m1_type") == 1 &&
+              std::abs(get(*q, "m1_b1_brightness") - get(*q, "a_brightness")) < 1e-6,
+          "classic conversion");
+    {
+        set(*q, "m1_link", 1);
+        std::unique_ptr<juce::AudioProcessorEditor> editor(q->createEditor());
+        auto* control = dynamic_cast<juce::Slider*>(findControl(*editor, "m1_b1_brightness"));
+        check(control != nullptr, "rack body UI missing");
+        check(editor->getControlParameterIndex(*control) ==
+                  q->state.getParameter("m1_b1_brightness")->getParameterIndex(),
+              "Ableton Configure knob identity");
+        control->setValue(.432, juce::sendNotificationSync);
+        check(std::abs(get(*q, "m1_b1_brightness") - .432f) < .001f &&
+                  std::abs(get(*q, "m1_b2_brightness") - .432f) < .001f,
+              "linked rack UI gesture");
+        set(*q, "m1_link", 0);
+        control->setValue(.6, juce::sendNotificationSync);
+        check(std::abs(get(*q, "m1_b2_brightness") - .432f) < .001f, "independent rack UI gesture");
+    }
 
- // Stable old parameter order: new distortion modes are appended after all V1.1 IDs.
- for(int i=1;i<=4;++i){auto prefix="m"+juce::String(i)+"_";int index=q->state.getParameter(prefix+"type")->getParameterIndex();for(size_t j=0;j<50;++j)check(q->state.getParameter(prefix+anks::rackFields[j].id)->getParameterIndex()==index+1+int(j),"old parameter index moved");check(q->state.getParameter(prefix+"disto_mode")->getParameterIndex()>q->state.getParameter("m4_depth")->getParameterIndex(),"new mode was inserted into old order");}
- check(loadTestSample(*q).isEmpty(),"test WAV import");
- q->getStateInformation(rackState);p->setStateInformation(rackState.getData(),int(rackState.getSize()));check(p->sampleLabel()==q->sampleLabel(),"factory source state portable");
- // Actual plugin: short notes from a host-style MIDI clip, source is a real embedded impact.
- for(int type:{4,5,6}){
-  check(loadTestSample(*q,4).isEmpty(),"factory impact fixture");set(*q,"root",60);set(*q,"rack_on",1);set(*q,"seq_on",0);set(*q,"output",0);set(*q,"input",0);set(*q,"release",.01f);set(*q,"rack_order",0);for(int i=1;i<=4;++i)set(*q,("m"+juce::String(i)+"_type").toRawUTF8(),i==1?float(type):0.f);set(*q,"m1_on",1);set(*q,"m1_mix",1);set(*q,"m1_time",.25f);set(*q,"m1_feedback",.3f);q->prepareToPlay(48000,128);
-  double late=0,early=0,stereo=0;juce::AudioBuffer<float>block(2,128);juce::MidiBuffer notes;
-  for(int offset=0;offset<24064;offset+=128){notes.clear();if(offset==0)notes.addEvent(juce::MidiMessage::noteOn(1,60,1.f),0);if(offset<=960&&offset+128>960)notes.addEvent(juce::MidiMessage::noteOff(1,60),960-offset);q->processBlock(block,notes);for(int k=0;k<128;++k){int index=offset+k;double l=block.getSample(0,k),r=block.getSample(1,k);if(index<960)early+=l*l+r*r;if(index>=12000&&index<16000)late+=l*l+r*r;stereo+=std::abs(l-r);}}
-  if(type==4)check(early>.0001,"plugin granular silent on a short clip note");if(type==5)check(late>.001&&early<1e-12,"plugin delay lost after note-off or leaks dry");if(type==6)check(stereo>.1,"plugin chorus channels identical");
- }
- // New module types pass through the real host processor and retain full state.
- for(int type:{7,8,9}){loadTestSample(*q,4);set(*q,"root",60);set(*q,"rack_order",0);set(*q,"rack_on",1);set(*q,"seq_on",0);set(*q,"sample",0);set(*q,"waveform",1);set(*q,"m1_type",float(type));set(*q,"m1_mix",1);set(*q,"m1_on",1);set(*q,"m1_freeze_hold",0);for(int j=2;j<=4;++j)set(*q,("m"+juce::String(j)+"_type").toRawUTF8(),0);q->prepareToPlay(48000,128);juce::AudioBuffer<float> block(2,128);juce::MidiBuffer notes;double energy=0;for(int i=0;i<24064;i+=128){notes.clear();if(i==0)notes.addEvent(juce::MidiMessage::noteOn(1,60,.4f),0);if(i==8192)set(*q,"m1_freeze_hold",1);if(i==12032)notes.addEvent(juce::MidiMessage::noteOff(1,60),0);q->processBlock(block,notes);for(int ch=0;ch<2;++ch)for(int k=0;k<128;++k){auto x=block.getSample(ch,k);check(std::isfinite(x)&&std::abs(x)<=.981f,"new plugin module unsafe");energy+=x*x;}}check(energy>.001,"new plugin module silent");}
- set(*q,"m1_type",9);set(*q,"m1_sm_patch1_source",1);set(*q,"m1_sm_patch1_dest",1);set(*q,"m1_sm_patch1_amount",-.3f);q->getStateInformation(rackState);p->setStateInformation(rackState.getData(),int(rackState.getSize()));check(get(*p,"m1_type")==9&&get(*p,"m1_sm_patch1_source")==1&&std::abs(get(*p,"m1_sm_patch1_amount")+.3f)<.001f,"semi patch state restoration");
- // A genuine schema-2 chain has no new controls: defaults must be supplied.
- set(*q,"m1_type",1);recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("anks-v12-chain",".ankschain");check(q->saveRecipe(recipe,false),"save old chain fixture");{auto xml=juce::XmlDocument::parse(recipe);xml->setAttribute("schema",2);strip16(*xml);for(auto*e=xml->getFirstChildElement();e;){auto*next=e->getNextElement();auto id=e->getStringAttribute("id");if(id.startsWith("m5_")||id.startsWith("m6_")){xml->removeChildElement(e,true);e=next;continue;}for(size_t j=51;j<anks::rackFields.size();++j)if(id.endsWith("_"+juce::String(anks::rackFields[j].id))){xml->removeChildElement(e,true);break;}e=next;}check(recipe.replaceWithText(xml->toString()),"write schema2 fixture");}check(p->loadRecipe(recipe,false),"schema2 migration");check(get(*p,"m1_sm_patch1_source")==2&&std::abs(get(*p,"m1_sm_patch1_amount")-.4f)<.001f,"schema2 defaults");recipe.deleteFile();
- // FM source is global, survives full state, and is preserved by chain recipes.
- set(*q,"fm_on",1);set(*q,"fm_ratio",1.414f);set(*q,"fm_index",4);set(*q,"fm_feedback",.2f);set(*q,"sample",1);set(*q,"rack_on",1);set(*q,"seq_on",0);for(int j=1;j<=4;++j)set(*q,("m"+juce::String(j)+"_type").toRawUTF8(),0);q->prepareToPlay(48000,128);juce::AudioBuffer<float>fmAudio(2,128);juce::MidiBuffer fmMidi;double fmEnergy=0;for(int i=0;i<24064;i+=128){fmMidi.clear();if(i==0)fmMidi.addEvent(juce::MidiMessage::noteOn(1,60,.5f),0);if(i==12032)fmMidi.addEvent(juce::MidiMessage::noteOff(1,60),0);q->processBlock(fmAudio,fmMidi);for(int k=0;k<128;++k){auto v=fmAudio.getSample(0,k);check(std::isfinite(v)&&std::abs(v)<=.981f,"FM plugin unsafe");fmEnergy+=v*v;}}check(fmEnergy>.01,"FM plugin silent");
- q->getStateInformation(rackState);p->setStateInformation(rackState.getData(),int(rackState.getSize()));check(get(*p,"fm_on")==1&&std::abs(get(*p,"fm_ratio")-1.414f)<.002f&&get(*p,"fm_index")==4,"FM full state restoration");check(p->state.getParameter("fm_on")->getParameterIndex()>p->state.getParameter("m4_sm_patch2_amount")->getParameterIndex(),"FM controls inserted into old parameter order");
- // Preserve the actual quantized value: a 0.001f step can represent 7 as 7.00000048.
- recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("anks-fm-chain",".ankschain");check(q->saveRecipe(recipe,false),"FM chain fixture");set(*p,"fm_index",7);const float fmIndexBefore=get(*p,"fm_index");check(std::abs(fmIndexBefore-7)<.001f,"FM index fixture");check(p->loadRecipe(recipe,false)&&get(*p,"fm_on")==1&&get(*p,"fm_index")==fmIndexBefore,"chain overwrote FM source");recipe.deleteFile();
- {auto xml=juce::AudioProcessor::getXmlFromBinary(rackState.getData(),int(rackState.getSize()));auto tree=juce::ValueTree::fromXml(*xml);for(int i=tree.getNumChildren()-1;i>=0;--i)if(tree.getChild(i).getProperty("id").toString().startsWith("fm_"))tree.removeChild(i,nullptr);auto old=tree.createXml();juce::MemoryBlock state13;juce::AudioProcessor::copyXmlToBinary(*old,state13);p->setStateInformation(state13.getData(),int(state13.getSize()));check(get(*p,"fm_on")==0&&get(*p,"fm_ratio")==2,"pre-FM state defaults");}
- check(loadTestSample(*q,0).isEmpty()&&get(*q,"fm_on")==0&&get(*q,"sample")==1,"factory load did not select single WAV source");
- checkWindowLayout(*q);checkWindowLayout(*q,true);
- // Representative compact default editor, no long scrolling rack.
- loadTestSample(*q,4);for(int i=1;i<=4;++i)set(*q,("m"+juce::String(i)+"_on").toRawUTF8(),1);set(*q,"m1_type",1);set(*q,"m2_type",4);set(*q,"m3_type",5);set(*q,"m4_type",6);set(*q,"rack_on",1);
- if(const char*preview=std::getenv("ANKS_UI_PREVIEW")){if(std::getenv("ANKS_UI_MORPH"))set(*q,"source_mode",1);q->setModuleType(0,4);q->setModuleType(1,1);q->setModuleType(2,9);q->setModuleType(3,14);for(int i=4;i<8;++i){q->setModuleType(i,24);q->selectFx(i,0,i==4?6:i==5?5:i==6?1:3);q->selectFx(i,1,i==4?5:i==5?7:i==6?2:4);}for(int i=0;i<8;++i){auto m=q->macroInfo(i).settings;m.module=i;m.field=1;q->setMacro(i,m);}
-  std::unique_ptr<juce::AudioProcessorEditor>editor(q->createEditor());editor->setSize(std::getenv("ANKS_UI_MINIMUM")?960:1720,std::getenv("ANKS_UI_MINIMUM")?600:900);
-  editor->setVisible(true);
-  juce::Image image(juce::Image::ARGB,editor->getWidth(),editor->getHeight(),true,juce::SoftwareImageType{});{juce::Graphics g(image);editor->paintEntireComponent(g,true);}
-  check(image.getPixelAt(0,0)==juce::Colour(0xff111114),"software preview did not paint editor background");
-  juce::File fileOut{juce::String(preview)};fileOut.deleteFile();auto stream=fileOut.createOutputStream();check(stream!=nullptr,"preview output");check(juce::PNGImageFormat{}.writeImageToStream(image,*stream),"preview rendering");set(*q,"tone_source",0);for(int i=4;i<8;++i)q->setModuleType(i,0);for(int i=0;i<8;++i){auto m=q->macroInfo(i).settings;m.module=-1;q->setMacro(i,m);}
- }
- {juce::MemoryBlock voices16;set(*q,"polyphony",16);q->getStateInformation(voices16);set(*p,"polyphony",8);p->setStateInformation(voices16.getData(),int(voices16.getSize()));check(get(*p,"polyphony")==16,"explicit saved 16-voice project was changed");}
- // New controls must not shift any pre-1.5 parameter, including polyphony.
- for(int i=1;i<=6;++i)for(size_t j=74;j<anks::rackFields.size();++j)check(p->state.getParameter("m"+juce::String(i)+"_"+anks::rackFields[j].id)->getParameterIndex()>p->state.getParameter("polyphony")->getParameterIndex(),"new control inserted before existing parameters");
- recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-v14",".ankschain");check(p->saveRecipe(recipe,false),"save v4 fixture");{auto x=juce::XmlDocument::parse(recipe);x->setAttribute("schema",4);strip16(*x);for(auto*e=x->getFirstChildElement();e;){auto*next=e->getNextElement();auto id=e->getStringAttribute("id");bool added=false;for(size_t j=74;j<anks::rackFields.size();++j)added=added||id.endsWith("_"+juce::String(anks::rackFields[j].id));if(added)x->removeChildElement(e,true);e=next;}check(recipe.replaceWithText(x->toString()),"write v4 fixture");}
- set(*q,"m1_crush_dither",1);set(*q,"m6_motion_depth",1);check(q->loadRecipe(recipe,false),"v4 recipe rejected");for(int i=1;i<=6;++i)for(size_t j=74;j<anks::rackFields.size();++j){auto&f=anks::rackFields[j];check(std::abs(get(*q,("m"+juce::String(i)+"_"+f.id).toRawUTF8())-((j==134||j==135)?0.f:f.initial))<.0011,"v4 recipe inherited stale new controls");}recipe.deleteFile();
- set(*p,"m1_crush_dither",.37f);set(*p,"m6_motion_depth",.62f);p->getStateInformation(rackState);q->setStateInformation(rackState.getData(),int(rackState.getSize()));check(std::abs(get(*q,"m1_crush_dither")-.37f)<.001&&std::abs(get(*q,"m6_motion_depth")-.62f)<.001,"new controls not saved in project");
- {auto xml=juce::AudioProcessor::getXmlFromBinary(rackState.getData(),int(rackState.getSize()));auto old=juce::ValueTree::fromXml(*xml);for(int i=old.getNumChildren()-1;i>=0;--i){auto id=old.getChild(i).getProperty("id").toString();bool added=false;for(size_t j=74;j<anks::rackFields.size();++j)added=added||id.endsWith("_"+juce::String(anks::rackFields[j].id));if(added)old.removeChild(i,nullptr);}old.setProperty("instrumentVersion","1.4.4",nullptr);old.setProperty("anksSuiteSchema",4,nullptr);auto oldXml=old.createXml();juce::MemoryBlock state144;juce::AudioProcessor::copyXmlToBinary(*oldXml,state144);q->setStateInformation(state144.getData(),int(state144.getSize()));check(get(*q,"m1_crush_dither")==0&&get(*q,"m6_motion_depth")==0,"old full project inherited new controls");}
- // Six-slot identity, complete state, old raw orders and old schema-3 chains.
- check(p->getName()=="Modular","product name");
- check(p->state.getParameter("m5_type")->getParameterIndex()>p->state.getParameter("fm_amp_sustain")->getParameterIndex(),"new slot inserted into old indices");
- set(*p,"rack_order",0);set(*p,"m5_type",10);set(*p,"m6_type",13);set(*p,"m6_fx_frequency",330);p->swapRackSlots(0,5);auto six=anks::rackOrders()[size_t(int(get(*p,"rack_order")))];check(six[0]==5&&six[5]==0,"six slot swap");
- p->getStateInformation(rackState);q->setStateInformation(rackState.getData(),int(rackState.getSize()));check(get(*q,"m6_type")==13&&std::abs(get(*q,"m6_fx_frequency")-330)<.01f,"six slot state");
- recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-old-chain",".ankschain");set(*p,"rack_order",7);check(p->saveRecipe(recipe,false),"old chain fixture");{auto x=juce::XmlDocument::parse(recipe);x->setAttribute("schema",3);strip16(*x);for(auto*e=x->getFirstChildElement();e;){auto*next=e->getNextElement();auto id=e->getStringAttribute("id");if(id.startsWith("m5_")||id.startsWith("m6_")||id.contains("_fx_"))x->removeChildElement(e,true);e=next;}check(recipe.replaceWithText(x->toString()),"old chain write");}check(q->loadRecipe(recipe,false)&&get(*q,"rack_order")==7&&get(*q,"m5_type")==0&&get(*q,"m6_type")==0,"old chain migration left stale E/F");recipe.deleteFile();
- // Eight slots, extended types, order migration, source routing and recipe remap.
- set(*p,"source_none",1);set(*p,"fm_on",0);p->setModuleType(0,14);p->setModuleType(7,15);p->setRackOrder(0);check(!p->moduleHasInput(0)&&p->moduleHasInput(7),"plugin source routing");p->swapRackSlots(0,7);check(anks::rackOrders()[size_t(p->rackOrderIndex())][0]==7,"G/H drag failed");check(!p->moduleHasInput(7)&&p->moduleHasInput(0),"source role did not follow reorder");p->getStateInformation(rackState);q->setStateInformation(rackState.getData(),int(rackState.getSize()));check(q->moduleType(0)==14&&q->moduleType(7)==15&&q->rackOrderIndex()==p->rackOrderIndex()&&get(*q,"source_none")==1,"eight slot project restore");
- recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-eight",".ankschain");check(p->saveRecipe(recipe,false),"eight chain save");p->setModuleType(7,0);check(p->loadRecipe(recipe,false)&&p->moduleType(7)==15,"eight chain restore");recipe.deleteFile();
- recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-generator",".anksmod");check(p->saveRecipe(recipe,true,7)&&q->loadRecipe(recipe,true,6)&&q->moduleType(6)==15,"generator module remap");recipe.deleteFile();
- // Return the shared fixture to its legacy range for subsequent compatibility checks.
- p->setRackOrder(0);q->setRackOrder(0);for(int i=0;i<8;++i){p->setModuleType(i,0);q->setModuleType(i,0);}set(*p,"source_none",0);set(*q,"source_none",0);
- // Surge override, real host latency, recipes and pre-Surge state migration.
- p->setRackOrder(0);q->setRackOrder(0);set(*p,"source_none",0);set(*q,"source_none",0);for(int i=0;i<8;++i){p->setModuleType(i,0);q->setModuleType(i,0);}p->setModuleType(0,17);p->setModuleType(1,18);p->prepareToPlay(48000,128);check(p->getLatencySamples()==32,"Surge latency not reported");p->getStateInformation(rackState);q->setStateInformation(rackState.getData(),int(rackState.getSize()));q->prepareToPlay(48000,128);check(q->moduleType(0)==17&&q->moduleType(1)==18&&q->getLatencySamples()==32,"Surge project restoration");
- recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-surge",".anksmod");check(p->saveRecipe(recipe,true,0)&&q->loadRecipe(recipe,true,7)&&q->moduleType(7)==17,"Surge recipe remap");recipe.deleteFile();
- p->setModuleType(0,14);p->setModuleType(1,0);recipe=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-v16",".ankschain");check(p->saveRecipe(recipe,false),"v6 fixture save");{auto xml=juce::XmlDocument::parse(recipe);xml->setAttribute("schema",6);strip18(*xml);for(auto*e=xml->getFirstChildElement();e;){auto*next=e->getNextElement();auto id=e->getStringAttribute("id");if(id.endsWith("_surge_kind")||id.contains("_sg_"))xml->removeChildElement(e,true);e=next;}check(recipe.replaceWithText(xml->toString()),"v6 fixture write");}check(q->loadRecipe(recipe,false)&&q->moduleType(0)==14&&q->moduleType(7)==0,"v6 chain inherited Surge override");recipe.deleteFile();for(int i=0;i<8;++i){p->setModuleType(i,0);q->setModuleType(i,0);}
- checkV18State(*p,*q);checkV18Editor(*p);
- // The voice budget is appended, survives projects, and defaults to 16 in older states.
- {ParamKnob fine(*p);for(auto id:{"m1_grain_size","m1_density","m1_position","m1_scatter"}){fine.bind(id,"Fine");auto*slider=dynamic_cast<juce::Slider*>(findControl(fine,id));check(slider!=nullptr,"granular fine knob missing");double mid=slider->proportionOfLengthToValue(.5);auto*parameter=p->state.getParameter(id);auto range=parameter->getNormalisableRange();check(mid<range.start+(range.end-range.start)*.26,"granular useful range not expanded");check(std::abs(parameter->convertFrom0to1(.5f)-(range.start+range.end)*.5f)<1e-4,"host automation curve changed");double value=juce::String(id).endsWith("grain_size")?.0234:juce::String(id).endsWith("position")?.1234:juce::String(id).endsWith("density")?12.34:.234;slider->setValue(value,juce::sendNotificationSync);check(std::abs(get(*p,id)-value)<.0011,"fine knob does not reach parameter");}}
- check(p->state.getParameter("polyphony")->getParameterIndex()>p->state.getParameter("m6_fx_hold")->getParameterIndex(),"polyphony inserted into old parameter order");
- set(*p,"polyphony",4);p->getStateInformation(rackState);q->setStateInformation(rackState.getData(),int(rackState.getSize()));check(get(*q,"polyphony")==4,"voice budget project restoration");
- {auto xml=juce::AudioProcessor::getXmlFromBinary(rackState.getData(),int(rackState.getSize()));auto tree=juce::ValueTree::fromXml(*xml);auto entry=tree.getChildWithProperty("id","polyphony");tree.removeChild(entry,nullptr);auto old=tree.createXml();juce::MemoryBlock legacy;juce::AudioProcessor::copyXmlToBinary(*old,legacy);q->setStateInformation(legacy.getData(),int(legacy.getSize()));check(get(*q,"polyphony")==16,"old project lost its 16 voice capacity");}
- set(*p,"seq_on",0);set(*p,"polyphony",4);p->prepareToPlay(48000,128);{juce::AudioBuffer<float>audio(2,128);juce::MidiBuffer notes;for(int i=0;i<12;++i)notes.addEvent(juce::MidiMessage::noteOn(1,48+i,.1f),0);p->processBlock(audio,notes);check(p->activeVoiceCount.load()==4,"plugin ignored voice budget");}
- checkPerformanceWorkspace(*p,*q);checkBounce();
- checkNewCatalog(*p,*q);
- checkSimpleLine(*p,*q);
- checkTone(*p,*q);
- // Callback timing remains separate from the Windows all-core CPU percentage.
- p->prepareToPlay(48000,128);juce::AudioBuffer<float>timed(2,128);juce::MidiBuffer timedMidi;p->processBlock(timed,timedMidi);check(std::isfinite(p->audioLoad.load())&&p->audioLoad.load()>=0&&p->audioLoadPeak.load()>=p->audioLoad.load(),"callback timing invalid");
- std::promise<void>held,release;auto heldFuture=held.get_future();auto releaseFuture=release.get_future();std::thread locker([&]{const juce::ScopedLock lock(p->getCallbackLock());held.set_value();releaseFuture.wait();});heldFuture.wait();p->processBlock(timed,timedMidi);bool blocked=p->blockedCallbacks.load()==1&&timed.getMagnitude(0,128)==0;release.set_value();locker.join();check(blocked,"contended callback not reported or not silent");
- std::cout<<"PASS: actual plugin A/B/linked semantics; route edit; sample-accurate note; WAV load; full parameter+audio state restoration; external MIDI and host tempo; inert legacy patterns; file presets; V0.3 migration; stable module identities; chain/source separation; module remap; bad recipe rejection; rack state; embedded WAVs; Ableton Configure indices; host MIDI short-note effect acceptance.\n";
- return 0;
+    // Stable old parameter order: new distortion modes are appended after all V1.1 IDs.
+    for (int i = 1; i <= 4; ++i) {
+        auto prefix = "m" + juce::String(i) + "_";
+        int index = q->state.getParameter(prefix + "type")->getParameterIndex();
+        for (size_t j = 0; j < 50; ++j)
+            check(q->state.getParameter(prefix + anks::rackFields[j].id)->getParameterIndex() ==
+                      index + 1 + int(j),
+                  "old parameter index moved");
+        check(q->state.getParameter(prefix + "disto_mode")->getParameterIndex() >
+                  q->state.getParameter("m4_depth")->getParameterIndex(),
+              "new mode was inserted into old order");
+    }
+    check(loadTestSample(*q).isEmpty(), "test WAV import");
+    q->getStateInformation(rackState);
+    p->setStateInformation(rackState.getData(), int(rackState.getSize()));
+    check(p->sampleLabel() == q->sampleLabel(), "factory source state portable");
+    // Actual plugin: short notes from a host-style MIDI clip, source is a real embedded impact.
+    for (int type : {4, 5, 6}) {
+        check(loadTestSample(*q, 4).isEmpty(), "factory impact fixture");
+        set(*q, "root", 60);
+        set(*q, "rack_on", 1);
+        set(*q, "seq_on", 0);
+        set(*q, "output", 0);
+        set(*q, "input", 0);
+        set(*q, "release", .01f);
+        set(*q, "rack_order", 0);
+        for (int i = 1; i <= 4; ++i)
+            set(*q, ("m" + juce::String(i) + "_type").toRawUTF8(), i == 1 ? float(type) : 0.f);
+        set(*q, "m1_on", 1);
+        set(*q, "m1_mix", 1);
+        set(*q, "m1_time", .25f);
+        set(*q, "m1_feedback", .3f);
+        q->prepareToPlay(48000, 128);
+        double late = 0, early = 0, stereo = 0;
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer notes;
+        for (int offset = 0; offset < 24064; offset += 128) {
+            notes.clear();
+            if (offset == 0)
+                notes.addEvent(juce::MidiMessage::noteOn(1, 60, 1.f), 0);
+            if (offset <= 960 && offset + 128 > 960)
+                notes.addEvent(juce::MidiMessage::noteOff(1, 60), 960 - offset);
+            q->processBlock(block, notes);
+            for (int k = 0; k < 128; ++k) {
+                int index = offset + k;
+                double l = block.getSample(0, k), r = block.getSample(1, k);
+                if (index < 960)
+                    early += l * l + r * r;
+                if (index >= 12000 && index < 16000)
+                    late += l * l + r * r;
+                stereo += std::abs(l - r);
+            }
+        }
+        if (type == 4)
+            check(early > .0001, "plugin granular silent on a short clip note");
+        if (type == 5)
+            check(late > .001 && early < 1e-12, "plugin delay lost after note-off or leaks dry");
+        if (type == 6)
+            check(stereo > .1, "plugin chorus channels identical");
+    }
+    // New module types pass through the real host processor and retain full state.
+    for (int type : {7, 8, 9}) {
+        loadTestSample(*q, 4);
+        set(*q, "root", 60);
+        set(*q, "rack_order", 0);
+        set(*q, "rack_on", 1);
+        set(*q, "seq_on", 0);
+        set(*q, "sample", 0);
+        set(*q, "waveform", 1);
+        set(*q, "m1_type", float(type));
+        set(*q, "m1_mix", 1);
+        set(*q, "m1_on", 1);
+        set(*q, "m1_freeze_hold", 0);
+        for (int j = 2; j <= 4; ++j)
+            set(*q, ("m" + juce::String(j) + "_type").toRawUTF8(), 0);
+        q->prepareToPlay(48000, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer notes;
+        double energy = 0;
+        for (int i = 0; i < 24064; i += 128) {
+            notes.clear();
+            if (i == 0)
+                notes.addEvent(juce::MidiMessage::noteOn(1, 60, .4f), 0);
+            if (i == 8192)
+                set(*q, "m1_freeze_hold", 1);
+            if (i == 12032)
+                notes.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+            q->processBlock(block, notes);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int k = 0; k < 128; ++k) {
+                    auto x = block.getSample(ch, k);
+                    check(std::isfinite(x) && std::abs(x) <= .981f, "new plugin module unsafe");
+                    energy += x * x;
+                }
+        }
+        check(energy > .001, "new plugin module silent");
+    }
+    set(*q, "m1_type", 9);
+    set(*q, "m1_sm_patch1_source", 1);
+    set(*q, "m1_sm_patch1_dest", 1);
+    set(*q, "m1_sm_patch1_amount", -.3f);
+    q->getStateInformation(rackState);
+    p->setStateInformation(rackState.getData(), int(rackState.getSize()));
+    check(get(*p, "m1_type") == 9 && get(*p, "m1_sm_patch1_source") == 1 &&
+              std::abs(get(*p, "m1_sm_patch1_amount") + .3f) < .001f,
+          "semi patch state restoration");
+    // A genuine schema-2 chain has no new controls: defaults must be supplied.
+    set(*q, "m1_type", 1);
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("anks-v12-chain", ".ankschain");
+    check(q->saveRecipe(recipe, false), "save old chain fixture");
+    {
+        auto xml = juce::XmlDocument::parse(recipe);
+        xml->setAttribute("schema", 2);
+        strip16(*xml);
+        for (auto* e = xml->getFirstChildElement(); e;) {
+            auto* next = e->getNextElement();
+            auto id = e->getStringAttribute("id");
+            if (id.startsWith("m5_") || id.startsWith("m6_")) {
+                xml->removeChildElement(e, true);
+                e = next;
+                continue;
+            }
+            for (size_t j = 51; j < anks::rackFields.size(); ++j)
+                if (id.endsWith("_" + juce::String(anks::rackFields[j].id))) {
+                    xml->removeChildElement(e, true);
+                    break;
+                }
+            e = next;
+        }
+        check(recipe.replaceWithText(xml->toString()), "write schema2 fixture");
+    }
+    check(p->loadRecipe(recipe, false), "schema2 migration");
+    check(get(*p, "m1_sm_patch1_source") == 2 && std::abs(get(*p, "m1_sm_patch1_amount") - .4f) < .001f,
+          "schema2 defaults");
+    recipe.deleteFile();
+    // FM source is global, survives full state, and is preserved by chain recipes.
+    set(*q, "fm_on", 1);
+    set(*q, "fm_ratio", 1.414f);
+    set(*q, "fm_index", 4);
+    set(*q, "fm_feedback", .2f);
+    set(*q, "sample", 1);
+    set(*q, "rack_on", 1);
+    set(*q, "seq_on", 0);
+    for (int j = 1; j <= 4; ++j)
+        set(*q, ("m" + juce::String(j) + "_type").toRawUTF8(), 0);
+    q->prepareToPlay(48000, 128);
+    juce::AudioBuffer<float> fmAudio(2, 128);
+    juce::MidiBuffer fmMidi;
+    double fmEnergy = 0;
+    for (int i = 0; i < 24064; i += 128) {
+        fmMidi.clear();
+        if (i == 0)
+            fmMidi.addEvent(juce::MidiMessage::noteOn(1, 60, .5f), 0);
+        if (i == 12032)
+            fmMidi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+        q->processBlock(fmAudio, fmMidi);
+        for (int k = 0; k < 128; ++k) {
+            auto v = fmAudio.getSample(0, k);
+            check(std::isfinite(v) && std::abs(v) <= .981f, "FM plugin unsafe");
+            fmEnergy += v * v;
+        }
+    }
+    check(fmEnergy > .01, "FM plugin silent");
+    q->getStateInformation(rackState);
+    p->setStateInformation(rackState.getData(), int(rackState.getSize()));
+    check(get(*p, "fm_on") == 1 && std::abs(get(*p, "fm_ratio") - 1.414f) < .002f && get(*p, "fm_index") == 4,
+          "FM full state restoration");
+    check(p->state.getParameter("fm_on")->getParameterIndex() >
+              p->state.getParameter("m4_sm_patch2_amount")->getParameterIndex(),
+          "FM controls inserted into old parameter order");
+    // Preserve the actual quantized value: a 0.001f step can represent 7 as 7.00000048.
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("anks-fm-chain", ".ankschain");
+    check(q->saveRecipe(recipe, false), "FM chain fixture");
+    set(*p, "fm_index", 7);
+    const float fmIndexBefore = get(*p, "fm_index");
+    check(std::abs(fmIndexBefore - 7) < .001f, "FM index fixture");
+    check(p->loadRecipe(recipe, false) && get(*p, "fm_on") == 1 && get(*p, "fm_index") == fmIndexBefore,
+          "chain overwrote FM source");
+    recipe.deleteFile();
+    {
+        auto xml = juce::AudioProcessor::getXmlFromBinary(rackState.getData(), int(rackState.getSize()));
+        auto tree = juce::ValueTree::fromXml(*xml);
+        for (int i = tree.getNumChildren() - 1; i >= 0; --i)
+            if (tree.getChild(i).getProperty("id").toString().startsWith("fm_"))
+                tree.removeChild(i, nullptr);
+        auto old = tree.createXml();
+        juce::MemoryBlock state13;
+        juce::AudioProcessor::copyXmlToBinary(*old, state13);
+        p->setStateInformation(state13.getData(), int(state13.getSize()));
+        check(get(*p, "fm_on") == 0 && get(*p, "fm_ratio") == 2, "pre-FM state defaults");
+    }
+    check(loadTestSample(*q, 0).isEmpty() && get(*q, "fm_on") == 0 && get(*q, "sample") == 1,
+          "factory load did not select single WAV source");
+    checkWindowLayout(*q);
+    checkWindowLayout(*q, true);
+    // Representative compact default editor, no long scrolling rack.
+    loadTestSample(*q, 4);
+    for (int i = 1; i <= 4; ++i)
+        set(*q, ("m" + juce::String(i) + "_on").toRawUTF8(), 1);
+    set(*q, "m1_type", 1);
+    set(*q, "m2_type", 4);
+    set(*q, "m3_type", 5);
+    set(*q, "m4_type", 6);
+    set(*q, "rack_on", 1);
+    if (const char* preview = std::getenv("ANKS_UI_PREVIEW")) {
+        if (std::getenv("ANKS_UI_MORPH"))
+            set(*q, "source_mode", 1);
+        q->setModuleType(0, 4);
+        q->setModuleType(1, 1);
+        q->setModuleType(2, 9);
+        q->setModuleType(3, 14);
+        for (int i = 4; i < 8; ++i) {
+            q->setModuleType(i, 24);
+            q->selectFx(i, 0, i == 4 ? 6 : i == 5 ? 5 : i == 6 ? 1 : 3);
+            q->selectFx(i, 1, i == 4 ? 5 : i == 5 ? 7 : i == 6 ? 2 : 4);
+        }
+        for (int i = 0; i < 8; ++i) {
+            auto m = q->macroInfo(i).settings;
+            m.module = i;
+            m.field = 1;
+            q->setMacro(i, m);
+        }
+        std::unique_ptr<juce::AudioProcessorEditor> editor(q->createEditor());
+        editor->setSize(std::getenv("ANKS_UI_MINIMUM") ? 960 : 1720,
+                        std::getenv("ANKS_UI_MINIMUM") ? 600 : 900);
+        editor->setVisible(true);
+        juce::Image image(juce::Image::ARGB, editor->getWidth(), editor->getHeight(), true,
+                          juce::SoftwareImageType{});
+        {
+            juce::Graphics g(image);
+            editor->paintEntireComponent(g, true);
+        }
+        check(image.getPixelAt(0, 0) == juce::Colour(0xff111114),
+              "software preview did not paint editor background");
+        juce::File fileOut{juce::String(preview)};
+        fileOut.deleteFile();
+        auto stream = fileOut.createOutputStream();
+        check(stream != nullptr, "preview output");
+        check(juce::PNGImageFormat{}.writeImageToStream(image, *stream), "preview rendering");
+        set(*q, "tone_source", 0);
+        for (int i = 4; i < 8; ++i)
+            q->setModuleType(i, 0);
+        for (int i = 0; i < 8; ++i) {
+            auto m = q->macroInfo(i).settings;
+            m.module = -1;
+            q->setMacro(i, m);
+        }
+    }
+    {
+        juce::MemoryBlock voices16;
+        set(*q, "polyphony", 16);
+        q->getStateInformation(voices16);
+        set(*p, "polyphony", 8);
+        p->setStateInformation(voices16.getData(), int(voices16.getSize()));
+        check(get(*p, "polyphony") == 16, "explicit saved 16-voice project was changed");
+    }
+    // New controls must not shift any pre-1.5 parameter, including polyphony.
+    for (int i = 1; i <= 6; ++i)
+        for (size_t j = 74; j < anks::rackFields.size(); ++j)
+            check(p->state.getParameter("m" + juce::String(i) + "_" + anks::rackFields[j].id)
+                          ->getParameterIndex() > p->state.getParameter("polyphony")->getParameterIndex(),
+                  "new control inserted before existing parameters");
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("modular-v14", ".ankschain");
+    check(p->saveRecipe(recipe, false), "save v4 fixture");
+    {
+        auto x = juce::XmlDocument::parse(recipe);
+        x->setAttribute("schema", 4);
+        strip16(*x);
+        for (auto* e = x->getFirstChildElement(); e;) {
+            auto* next = e->getNextElement();
+            auto id = e->getStringAttribute("id");
+            bool added = false;
+            for (size_t j = 74; j < anks::rackFields.size(); ++j)
+                added = added || id.endsWith("_" + juce::String(anks::rackFields[j].id));
+            if (added)
+                x->removeChildElement(e, true);
+            e = next;
+        }
+        check(recipe.replaceWithText(x->toString()), "write v4 fixture");
+    }
+    set(*q, "m1_crush_dither", 1);
+    set(*q, "m6_motion_depth", 1);
+    check(q->loadRecipe(recipe, false), "v4 recipe rejected");
+    for (int i = 1; i <= 6; ++i)
+        for (size_t j = 74; j < anks::rackFields.size(); ++j) {
+            auto& f = anks::rackFields[j];
+            check(std::abs(get(*q, ("m" + juce::String(i) + "_" + f.id).toRawUTF8()) -
+                           ((j == 134 || j == 135) ? 0.f : f.initial)) < .0011,
+                  "v4 recipe inherited stale new controls");
+        }
+    recipe.deleteFile();
+    set(*p, "m1_crush_dither", .37f);
+    set(*p, "m6_motion_depth", .62f);
+    p->getStateInformation(rackState);
+    q->setStateInformation(rackState.getData(), int(rackState.getSize()));
+    check(std::abs(get(*q, "m1_crush_dither") - .37f) < .001 &&
+              std::abs(get(*q, "m6_motion_depth") - .62f) < .001,
+          "new controls not saved in project");
+    {
+        auto xml = juce::AudioProcessor::getXmlFromBinary(rackState.getData(), int(rackState.getSize()));
+        auto old = juce::ValueTree::fromXml(*xml);
+        for (int i = old.getNumChildren() - 1; i >= 0; --i) {
+            auto id = old.getChild(i).getProperty("id").toString();
+            bool added = false;
+            for (size_t j = 74; j < anks::rackFields.size(); ++j)
+                added = added || id.endsWith("_" + juce::String(anks::rackFields[j].id));
+            if (added)
+                old.removeChild(i, nullptr);
+        }
+        old.setProperty("instrumentVersion", "1.4.4", nullptr);
+        old.setProperty("anksSuiteSchema", 4, nullptr);
+        auto oldXml = old.createXml();
+        juce::MemoryBlock state144;
+        juce::AudioProcessor::copyXmlToBinary(*oldXml, state144);
+        q->setStateInformation(state144.getData(), int(state144.getSize()));
+        check(get(*q, "m1_crush_dither") == 0 && get(*q, "m6_motion_depth") == 0,
+              "old full project inherited new controls");
+    }
+    // Six-slot identity, complete state, old raw orders and old schema-3 chains.
+    check(p->getName() == "Modular", "product name");
+    check(p->state.getParameter("m5_type")->getParameterIndex() >
+              p->state.getParameter("fm_amp_sustain")->getParameterIndex(),
+          "new slot inserted into old indices");
+    set(*p, "rack_order", 0);
+    set(*p, "m5_type", 10);
+    set(*p, "m6_type", 13);
+    set(*p, "m6_fx_frequency", 330);
+    p->swapRackSlots(0, 5);
+    auto six = anks::rackOrders()[size_t(int(get(*p, "rack_order")))];
+    check(six[0] == 5 && six[5] == 0, "six slot swap");
+    p->getStateInformation(rackState);
+    q->setStateInformation(rackState.getData(), int(rackState.getSize()));
+    check(get(*q, "m6_type") == 13 && std::abs(get(*q, "m6_fx_frequency") - 330) < .01f, "six slot state");
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("modular-old-chain", ".ankschain");
+    set(*p, "rack_order", 7);
+    check(p->saveRecipe(recipe, false), "old chain fixture");
+    {
+        auto x = juce::XmlDocument::parse(recipe);
+        x->setAttribute("schema", 3);
+        strip16(*x);
+        for (auto* e = x->getFirstChildElement(); e;) {
+            auto* next = e->getNextElement();
+            auto id = e->getStringAttribute("id");
+            if (id.startsWith("m5_") || id.startsWith("m6_") || id.contains("_fx_"))
+                x->removeChildElement(e, true);
+            e = next;
+        }
+        check(recipe.replaceWithText(x->toString()), "old chain write");
+    }
+    check(q->loadRecipe(recipe, false) && get(*q, "rack_order") == 7 && get(*q, "m5_type") == 0 &&
+              get(*q, "m6_type") == 0,
+          "old chain migration left stale E/F");
+    recipe.deleteFile();
+    // Eight slots, extended types, order migration, source routing and recipe remap.
+    set(*p, "source_none", 1);
+    set(*p, "fm_on", 0);
+    p->setModuleType(0, 14);
+    p->setModuleType(7, 15);
+    p->setRackOrder(0);
+    check(!p->moduleHasInput(0) && p->moduleHasInput(7), "plugin source routing");
+    p->swapRackSlots(0, 7);
+    check(anks::rackOrders()[size_t(p->rackOrderIndex())][0] == 7, "G/H drag failed");
+    check(!p->moduleHasInput(7) && p->moduleHasInput(0), "source role did not follow reorder");
+    p->getStateInformation(rackState);
+    q->setStateInformation(rackState.getData(), int(rackState.getSize()));
+    check(q->moduleType(0) == 14 && q->moduleType(7) == 15 && q->rackOrderIndex() == p->rackOrderIndex() &&
+              get(*q, "source_none") == 1,
+          "eight slot project restore");
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("modular-eight", ".ankschain");
+    check(p->saveRecipe(recipe, false), "eight chain save");
+    p->setModuleType(7, 0);
+    check(p->loadRecipe(recipe, false) && p->moduleType(7) == 15, "eight chain restore");
+    recipe.deleteFile();
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("modular-generator", ".anksmod");
+    check(p->saveRecipe(recipe, true, 7) && q->loadRecipe(recipe, true, 6) && q->moduleType(6) == 15,
+          "generator module remap");
+    recipe.deleteFile();
+    // Return the shared fixture to its legacy range for subsequent compatibility checks.
+    p->setRackOrder(0);
+    q->setRackOrder(0);
+    for (int i = 0; i < 8; ++i) {
+        p->setModuleType(i, 0);
+        q->setModuleType(i, 0);
+    }
+    set(*p, "source_none", 0);
+    set(*q, "source_none", 0);
+    // Surge override, real host latency, recipes and pre-Surge state migration.
+    p->setRackOrder(0);
+    q->setRackOrder(0);
+    set(*p, "source_none", 0);
+    set(*q, "source_none", 0);
+    for (int i = 0; i < 8; ++i) {
+        p->setModuleType(i, 0);
+        q->setModuleType(i, 0);
+    }
+    p->setModuleType(0, 17);
+    p->setModuleType(1, 18);
+    p->prepareToPlay(48000, 128);
+    check(p->getLatencySamples() == 32, "Surge latency not reported");
+    p->getStateInformation(rackState);
+    q->setStateInformation(rackState.getData(), int(rackState.getSize()));
+    q->prepareToPlay(48000, 128);
+    check(q->moduleType(0) == 17 && q->moduleType(1) == 18 && q->getLatencySamples() == 32,
+          "Surge project restoration");
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("modular-surge", ".anksmod");
+    check(p->saveRecipe(recipe, true, 0) && q->loadRecipe(recipe, true, 7) && q->moduleType(7) == 17,
+          "Surge recipe remap");
+    recipe.deleteFile();
+    p->setModuleType(0, 14);
+    p->setModuleType(1, 0);
+    recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                 .getNonexistentChildFile("modular-v16", ".ankschain");
+    check(p->saveRecipe(recipe, false), "v6 fixture save");
+    {
+        auto xml = juce::XmlDocument::parse(recipe);
+        xml->setAttribute("schema", 6);
+        strip18(*xml);
+        for (auto* e = xml->getFirstChildElement(); e;) {
+            auto* next = e->getNextElement();
+            auto id = e->getStringAttribute("id");
+            if (id.endsWith("_surge_kind") || id.contains("_sg_"))
+                xml->removeChildElement(e, true);
+            e = next;
+        }
+        check(recipe.replaceWithText(xml->toString()), "v6 fixture write");
+    }
+    check(q->loadRecipe(recipe, false) && q->moduleType(0) == 14 && q->moduleType(7) == 0,
+          "v6 chain inherited Surge override");
+    recipe.deleteFile();
+    for (int i = 0; i < 8; ++i) {
+        p->setModuleType(i, 0);
+        q->setModuleType(i, 0);
+    }
+    checkV18State(*p, *q);
+    checkV18Editor(*p);
+    // The voice budget is appended, survives projects, and defaults to 16 in older states.
+    {
+        ParamKnob fine(*p);
+        for (auto id : {"m1_grain_size", "m1_density", "m1_position", "m1_scatter"}) {
+            fine.bind(id, "Fine");
+            auto* slider = dynamic_cast<juce::Slider*>(findControl(fine, id));
+            check(slider != nullptr, "granular fine knob missing");
+            double mid = slider->proportionOfLengthToValue(.5);
+            auto* parameter = p->state.getParameter(id);
+            auto range = parameter->getNormalisableRange();
+            check(mid < range.start + (range.end - range.start) * .26, "granular useful range not expanded");
+            check(std::abs(parameter->convertFrom0to1(.5f) - (range.start + range.end) * .5f) < 1e-4,
+                  "host automation curve changed");
+            double value = juce::String(id).endsWith("grain_size") ? .0234
+                           : juce::String(id).endsWith("position") ? .1234
+                           : juce::String(id).endsWith("density")  ? 12.34
+                                                                   : .234;
+            slider->setValue(value, juce::sendNotificationSync);
+            check(std::abs(get(*p, id) - value) < .0011, "fine knob does not reach parameter");
+        }
+    }
+    check(p->state.getParameter("polyphony")->getParameterIndex() >
+              p->state.getParameter("m6_fx_hold")->getParameterIndex(),
+          "polyphony inserted into old parameter order");
+    set(*p, "polyphony", 4);
+    p->getStateInformation(rackState);
+    q->setStateInformation(rackState.getData(), int(rackState.getSize()));
+    check(get(*q, "polyphony") == 4, "voice budget project restoration");
+    {
+        auto xml = juce::AudioProcessor::getXmlFromBinary(rackState.getData(), int(rackState.getSize()));
+        auto tree = juce::ValueTree::fromXml(*xml);
+        auto entry = tree.getChildWithProperty("id", "polyphony");
+        tree.removeChild(entry, nullptr);
+        auto old = tree.createXml();
+        juce::MemoryBlock legacy;
+        juce::AudioProcessor::copyXmlToBinary(*old, legacy);
+        q->setStateInformation(legacy.getData(), int(legacy.getSize()));
+        check(get(*q, "polyphony") == 16, "old project lost its 16 voice capacity");
+    }
+    set(*p, "seq_on", 0);
+    set(*p, "polyphony", 4);
+    p->prepareToPlay(48000, 128);
+    {
+        juce::AudioBuffer<float> audio(2, 128);
+        juce::MidiBuffer notes;
+        for (int i = 0; i < 12; ++i)
+            notes.addEvent(juce::MidiMessage::noteOn(1, 48 + i, .1f), 0);
+        p->processBlock(audio, notes);
+        check(p->activeVoiceCount.load() == 4, "plugin ignored voice budget");
+    }
+    checkPerformanceWorkspace(*p, *q);
+    checkBounce();
+    checkNewCatalog(*p, *q);
+    checkSimpleLine(*p, *q);
+    checkTone(*p, *q);
+    // Callback timing remains separate from the Windows all-core CPU percentage.
+    p->prepareToPlay(48000, 128);
+    juce::AudioBuffer<float> timed(2, 128);
+    juce::MidiBuffer timedMidi;
+    p->processBlock(timed, timedMidi);
+    check(std::isfinite(p->audioLoad.load()) && p->audioLoad.load() >= 0 &&
+              p->audioLoadPeak.load() >= p->audioLoad.load(),
+          "callback timing invalid");
+    std::promise<void> held, release;
+    auto heldFuture = held.get_future();
+    auto releaseFuture = release.get_future();
+    std::thread locker([&] {
+        const juce::ScopedLock lock(p->getCallbackLock());
+        held.set_value();
+        releaseFuture.wait();
+    });
+    heldFuture.wait();
+    p->processBlock(timed, timedMidi);
+    bool blocked = p->blockedCallbacks.load() == 1 && timed.getMagnitude(0, 128) == 0;
+    release.set_value();
+    locker.join();
+    check(blocked, "contended callback not reported or not silent");
+    std::cout
+        << "PASS: actual plugin A/B/linked semantics; route edit; sample-accurate note; WAV load; full parameter+audio state restoration; external MIDI and host tempo; inert legacy patterns; file presets; V0.3 migration; stable module identities; chain/source separation; module remap; bad recipe rejection; rack state; embedded WAVs; Ableton Configure indices; host MIDI short-note effect acceptance.\n";
+    return 0;
 }
 
-int main(){try{return runTests();}catch(const std::exception&e){std::cerr<<"FAIL: "<<e.what()<<std::endl;return 1;}catch(...){std::cerr<<"FAIL: unknown plugin test exception"<<std::endl;return 1;}}
+int main() {
+    try {
+        return runTests();
+    } catch (const std::exception& e) {
+        std::cerr << "FAIL: " << e.what() << std::endl;
+        return 1;
+    } catch (...) {
+        std::cerr << "FAIL: unknown plugin test exception" << std::endl;
+        return 1;
+    }
+}

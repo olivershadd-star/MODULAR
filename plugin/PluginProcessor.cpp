@@ -4,313 +4,1299 @@
 #include <limits>
 #include <chrono>
 namespace {
-struct AudioBlockTimer{ModularProcessor&processor;int samples;double rate;std::chrono::steady_clock::time_point start=std::chrono::steady_clock::now();~AudioBlockTimer(){if(samples<=0||rate<=0)return;double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();float load=float(seconds*rate/samples);processor.audioLoad.store(load,std::memory_order_relaxed);float peak=processor.audioLoadPeak.load(std::memory_order_relaxed);while(peak<load&&!processor.audioLoadPeak.compare_exchange_weak(peak,load,std::memory_order_relaxed)){}if(load>1)processor.lateCallbacks.fetch_add(1,std::memory_order_relaxed);}};
+struct AudioBlockTimer {
+    ModularProcessor& processor;
+    int samples;
+    double rate;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    ~AudioBlockTimer() {
+        if (samples <= 0 || rate <= 0)
+            return;
+        double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        float load = float(seconds * rate / samples);
+        processor.audioLoad.store(load, std::memory_order_relaxed);
+        float peak = processor.audioLoadPeak.load(std::memory_order_relaxed);
+        while (peak < load &&
+               !processor.audioLoadPeak.compare_exchange_weak(peak, load, std::memory_order_relaxed)) {
+        }
+        if (load > 1)
+            processor.lateCallbacks.fetch_add(1, std::memory_order_relaxed);
+    }
+};
+} // namespace
+
+ModularProcessor::ModularProcessor()
+    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "ANKS3", layout()) {
+    const char* bodyIds[] = {"decay", "brightness", "position", "detune", "level", "on", "odd"};
+    for (size_t i = 0; i < 2; ++i)
+        for (size_t j = 0; j < 7; ++j)
+            bodyPointers[i][j] = state.getRawParameterValue(juce::String(i == 0 ? "a_" : "b_") + bodyIds[j]);
+    const char* ids[] = {"input",    "output",    "mix",     "balance", "cutoff",
+                         "drive",    "attack",    "release", "root",    "filter_on",
+                         "drive_on", "bodies_on", "sample",  "loop",    "route"};
+    for (size_t i = 0; i < 15; ++i)
+        sharedPointers[i] = state.getRawParameterValue(ids[i]);
+    const char* fmIds[] = {"fm_on",         "fm_ratio",     "fm_index",       "fm_feedback",
+                           "fm_mod_attack", "fm_mod_decay", "fm_mod_sustain", "fm_mod_release",
+                           "fm_velocity",   "fm_amp_decay", "fm_amp_sustain"};
+    for (size_t i = 0; i < fmPointers.size(); ++i)
+        fmPointers[i] = state.getRawParameterValue(fmIds[i]);
+    polyphonyPointer = state.getRawParameterValue("polyphony");
+    rackEnabled = state.getRawParameterValue("rack_on");
+    rackOrder = state.getRawParameterValue("rack_order");
+    wavePointer = state.getRawParameterValue("waveform");
+    noSourcePointer = state.getRawParameterValue("source_none");
+    rackOrder8 = state.getRawParameterValue("rack_order8");
+    stereoPointer = state.getRawParameterValue("source_stereo");
+    for (size_t i = 0; i < 8; ++i) {
+        auto prefix = "m" + juce::String(int(i + 1)) + "_";
+        rackTypes[i] = state.getRawParameterValue(prefix + "type");
+        rackKinds[i] = state.getRawParameterValue(prefix + "kind");
+        surgeKinds[i] = state.getRawParameterValue(prefix + "surge_kind");
+        for (size_t j = 0; j < anks::rackFields.size(); ++j)
+            rackPointers[i][j] = state.getRawParameterValue(prefix + anks::rackFields[j].id);
+    }
+
+    const char* sourceIds[] = {"source_mode", "osc_morph", "osc_tune", "osc_phase"};
+    for (size_t i = 0; i < 4; ++i)
+        sourcePointers[i] = state.getRawParameterValue(sourceIds[i]);
+    for (size_t i = 0; i < 8; ++i) {
+        auto pre = "m" + juce::String(int(i + 1)) + "_";
+        lightKinds[i] = state.getRawParameterValue(pre + "light_kind");
+        for (size_t j = 0; j < anks::lightFields.size(); ++j)
+            lightPointers[i][j] = state.getRawParameterValue(pre + anks::lightFields[j].id);
+    }
+    const char* lid[] = {"line_play", "line_bpm"};
+    for (size_t i = 0; i < 2; ++i)
+        lineParams[i] = state.getRawParameterValue(lid[i]);
+    toneEnabled = state.getRawParameterValue("tone_source");
+    tonePresetPointer = state.getRawParameterValue("tone_preset");
+    engine.setVoiceSources(toneBank.pointers());
+    for (int i = 0; i < 8; ++i) {
+        auto n = juce::String(i + 1);
+        macroPointers[i] = state.getRawParameterValue("macro" + n);
+        const char* keys[] = {"fx_kind", "aw_a_kind", "aw_b_kind", "aw_a_on", "aw_b_on", "aw_reverse",
+                              "aw_a1",   "aw_a2",     "aw_a3",     "aw_a4",   "aw_a5",   "aw_b1",
+                              "aw_b2",   "aw_b3",     "aw_b4",     "aw_b5"};
+        for (int j = 0; j < 16; ++j)
+            fxPointers[i][j] = state.getRawParameterValue("m" + n + "_" + keys[j]);
+    }
+    for (int i = 0; i < 6; ++i) {
+        auto pre = "loop" + juce::String(i + 1);
+        loopMute[i] = state.getRawParameterValue(pre + "_mute");
+        loopSolo[i] = state.getRawParameterValue(pre + "_solo");
+    }
+    loopLevel = state.getRawParameterValue("loop_level");
+    synthMute = state.getRawParameterValue("synth_mute");
+    startTimerHz(20);
+}
+void ModularProcessor::prepareToPlay(double sr, int) {
+    bounce.abort(anks::performance::BounceCapture::Interrupted);
+    synthMuted = synthMute->load() > .5f;
+    synthSleeping = synthMuted;
+    synthGain = synthMuted ? 0 : 1;
+    activeVoiceCount.store(0);
+    audioLoad.store(0);
+    audioLoadPeak.store(0);
+    lateCallbacks.store(0);
+    blockedCallbacks.store(0);
+    freePpq = 0;
+    audioRate = sr;
+    linePlayer.reset();
+    lineCursor = -1;
+    lineDirty = true;
+    controlSeconds = 0;
+    loopPlayer.prepare(sr);
+    updateParameters();
+    updateLatency();
+    toneBank.prepare(sr);
+    engine.prepare(sr);
+    for (int i = 0; i < 8; ++i)
+        if (moduleType(i) == 24)
+            fxPrepared[i] = true;
+}
+juce::AudioProcessorEditor* ModularProcessor::createEditor() {
+    return new RackEditor(*this);
+}
+juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
+    juce::AudioProcessorValueTreeState::ParameterLayout l;
+    auto add = [&](const juce::String& id, const juce::String& name, float a, float b, float step, float def,
+                   float skew = 1) {
+        l.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{id, 1}, name, juce::NormalisableRange<float>(a, b, step, skew), def));
+    };
+    auto toggle = [&](const juce::String& id, const juce::String& name, bool def) {
+        l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id, 1}, name, def));
+    };
+    for (int i = 0; i < 2; ++i) {
+        const juce::String prefix = i == 0 ? "a_" : "b_", title = i == 0 ? "Corps A " : "Corps B ";
+        add(prefix + "decay", title + "resonance", 0.05f, 8, 0.01f, i == 0 ? 1.5f : 2.5f, 0.4f);
+        add(prefix + "brightness", title + "brillance", 0.05f, 1, 0.001f, i == 0 ? 0.8f : 0.55f);
+        add(prefix + "position", title + "position", 0.02f, 0.48f, 0.001f, i == 0 ? 0.2f : 0.31f);
+        add(prefix + "detune", title + "accord cents", -1200, 1200, 0.1f, i == 0 ? 0 : 7);
+        add(prefix + "level", title + "niveau dB", -24, 12, 0.1f, 0);
+        toggle(prefix + "on", title + "actif", true);
+        toggle(prefix + "odd", title + "impair", false);
+    }
+    add("input", "Entree dB", -24, 24, 0.1f, 0);
+    add("output", "Sortie dB", -24, 24, 0.1f, 0);
+    add("mix", "Source / corps", 0, 1, 0.001f, 0.8f);
+    add("balance", "Balance A / B", 0, 1, 0.001f, 0.5f);
+    add("cutoff", "Filtre Hz", 30, 18000, 1, 6000, 0.25f);
+    add("drive", "Saturation dB", 0, 24, 0.1f, 6);
+    add("attack", "Attaque s", 0, 1, 0.001f, 0, 0.3f);
+    add("release", "Relachement s", 0.01f, 4, 0.001f, 0.3f, 0.4f);
+    add("root", "Note racine MIDI", 0, 127, 1, 60);
+    toggle("filter_on", "Filtre actif", false);
+    toggle("drive_on", "Saturation active", false);
+    toggle("bodies_on", "Bloc corps actif", true);
+    toggle("sample", "Utiliser audio importe", false);
+    toggle("loop", "Boucle fichier entier", false);
+    l.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{"route", 1}, "Trajet",
+        juce::StringArray{"Filtre > Saturation > Corps", "Filtre > Corps > Saturation",
+                          "Saturation > Filtre > Corps", "Saturation > Corps > Filtre",
+                          "Corps > Filtre > Saturation", "Corps > Saturation > Filtre"},
+        0));
+    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"edit", 1}, "Edition A B lies",
+                                                       juce::StringArray{"A", "B", "A+B lies"}, 0));
+    // Inert legacy parameter slots preserve the indices of existing Live mappings.
+    // None of these parameters are read by the audio callback.
+    toggle("seq_on", "Seq actif", false);
+    toggle("seq_run", "Seq lecture interne", false);
+    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"seq_clock", 1}, "Seq horloge",
+                                                       juce::StringArray{"Hote", "Interne"}, 0));
+    add("seq_bpm", "Seq tempo interne BPM", 30, 300, 0.1f, 120);
+    add("seq_length", "Seq longueur", 1, 16, 1, 16);
+    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"seq_division", 1}, "Seq resolution",
+                                                       juce::StringArray{"1/4", "1/8", "1/16", "1/32"}, 2));
+    add("seq_channel", "Seq canal MIDI", 1, 16, 1, 1);
+    const int notes[] = {36, 36, 43, 36, 39, 36, 46, 43, 36, 48, 43, 36, 39, 46, 43, 34};
+    for (int i = 0; i < 16; ++i) {
+        juce::String prefix = "seq_" + juce::String(i + 1).paddedLeft('0', 2) + "_",
+                     title = "Seq " + juce::String(i + 1) + " ";
+        toggle(prefix + "on", title + "actif", i % 2 == 0 || i == 3);
+        add(prefix + "note", title + "note MIDI", 0, 127, 1, float(notes[i]));
+        add(prefix + "velocity", title + "velocite", 1, 127, 1, i % 4 == 0 ? 110.f : 85.f);
+        add(prefix + "gate", title + "duree %", 5, 100, 1, 60);
+    }
+    toggle("rack_on", "Architecture rack active", true);
+    juce::StringArray orders;
+    for (size_t n = 0; n < 720; ++n) {
+        auto& o = anks::rackOrders()[n];
+        orders.add(juce::String(o[0] + 1) + " > " + juce::String(o[1] + 1) + " > " + juce::String(o[2] + 1) +
+                   " > " + juce::String(o[3] + 1) + " > " + juce::String(o[4] + 1) + " > " +
+                   juce::String(o[5] + 1));
+    }
+    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"rack_order", 1},
+                                                       "Ordre instances rack", orders, 0));
+    l.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{"waveform", 1}, "Onde interne",
+        juce::StringArray{"Impact", "Sinus", "Triangle", "Dent de scie", "Carre"}, 0));
+    for (int i = 0; i < 4; ++i) {
+        auto prefix = "m" + juce::String(i + 1) + "_", title = "Instance " + juce::String(i + 1) + " ";
+        l.add(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID{prefix + "type", 1}, title + "module",
+            juce::StringArray{"Vide", "Double corps", "Filtre / EQ", "Saturation", "Granulaire", "Delay",
+                              "Chorus", "Decalage de frequence", "Freeze spectral", "Semi-modulaire",
+                              "Ring mod", "Bitcrusher", "Phaser", "Peigne / Comb"},
+            i == 0 ? 1 : 0));
+        for (size_t j = 0; j < 50; ++j) {
+            auto& f = anks::rackFields[j];
+            add(prefix + f.id, title + f.label, f.min, f.max, f.step, f.initial, f.skew);
+        }
+    }
+    for (int i = 0; i < 4; ++i)
+        add("m" + juce::String(i + 1) + "_disto_mode", "Instance " + juce::String(i + 1) + " type disto", 0,
+            2, 1, 0);
+    for (int i = 0; i < 4; ++i)
+        for (size_t j = 51; j < 70; ++j) {
+            auto& f = anks::rackFields[j];
+            add("m" + juce::String(i + 1) + "_" + f.id, "Instance " + juce::String(i + 1) + " " + f.label,
+                f.min, f.max, f.step, f.initial, f.skew);
+        }
+
+    add("fm_on", "Source FM active", 0.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    add("fm_ratio", "FM rapport", 0.125f, 16.0f, 0.001f, 2.0f, 1.0f);
+    add("fm_index", "FM intensite", 0.0f, 12.0f, 0.001f, 2.0f, 1.0f);
+    add("fm_feedback", "FM feedback", 0.0f, 0.95f, 0.001f, 0.0f, 1.0f);
+    add("fm_mod_attack", "FM modulation attaque s", 0.001f, 2.0f, 0.001f, 0.005f, 0.4f);
+    add("fm_mod_decay", "FM modulation declin s", 0.005f, 8.0f, 0.001f, 0.6f, 0.4f);
+    add("fm_mod_sustain", "FM modulation maintien", 0.0f, 1.0f, 0.001f, 0.0f, 1.0f);
+    add("fm_mod_release", "FM modulation relachement s", 0.005f, 8.0f, 0.001f, 0.3f, 0.4f);
+    add("fm_velocity", "FM sensibilite velocite", 0.0f, 1.0f, 0.001f, 0.5f, 1.0f);
+    add("fm_amp_decay", "FM volume declin s", 0.005f, 8.0f, 0.001f, 0.5f, 0.4f);
+    add("fm_amp_sustain", "FM volume maintien", 0.0f, 1.0f, 0.001f, 1.0f, 1.0f);
+    for (int i = 4; i < 6; ++i) {
+        auto prefix = "m" + juce::String(i + 1) + "_", title = "Instance " + juce::String(i + 1) + " ";
+        l.add(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID{prefix + "type", 1}, title + "module",
+            juce::StringArray{"Vide", "Double corps", "Filtre / EQ", "Saturation", "Granulaire", "Delay",
+                              "Chorus", "Decalage de frequence", "Freeze spectral", "Semi-modulaire",
+                              "Ring mod", "Bitcrusher", "Phaser", "Peigne / Comb"},
+            0));
+        for (size_t j = 0; j < 70; ++j) {
+            auto& f = anks::rackFields[j];
+            add(prefix + f.id, title + f.label, f.min, f.max, f.step, f.initial, f.skew);
+        }
+    }
+    for (int i = 0; i < 6; ++i)
+        for (size_t j = 70; j < 74; ++j) {
+            auto& f = anks::rackFields[j];
+            add("m" + juce::String(i + 1) + "_" + f.id, "Instance " + juce::String(i + 1) + " " + f.label,
+                f.min, f.max, f.step, f.initial, f.skew);
+        }
+    l.add(
+        std::make_unique<juce::AudioParameterInt>(juce::ParameterID{"polyphony", 1}, "Polyphonie", 1, 16, 8));
+    // New controls are appended after polyphony: every pre-1.5 parameter index is stable.
+    for (int i = 0; i < 6; ++i)
+        for (size_t j = 74; j < 103; ++j) {
+            auto& f = anks::rackFields[j];
+            add("m" + juce::String(i + 1) + "_" + f.id, "Instance " + juce::String(i + 1) + " " + f.label,
+                f.min, f.max, f.step, f.initial, f.skew);
+        }
+    // 1.6 additions follow every existing parameter; legacy ranges remain intact.
+    toggle("source_none", "Aucune source externe", false);
+    add("rack_order8", "Ordre huit modules (-1 ancien)", -1, 40319, 1, -1);
+    for (int i = 0; i < 8; ++i) {
+        auto prefix = "m" + juce::String(i + 1) + "_", title = "Instance " + juce::String(i + 1) + " ";
+        if (i >= 6) {
+            l.add(std::make_unique<juce::AudioParameterChoice>(
+                juce::ParameterID{prefix + "type", 1}, title + "module",
+                juce::StringArray{"Vide", "Double corps", "Filtre / EQ", "Saturation", "Granulaire", "Delay",
+                                  "Chorus", "Decalage de frequence", "Freeze spectral", "Semi-modulaire",
+                                  "Ring mod", "Bitcrusher", "Phaser", "Peigne / Comb"},
+                0));
+            for (size_t j = 0; j < 103; ++j) {
+                auto& f = anks::rackFields[j];
+                add(prefix + f.id, title + f.label, f.min, f.max, f.step, f.initial, f.skew);
+            }
+        }
+        add(prefix + "kind", title + "type etendu (-1 ancien)", -1, 15, 1, -1);
+        for (size_t j = 103; j < 113; ++j) {
+            auto& f = anks::rackFields[j];
+            add(prefix + f.id, title + f.label, f.min, f.max, f.step, f.initial, f.skew);
+        }
+    }
+    for (int i = 0; i < 8; ++i) {
+        auto pre = "m" + juce::String(i + 1) + "_";
+        add(pre + "surge_kind", "Type Surge (-1 autre)", -1, 19, 1, -1);
+        for (size_t j = 113; j < 134; ++j) {
+            auto& f = anks::rackFields[j];
+            add(pre + f.id, pre + f.label, f.min, f.max, f.step, f.initial, f.skew);
+        }
+    }
+    // 1.8: append only. Old state/recipes explicitly restore compatibility defaults.
+    toggle("source_stereo", "Preserver stereo WAV", true);
+    for (int i = 0; i < 8; ++i)
+        for (size_t j = 134; j < anks::rackFields.size(); ++j) {
+            auto& f = anks::rackFields[j];
+            auto pre = "m" + juce::String(i + 1) + "_";
+            add(pre + f.id, "Instance " + juce::String(i + 1) + " " + f.label, f.min, f.max, f.step,
+                f.initial, f.skew);
+        }
+    toggle("line_play", "Sequence lecture", false);
+    toggle("line_host", "Ancien suivi hote (inactif)", true);
+    add("line_bpm", "Sequence tempo", 20, 400, .01f, 120);
+    toggle("line_fill", "Ancien Fill (inactif)", false);
+    toggle("tone_source", "Source TONE experimentale", false);
+    add("tone_preset", "Preset TONE essai", 0, 5, 1, 0);
+    add("source_mode", "Source (-1 ancien, 0 WAV, 1 morph)", -1, 1, 1, 0);
+    add("osc_morph", "Balayage des formes", 0, 1, .0001f, 0);
+    add("osc_tune", "Oscillateur accord demi-tons", -24, 24, .01f, 0);
+    add("osc_phase", "Oscillateur phase initiale", 0, 1, .001f, 0);
+    for (int i = 1; i <= 8; ++i) {
+        auto pre = "m" + juce::String(i) + "_";
+        add(pre + "light_kind", "Module leger (-1 autre)", -1, 23, 1, -1);
+        for (const auto& f : anks::lightFields)
+            add(pre + f.id, "Instance " + juce::String(i) + " " + f.label, f.min, f.max, f.step, f.initial,
+                f.skew);
+    }
+    for (int i = 0; i < 8; ++i) {
+        auto pre = "m" + juce::String(i + 1) + "_";
+        add(pre + "fx_kind", "FX rack (-1 autre)", -1, 24, 1, -1);
+        add(pre + "aw_a_kind", "Effet A", 0, 8, 1, 0);
+        add(pre + "aw_b_kind", "Effet B", 0, 8, 1, 0);
+        toggle(pre + "aw_a_on", "A actif", true);
+        toggle(pre + "aw_b_on", "B actif", true);
+        toggle(pre + "aw_reverse", "Ordre B A", false);
+        for (const auto& f : anks::fxFields)
+            add(pre + f.id, pre + f.label, f.min, f.max, f.step, f.initial);
+    }
+    for (int i = 0; i < 8; ++i)
+        add("macro" + juce::String(i + 1), "Macro " + juce::String(i + 1), 0, 1, .0001f, 0);
+    for (int i = 0; i < 6; ++i) {
+        auto pre = "loop" + juce::String(i + 1);
+        toggle(pre + "_mute", "Boucle muette", false);
+        toggle(pre + "_solo", "Boucle solo", false);
+    }
+    add("loop_level", "Niveau accompagnement dB", -36, 0, .1f, -12);
+    toggle("synth_mute", "Couper le synthe (boucles seules)", false);
+    return l;
+}
+void ModularProcessor::updateParameters() {
+    readRack();
+    auto& p = engine.parameters;
+    p.toneSource = toneEnabled->load() > .5f;
+    p.tonePreset = int(tonePresetPointer->load());
+    p.stereoSource = stereoPointer->load() > .5f;
+    p.noSource = noSourcePointer->load() > .5f;
+    p.polyphony = int(std::lround(polyphonyPointer->load()));
+    auto fm = [&](size_t i) {
+        return fmPointers[i]->load();
+    };
+    p.fm.enabled = fm(0) > .5f;
+    p.fm.ratio = fm(1);
+    p.fm.index = fm(2);
+    p.fm.feedback = fm(3);
+    p.fm.modAttack = fm(4);
+    p.fm.modDecay = fm(5);
+    p.fm.modSustain = fm(6);
+    p.fm.modRelease = fm(7);
+    p.fm.velocity = fm(8);
+    p.fm.ampDecay = fm(9);
+    p.fm.ampSustain = fm(10);
+    for (size_t i = 0; i < 2; ++i) {
+        auto get = [&](size_t j) {
+            return bodyPointers[i][j]->load();
+        };
+        auto& b = p.body[i];
+        b.decay = get(0);
+        b.brightness = get(1);
+        b.position = get(2);
+        b.detune = get(3);
+        b.levelDb = get(4);
+        b.enabled = get(5) > 0.5f;
+        b.odd = get(6) > 0.5f;
+    }
+    auto get = [&](size_t j) {
+        return sharedPointers[j]->load();
+    };
+    p.inputDb = get(0);
+    p.outputDb = get(1);
+    p.bodyMix = get(2);
+    p.balance = get(3);
+    p.cutoff = get(4);
+    p.driveDb = get(5);
+    p.attack = get(6);
+    p.release = get(7);
+    p.root = get(8);
+    p.filterOn = get(9) > 0.5f;
+    p.driveOn = get(10) > 0.5f;
+    p.bodiesOn = get(11) > 0.5f;
+    p.useSample = get(12) > 0.5f;
+    p.loop = get(13) > 0.5f;
+    p.route = int(get(14));
+    const int sourceMode = int(sourcePointers[0]->load());
+    p.morphSource = sourceMode == 1;
+    p.oscMorph = sourcePointers[1]->load();
+    p.oscTune = sourcePointers[2]->load();
+    p.oscPhase = sourcePointers[3]->load();
+    if (sourceMode >= 0) {
+        p.toneSource = false;
+        p.fm.enabled = false;
+        p.useSample = sourceMode == 0;
+        p.noSource = sourceMode == 0 && !source;
+    }
+}
+void ModularProcessor::editBodyParameter(size_t index, float value) {
+    if (index > 5)
+        return;
+    const char* ids[] = {"decay", "brightness", "position", "detune", "level", "odd"};
+    int mode = int(state.getRawParameterValue("edit")->load());
+    for (int b = 0; b < 2; ++b)
+        if (mode == 2 || mode == b) {
+            auto id = juce::String(b == 0 ? "a_" : "b_") + ids[index];
+            auto* p = state.getParameter(id);
+            p->beginChangeGesture();
+            p->setValueNotifyingHost(p->convertTo0to1(value));
+            p->endChangeGesture();
+        }
+}
+void ModularProcessor::setRouteOrder(const std::array<int, 3>& order) {
+    for (size_t i = 0; i < anks::routes.size(); ++i)
+        if (anks::routes[i] == order) {
+            auto* p = state.getParameter("route");
+            p->beginChangeGesture();
+            p->setValueNotifyingHost(p->convertTo0to1(float(i)));
+            p->endChangeGesture();
+            return;
+        }
+}
+void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuffer& midi) {
+    AudioBlockTimer timing{*this, out.getNumSamples(), audioRate};
+    juce::ScopedNoDenormals guard;
+    out.clear();
+    // Imports and restores never wait on the audio thread: a contended block is silent.
+    const juce::ScopedTryLock lock(getCallbackLock());
+    if (!lock.isLocked()) {
+        blockedCallbacks.fetch_add(1, std::memory_order_relaxed);
+        droppedBlock = true;
+        bounce.abort(anks::performance::BounceCapture::Interrupted);
+        midi.clear();
+        return;
+    }
+    synthMuted = synthMute->load() > .5f;
+    if (droppedBlock) {
+        engine.panic();
+        droppedBlock = false;
+    }
+    updateParameters();
+    // External transport still supplies tempo to effects when the audition line is stopped.
+    double bpm = 120, ppq = freePpq;
+    bool playing = true;
+    if (auto* playHead = getPlayHead())
+        if (auto pos = playHead->getPosition()) {
+            playing = pos->getIsPlaying();
+            if (auto tempo = pos->getBpm())
+                if (std::isfinite(*tempo) && *tempo > 0)
+                    bpm = *tempo;
+            if (auto beat = pos->getPpqPosition())
+                if (std::isfinite(*beat))
+                    ppq = *beat;
+        }
+    const bool linePlay = lineParams[0]->load() > .5f;
+    if (linePlay) {
+        bpm = lineParams[1]->load();
+        ppq = linePlayer.playPosition();
+        playing = true;
+    }
+    bounce.block(linePlay, double(lineParams[1]->load()), linePlayer.playPosition(), audioRate, synthMuted);
+    if (lineDirty.load()) {
+        const juce::SpinLock::ScopedTryLockType guard(lineLock);
+        if (guard.isLocked()) {
+            lineAudio = lineEdit;
+            lineDirty = false;
+        }
+    }
+    currentBpm.store(float(bpm));
+    engine.parameters.rack.clockRunning = playing;
+    engine.parameters.rack.bpm = bpm;
+    engine.parameters.rack.ppq = ppq;
+    processMacros(midi, linePlay, linePlayer.playPosition(), out.getNumSamples());
+    for (int i = 0; i < 6; ++i)
+        loopPlayer.set(i, loopFiles[i].sample.get(), loopMute[i]->load() > .5f, loopSolo[i]->load() > .5f,
+                       loopFiles[i].beats, loopFiles[i].offset);
+    loopPlayer.clock(bpm, linePlayer.playPosition());
+    loopGain = std::pow(10., loopLevel->load() / 20.);
+    freePpq += double(out.getNumSamples()) * bpm / (60 * audioRate);
+    engine.beginBlock();
+    int cursor = 0;
+    const auto& params = engine.parameters;
+    const bool oneShot = params.useSample && source && !params.toneSource && !params.fm.enabled &&
+                         !params.noSource && !params.loop;
+    const double sourceSeconds = oneShot ? double(source->mono.size()) / source->rate : 0.;
+    auto incoming = midi.begin();
+    // Small chunks bound the generated event storage, including unusually large host blocks.
+    for (int base = 0; base < out.getNumSamples(); base += 1024) {
+        const int count = juce::jmin(1024, out.getNumSamples() - base);
+        std::array<anks::simple::Event, 64> events{};
+        int used = 0, next = 0;
+        linePlayer.process(lineAudio, count, audioRate, bpm, linePlay, int(std::lround(params.root)),
+                           sourceSeconds, [&](anks::simple::Event e) {
+                               jassert(used < int(events.size()));
+                               if (used < int(events.size()))
+                                   events[size_t(used++)] = e;
+                           });
+        while ((incoming != midi.end() && (*incoming).samplePosition < base + count) || next < used) {
+            const bool external =
+                next == used ||
+                (incoming != midi.end() && (*incoming).samplePosition <= base + events[size_t(next)].offset);
+            const int pos =
+                juce::jlimit(cursor, out.getNumSamples(),
+                             external ? (*incoming).samplePosition : base + events[size_t(next)].offset);
+            render(out, cursor, pos);
+            cursor = pos;
+            if (external) {
+                handle((*incoming).getMessage());
+                ++incoming;
+            } else {
+                const auto& e = events[size_t(next++)];
+                if (e.velocity && !synthMuted)
+                    engine.noteOn(e.note, 16, e.velocity / 127., e.origin);
+                else if (!e.velocity)
+                    engine.noteOff(e.note, 16, e.origin);
+            }
+        }
+    }
+    lineCursor.store(linePlay ? linePlayer.currentStep() : -1);
+    while (incoming != midi.end()) {
+        const int pos = juce::jlimit(cursor, out.getNumSamples(), (*incoming).samplePosition);
+        render(out, cursor, pos);
+        cursor = pos;
+        handle((*incoming).getMessage());
+        ++incoming;
+    }
+    render(out, cursor, out.getNumSamples());
+    midi.clear();
+    activeVoiceCount.store(engine.activeVoices(), std::memory_order_relaxed);
+    float candidate = float(engine.peak), previous = meterPeak.load();
+    while (previous < candidate && !meterPeak.compare_exchange_weak(previous, candidate)) {
+    }
+    if (engine.clipped)
+        clipLatch.store(true);
+}
+void ModularProcessor::handle(const juce::MidiMessage& m) {
+    const int ch = m.getChannel();
+    if (ch < 1 || ch > 16)
+        return;
+    if (m.isNoteOn()) {
+        if (!synthMuted)
+            engine.noteOn(m.getNoteNumber(), ch, m.getFloatVelocity());
+    } else if (m.isNoteOff())
+        engine.noteOff(m.getNoteNumber(), ch);
+    else if (m.isPitchWheel())
+        engine.pitchBend(ch, (m.getPitchWheelValue() - 8192) / 8192.0 * 2);
+    else if (m.isController()) {
+        const juce::SpinLock::ScopedTryLockType guard(performanceLock);
+        bool mapped = false;
+        if (guard.isLocked())
+            for (auto& lane : macros)
+                if (lane.cc == m.getControllerNumber() && (lane.channel == 0 || lane.channel == ch))
+                    mapped = true;
+        if (!mapped)
+            engine.control(ch, m.getControllerNumber(), m.getControllerValue());
+    }
+}
+void ModularProcessor::render(juce::AudioBuffer<float>& out, int start, int end) {
+    for (int i = start; i < end; ++i) {
+        if (synthMuted)
+            synthGain = std::max(0., synthGain - 1. / (.005 * audioRate));
+        else {
+            synthGain = std::min(1., synthGain + 1. / (.005 * audioRate));
+            synthSleeping = false;
+        }
+        if (synthMuted && synthGain == 0 && !synthSleeping) {
+            engine.panic();
+            synthSleeping = true;
+        }
+        auto y = synthSleeping ? anks::Stereo{} : engine.nextStereo();
+        y.left *= synthGain;
+        y.right *= synthGain;
+        bounce.push(float(y.left), float(y.right), lineParams[0]->load() > .5f);
+        auto loops = loopPlayer.next(lineParams[0]->load() > .5f);
+        engine.peak = std::max({engine.peak, std::abs(y.left + loops.left * loopGain),
+                                std::abs(y.right + loops.right * loopGain)});
+        out.setSample(0, i, float(std::clamp(y.left + loops.left * loopGain, -1., 1.)));
+        out.setSample(1, i, float(std::clamp(y.right + loops.right * loopGain, -1., 1.)));
+    }
 }
 
-ModularProcessor::ModularProcessor():AudioProcessor(BusesProperties().withOutput("Output",juce::AudioChannelSet::stereo(),true)),state(*this,nullptr,"ANKS3",layout()){
- const char*bodyIds[]={"decay","brightness","position","detune","level","on","odd"};
- for(size_t i=0;i<2;++i)for(size_t j=0;j<7;++j)bodyPointers[i][j]=state.getRawParameterValue(juce::String(i==0?"a_":"b_")+bodyIds[j]);
- const char*ids[]={"input","output","mix","balance","cutoff","drive","attack","release","root","filter_on","drive_on","bodies_on","sample","loop","route"};
- for(size_t i=0;i<15;++i)sharedPointers[i]=state.getRawParameterValue(ids[i]);
- const char*fmIds[]={"fm_on","fm_ratio","fm_index","fm_feedback","fm_mod_attack","fm_mod_decay","fm_mod_sustain","fm_mod_release","fm_velocity","fm_amp_decay","fm_amp_sustain"};for(size_t i=0;i<fmPointers.size();++i)fmPointers[i]=state.getRawParameterValue(fmIds[i]);
- polyphonyPointer=state.getRawParameterValue("polyphony");rackEnabled=state.getRawParameterValue("rack_on");rackOrder=state.getRawParameterValue("rack_order");wavePointer=state.getRawParameterValue("waveform");noSourcePointer=state.getRawParameterValue("source_none");rackOrder8=state.getRawParameterValue("rack_order8");stereoPointer=state.getRawParameterValue("source_stereo");
- for(size_t i=0;i<8;++i){auto prefix="m"+juce::String(int(i+1))+"_";rackTypes[i]=state.getRawParameterValue(prefix+"type");rackKinds[i]=state.getRawParameterValue(prefix+"kind");surgeKinds[i]=state.getRawParameterValue(prefix+"surge_kind");for(size_t j=0;j<anks::rackFields.size();++j)rackPointers[i][j]=state.getRawParameterValue(prefix+anks::rackFields[j].id);}
-
- const char*sourceIds[]={"source_mode","osc_morph","osc_tune","osc_phase"};for(size_t i=0;i<4;++i)sourcePointers[i]=state.getRawParameterValue(sourceIds[i]);
- for(size_t i=0;i<8;++i){auto pre="m"+juce::String(int(i+1))+"_";lightKinds[i]=state.getRawParameterValue(pre+"light_kind");for(size_t j=0;j<anks::lightFields.size();++j)lightPointers[i][j]=state.getRawParameterValue(pre+anks::lightFields[j].id);}
- const char*lid[]={"line_play","line_bpm"};for(size_t i=0;i<2;++i)lineParams[i]=state.getRawParameterValue(lid[i]);
- toneEnabled=state.getRawParameterValue("tone_source");tonePresetPointer=state.getRawParameterValue("tone_preset");engine.setVoiceSources(toneBank.pointers());
- for(int i=0;i<8;++i){auto n=juce::String(i+1);macroPointers[i]=state.getRawParameterValue("macro"+n);const char*keys[]={"fx_kind","aw_a_kind","aw_b_kind","aw_a_on","aw_b_on","aw_reverse","aw_a1","aw_a2","aw_a3","aw_a4","aw_a5","aw_b1","aw_b2","aw_b3","aw_b4","aw_b5"};for(int j=0;j<16;++j)fxPointers[i][j]=state.getRawParameterValue("m"+n+"_"+keys[j]);}for(int i=0;i<6;++i){auto pre="loop"+juce::String(i+1);loopMute[i]=state.getRawParameterValue(pre+"_mute");loopSolo[i]=state.getRawParameterValue(pre+"_solo");}loopLevel=state.getRawParameterValue("loop_level");synthMute=state.getRawParameterValue("synth_mute");
- startTimerHz(20);
+juce::String ModularProcessor::decode(const juce::MemoryBlock& b, std::unique_ptr<anks::Sample>& s) {
+    return anks::decodeSample(b, s);
 }
-void ModularProcessor::prepareToPlay(double sr,int){bounce.abort(anks::performance::BounceCapture::Interrupted);synthMuted=synthMute->load()>.5f;synthSleeping=synthMuted;synthGain=synthMuted?0:1;activeVoiceCount.store(0);audioLoad.store(0);audioLoadPeak.store(0);lateCallbacks.store(0);blockedCallbacks.store(0);freePpq=0;audioRate=sr;linePlayer.reset();lineCursor=-1;lineDirty=true;controlSeconds=0;loopPlayer.prepare(sr);updateParameters();updateLatency();toneBank.prepare(sr);engine.prepare(sr);for(int i=0;i<8;++i)if(moduleType(i)==24)fxPrepared[i]=true;}
-juce::AudioProcessorEditor*ModularProcessor::createEditor(){return new RackEditor(*this);}
-juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout(){
- juce::AudioProcessorValueTreeState::ParameterLayout l;
- auto add=[&](const juce::String&id,const juce::String&name,float a,float b,float step,float def,float skew=1){l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{id,1},name,juce::NormalisableRange<float>(a,b,step,skew),def));};
- auto toggle=[&](const juce::String&id,const juce::String&name,bool def){l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id,1},name,def));};
- for(int i=0;i<2;++i){const juce::String prefix=i==0?"a_":"b_",title=i==0?"Corps A ":"Corps B ";
-  add(prefix+"decay",title+"resonance",0.05f,8,0.01f,i==0?1.5f:2.5f,0.4f);
-  add(prefix+"brightness",title+"brillance",0.05f,1,0.001f,i==0?0.8f:0.55f);
-  add(prefix+"position",title+"position",0.02f,0.48f,0.001f,i==0?0.2f:0.31f);
-  add(prefix+"detune",title+"accord cents",-1200,1200,0.1f,i==0?0:7);
-  add(prefix+"level",title+"niveau dB",-24,12,0.1f,0);
-  toggle(prefix+"on",title+"actif",true);toggle(prefix+"odd",title+"impair",false);
- }
- add("input","Entree dB",-24,24,0.1f,0);add("output","Sortie dB",-24,24,0.1f,0);
- add("mix","Source / corps",0,1,0.001f,0.8f);add("balance","Balance A / B",0,1,0.001f,0.5f);
- add("cutoff","Filtre Hz",30,18000,1,6000,0.25f);add("drive","Saturation dB",0,24,0.1f,6);
- add("attack","Attaque s",0,1,0.001f,0,0.3f);add("release","Relachement s",0.01f,4,0.001f,0.3f,0.4f);
- add("root","Note racine MIDI",0,127,1,60);
- toggle("filter_on","Filtre actif",false);toggle("drive_on","Saturation active",false);toggle("bodies_on","Bloc corps actif",true);
- toggle("sample","Utiliser audio importe",false);toggle("loop","Boucle fichier entier",false);
- l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"route",1},"Trajet",juce::StringArray{"Filtre > Saturation > Corps","Filtre > Corps > Saturation","Saturation > Filtre > Corps","Saturation > Corps > Filtre","Corps > Filtre > Saturation","Corps > Saturation > Filtre"},0));
- l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"edit",1},"Edition A B lies",juce::StringArray{"A","B","A+B lies"},0));
- // Inert legacy parameter slots preserve the indices of existing Live mappings.
- // None of these parameters are read by the audio callback.
- toggle("seq_on","Seq actif",false);toggle("seq_run","Seq lecture interne",false);
- l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"seq_clock",1},"Seq horloge",juce::StringArray{"Hote","Interne"},0));
- add("seq_bpm","Seq tempo interne BPM",30,300,0.1f,120);add("seq_length","Seq longueur",1,16,1,16);
- l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"seq_division",1},"Seq resolution",juce::StringArray{"1/4","1/8","1/16","1/32"},2));add("seq_channel","Seq canal MIDI",1,16,1,1);
- const int notes[]={36,36,43,36,39,36,46,43,36,48,43,36,39,46,43,34};
- for(int i=0;i<16;++i){juce::String prefix="seq_"+juce::String(i+1).paddedLeft('0',2)+"_",title="Seq "+juce::String(i+1)+" ";toggle(prefix+"on",title+"actif",i%2==0||i==3);add(prefix+"note",title+"note MIDI",0,127,1,float(notes[i]));add(prefix+"velocity",title+"velocite",1,127,1,i%4==0?110.f:85.f);add(prefix+"gate",title+"duree %",5,100,1,60);}
- toggle("rack_on","Architecture rack active",true);
- juce::StringArray orders;for(size_t n=0;n<720;++n){auto&o=anks::rackOrders()[n];orders.add(juce::String(o[0]+1)+" > "+juce::String(o[1]+1)+" > "+juce::String(o[2]+1)+" > "+juce::String(o[3]+1)+" > "+juce::String(o[4]+1)+" > "+juce::String(o[5]+1));}
- l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"rack_order",1},"Ordre instances rack",orders,0));
- l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"waveform",1},"Onde interne",juce::StringArray{"Impact","Sinus","Triangle","Dent de scie","Carre"},0));
- for(int i=0;i<4;++i){auto prefix="m"+juce::String(i+1)+"_",title="Instance "+juce::String(i+1)+" ";l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{prefix+"type",1},title+"module",juce::StringArray{"Vide","Double corps","Filtre / EQ","Saturation","Granulaire","Delay","Chorus","Decalage de frequence","Freeze spectral","Semi-modulaire","Ring mod","Bitcrusher","Phaser","Peigne / Comb"},i==0?1:0));for(size_t j=0;j<50;++j){auto&f=anks::rackFields[j];add(prefix+f.id,title+f.label,f.min,f.max,f.step,f.initial,f.skew);}}
- for(int i=0;i<4;++i)add("m"+juce::String(i+1)+"_disto_mode","Instance "+juce::String(i+1)+" type disto",0,2,1,0);
- for(int i=0;i<4;++i)for(size_t j=51;j<70;++j){auto&f=anks::rackFields[j];add("m"+juce::String(i+1)+"_"+f.id,"Instance "+juce::String(i+1)+" "+f.label,f.min,f.max,f.step,f.initial,f.skew);}
-
- add("fm_on","Source FM active",0.0f,1.0f,1.0f,0.0f,1.0f);
- add("fm_ratio","FM rapport",0.125f,16.0f,0.001f,2.0f,1.0f);
- add("fm_index","FM intensite",0.0f,12.0f,0.001f,2.0f,1.0f);
- add("fm_feedback","FM feedback",0.0f,0.95f,0.001f,0.0f,1.0f);
- add("fm_mod_attack","FM modulation attaque s",0.001f,2.0f,0.001f,0.005f,0.4f);
- add("fm_mod_decay","FM modulation declin s",0.005f,8.0f,0.001f,0.6f,0.4f);
- add("fm_mod_sustain","FM modulation maintien",0.0f,1.0f,0.001f,0.0f,1.0f);
- add("fm_mod_release","FM modulation relachement s",0.005f,8.0f,0.001f,0.3f,0.4f);
- add("fm_velocity","FM sensibilite velocite",0.0f,1.0f,0.001f,0.5f,1.0f);
- add("fm_amp_decay","FM volume declin s",0.005f,8.0f,0.001f,0.5f,0.4f);
- add("fm_amp_sustain","FM volume maintien",0.0f,1.0f,0.001f,1.0f,1.0f);
- for(int i=4;i<6;++i){auto prefix="m"+juce::String(i+1)+"_",title="Instance "+juce::String(i+1)+" ";l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{prefix+"type",1},title+"module",juce::StringArray{"Vide","Double corps","Filtre / EQ","Saturation","Granulaire","Delay","Chorus","Decalage de frequence","Freeze spectral","Semi-modulaire","Ring mod","Bitcrusher","Phaser","Peigne / Comb"},0));for(size_t j=0;j<70;++j){auto&f=anks::rackFields[j];add(prefix+f.id,title+f.label,f.min,f.max,f.step,f.initial,f.skew);}}
- for(int i=0;i<6;++i)for(size_t j=70;j<74;++j){auto&f=anks::rackFields[j];add("m"+juce::String(i+1)+"_"+f.id,"Instance "+juce::String(i+1)+" "+f.label,f.min,f.max,f.step,f.initial,f.skew);}
- l.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{"polyphony",1},"Polyphonie",1,16,8));
- // New controls are appended after polyphony: every pre-1.5 parameter index is stable.
- for(int i=0;i<6;++i)for(size_t j=74;j<103;++j){auto&f=anks::rackFields[j];add("m"+juce::String(i+1)+"_"+f.id,"Instance "+juce::String(i+1)+" "+f.label,f.min,f.max,f.step,f.initial,f.skew);}
- // 1.6 additions follow every existing parameter; legacy ranges remain intact.
- toggle("source_none","Aucune source externe",false);
- add("rack_order8","Ordre huit modules (-1 ancien)",-1,40319,1,-1);
- for(int i=0;i<8;++i){auto prefix="m"+juce::String(i+1)+"_",title="Instance "+juce::String(i+1)+" ";
-  if(i>=6){l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{prefix+"type",1},title+"module",juce::StringArray{"Vide","Double corps","Filtre / EQ","Saturation","Granulaire","Delay","Chorus","Decalage de frequence","Freeze spectral","Semi-modulaire","Ring mod","Bitcrusher","Phaser","Peigne / Comb"},0));for(size_t j=0;j<103;++j){auto&f=anks::rackFields[j];add(prefix+f.id,title+f.label,f.min,f.max,f.step,f.initial,f.skew);}}
-  add(prefix+"kind",title+"type etendu (-1 ancien)",-1,15,1,-1);
-  for(size_t j=103;j<113;++j){auto&f=anks::rackFields[j];add(prefix+f.id,title+f.label,f.min,f.max,f.step,f.initial,f.skew);}
- }
- for(int i=0;i<8;++i){auto pre="m"+juce::String(i+1)+"_";add(pre+"surge_kind","Type Surge (-1 autre)",-1,19,1,-1);for(size_t j=113;j<134;++j){auto&f=anks::rackFields[j];add(pre+f.id,pre+f.label,f.min,f.max,f.step,f.initial,f.skew);}}
- // 1.8: append only. Old state/recipes explicitly restore compatibility defaults.
- toggle("source_stereo","Preserver stereo WAV",true);
- for(int i=0;i<8;++i)for(size_t j=134;j<anks::rackFields.size();++j){auto&f=anks::rackFields[j];auto pre="m"+juce::String(i+1)+"_";add(pre+f.id,"Instance "+juce::String(i+1)+" "+f.label,f.min,f.max,f.step,f.initial,f.skew);}
- toggle("line_play","Sequence lecture",false);toggle("line_host","Ancien suivi hote (inactif)",true);add("line_bpm","Sequence tempo",20,400,.01f,120);toggle("line_fill","Ancien Fill (inactif)",false);
- toggle("tone_source","Source TONE experimentale",false);add("tone_preset","Preset TONE essai",0,5,1,0);
- add("source_mode","Source (-1 ancien, 0 WAV, 1 morph)",-1,1,1,0);add("osc_morph","Balayage des formes",0,1,.0001f,0);add("osc_tune","Oscillateur accord demi-tons",-24,24,.01f,0);add("osc_phase","Oscillateur phase initiale",0,1,.001f,0);
- for(int i=1;i<=8;++i){auto pre="m"+juce::String(i)+"_";add(pre+"light_kind","Module leger (-1 autre)",-1,23,1,-1);for(const auto&f:anks::lightFields)add(pre+f.id,"Instance "+juce::String(i)+" "+f.label,f.min,f.max,f.step,f.initial,f.skew);}
- for(int i=0;i<8;++i){auto pre="m"+juce::String(i+1)+"_";add(pre+"fx_kind","FX rack (-1 autre)",-1,24,1,-1);add(pre+"aw_a_kind","Effet A",0,8,1,0);add(pre+"aw_b_kind","Effet B",0,8,1,0);toggle(pre+"aw_a_on","A actif",true);toggle(pre+"aw_b_on","B actif",true);toggle(pre+"aw_reverse","Ordre B A",false);for(const auto&f:anks::fxFields)add(pre+f.id,pre+f.label,f.min,f.max,f.step,f.initial);}
- for(int i=0;i<8;++i)add("macro"+juce::String(i+1),"Macro "+juce::String(i+1),0,1,.0001f,0);for(int i=0;i<6;++i){auto pre="loop"+juce::String(i+1);toggle(pre+"_mute","Boucle muette",false);toggle(pre+"_solo","Boucle solo",false);}add("loop_level","Niveau accompagnement dB",-36,0,.1f,-12);
- toggle("synth_mute","Couper le synthe (boucles seules)",false);
- return l;
+juce::String ModularProcessor::loadSample(const juce::File& file) {
+    if (!file.existsAsFile())
+        return "Fichier absent.";
+    if (file.getSize() > 16 * 1024 * 1024)
+        return "Fichier superieur a 16 Mo.";
+    juce::MemoryBlock bytes;
+    if (!file.loadFileAsData(bytes))
+        return "Lecture impossible.";
+    return loadSampleBytes(std::move(bytes), file.getFileName());
 }
-void ModularProcessor::updateParameters(){
- readRack();auto&p=engine.parameters;p.toneSource=toneEnabled->load()>.5f;p.tonePreset=int(tonePresetPointer->load());p.stereoSource=stereoPointer->load()>.5f;p.noSource=noSourcePointer->load()>.5f;p.polyphony=int(std::lround(polyphonyPointer->load()));
- auto fm=[&](size_t i){return fmPointers[i]->load();};p.fm.enabled=fm(0)>.5f;p.fm.ratio=fm(1);p.fm.index=fm(2);p.fm.feedback=fm(3);p.fm.modAttack=fm(4);p.fm.modDecay=fm(5);p.fm.modSustain=fm(6);p.fm.modRelease=fm(7);p.fm.velocity=fm(8);p.fm.ampDecay=fm(9);p.fm.ampSustain=fm(10);
- for(size_t i=0;i<2;++i){auto get=[&](size_t j){return bodyPointers[i][j]->load();};auto&b=p.body[i];b.decay=get(0);b.brightness=get(1);b.position=get(2);b.detune=get(3);b.levelDb=get(4);b.enabled=get(5)>0.5f;b.odd=get(6)>0.5f;}
- auto get=[&](size_t j){return sharedPointers[j]->load();};p.inputDb=get(0);p.outputDb=get(1);p.bodyMix=get(2);p.balance=get(3);p.cutoff=get(4);p.driveDb=get(5);p.attack=get(6);p.release=get(7);p.root=get(8);p.filterOn=get(9)>0.5f;p.driveOn=get(10)>0.5f;p.bodiesOn=get(11)>0.5f;p.useSample=get(12)>0.5f;p.loop=get(13)>0.5f;p.route=int(get(14));
- const int sourceMode=int(sourcePointers[0]->load());p.morphSource=sourceMode==1;p.oscMorph=sourcePointers[1]->load();p.oscTune=sourcePointers[2]->load();p.oscPhase=sourcePointers[3]->load();if(sourceMode>=0){p.toneSource=false;p.fm.enabled=false;p.useSample=sourceMode==0;p.noSource=sourceMode==0&&!source;}
-
+juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes, const juce::String& name) {
+    std::unique_ptr<anks::Sample> s;
+    auto error = decode(bytes, s);
+    if (error.isNotEmpty())
+        return error;
+    {
+        const juce::ScopedLock lock(getCallbackLock());
+        const juce::ScopedLock metadataLock(sampleStateLock);
+        bounce.abort(anks::performance::BounceCapture::Interrupted);
+        engine.panic();
+        source = std::move(s);
+        hasWaveSource.store(source != nullptr);
+        engine.sample = source.get();
+        sourceBytes = std::move(bytes);
+        sourceName = name;
+        linePlayer.reset();
+        loopPlayer.reset();
+        lineCursor = -1;
+    }
+    state.getParameter("source_mode")
+        ->setValueNotifyingHost(state.getParameter("source_mode")->convertTo0to1(0));
+    state.getParameter("tone_source")->setValueNotifyingHost(0);
+    state.getParameter("source_none")->setValueNotifyingHost(0);
+    state.getParameter("fm_on")->setValueNotifyingHost(0);
+    state.getParameter("sample")->setValueNotifyingHost(1);
+    return {};
 }
-void ModularProcessor::editBodyParameter(size_t index,float value){
- if(index>5)return;
- const char*ids[]={"decay","brightness","position","detune","level","odd"};int mode=int(state.getRawParameterValue("edit")->load());
- for(int b=0;b<2;++b)if(mode==2||mode==b){auto id=juce::String(b==0?"a_":"b_")+ids[index];auto*p=state.getParameter(id);p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();}
+juce::String ModularProcessor::sampleLabel() {
+    const juce::ScopedLock lock(sampleStateLock);
+    return sourceName;
 }
-void ModularProcessor::setRouteOrder(const std::array<int,3>&order){for(size_t i=0;i<anks::routes.size();++i)if(anks::routes[i]==order){auto*p=state.getParameter("route");p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(float(i)));p->endChangeGesture();return;}}
-void ModularProcessor::processBlock(juce::AudioBuffer<float>&out,juce::MidiBuffer&midi){
- AudioBlockTimer timing{*this,out.getNumSamples(),audioRate};
- juce::ScopedNoDenormals guard;out.clear();
- // Imports and restores never wait on the audio thread: a contended block is silent.
- const juce::ScopedTryLock lock(getCallbackLock());if(!lock.isLocked()){blockedCallbacks.fetch_add(1,std::memory_order_relaxed);droppedBlock=true;bounce.abort(anks::performance::BounceCapture::Interrupted);midi.clear();return;}
- synthMuted=synthMute->load()>.5f;
- if(droppedBlock){engine.panic();droppedBlock=false;}
- updateParameters();
- // External transport still supplies tempo to effects when the audition line is stopped.
- double bpm=120,ppq=freePpq;bool playing=true;
- if(auto*playHead=getPlayHead())if(auto pos=playHead->getPosition()){
-  playing=pos->getIsPlaying();if(auto tempo=pos->getBpm())if(std::isfinite(*tempo)&&*tempo>0)bpm=*tempo;
-  if(auto beat=pos->getPpqPosition())if(std::isfinite(*beat))ppq=*beat;
- }
- const bool linePlay=lineParams[0]->load()>.5f;
- if(linePlay){bpm=lineParams[1]->load();ppq=linePlayer.playPosition();playing=true;}
- bounce.block(linePlay,double(lineParams[1]->load()),linePlayer.playPosition(),audioRate,synthMuted);
- if(lineDirty.load()){const juce::SpinLock::ScopedTryLockType guard(lineLock);if(guard.isLocked()){lineAudio=lineEdit;lineDirty=false;}}
- currentBpm.store(float(bpm));engine.parameters.rack.clockRunning=playing;engine.parameters.rack.bpm=bpm;engine.parameters.rack.ppq=ppq;
- processMacros(midi,linePlay,linePlayer.playPosition(),out.getNumSamples());for(int i=0;i<6;++i)loopPlayer.set(i,loopFiles[i].sample.get(),loopMute[i]->load()>.5f,loopSolo[i]->load()>.5f,loopFiles[i].beats,loopFiles[i].offset);loopPlayer.clock(bpm,linePlayer.playPosition());loopGain=std::pow(10.,loopLevel->load()/20.);
- freePpq+=double(out.getNumSamples())*bpm/(60*audioRate);engine.beginBlock();int cursor=0;
- const auto&params=engine.parameters;
- const bool oneShot=params.useSample&&source&&!params.toneSource&&!params.fm.enabled&&!params.noSource&&!params.loop;
- const double sourceSeconds=oneShot?double(source->mono.size())/source->rate:0.;
- auto incoming=midi.begin();
- // Small chunks bound the generated event storage, including unusually large host blocks.
- for(int base=0;base<out.getNumSamples();base+=1024){const int count=juce::jmin(1024,out.getNumSamples()-base);std::array<anks::simple::Event,64>events{};int used=0,next=0;
-  linePlayer.process(lineAudio,count,audioRate,bpm,linePlay,int(std::lround(params.root)),sourceSeconds,[&](anks::simple::Event e){jassert(used<int(events.size()));if(used<int(events.size()))events[size_t(used++)]=e;});
-  while((incoming!=midi.end()&&(*incoming).samplePosition<base+count)||next<used){
-   const bool external=next==used||(incoming!=midi.end()&&(*incoming).samplePosition<=base+events[size_t(next)].offset);
-   const int pos=juce::jlimit(cursor,out.getNumSamples(),external?(*incoming).samplePosition:base+events[size_t(next)].offset);render(out,cursor,pos);cursor=pos;
-   if(external){handle((*incoming).getMessage());++incoming;}else{const auto&e=events[size_t(next++)];if(e.velocity&&!synthMuted)engine.noteOn(e.note,16,e.velocity/127.,e.origin);else if(!e.velocity)engine.noteOff(e.note,16,e.origin);}
-  }
- }
- lineCursor.store(linePlay?linePlayer.currentStep():-1);
- while(incoming!=midi.end()){const int pos=juce::jlimit(cursor,out.getNumSamples(),(*incoming).samplePosition);render(out,cursor,pos);cursor=pos;handle((*incoming).getMessage());++incoming;}
- render(out,cursor,out.getNumSamples());midi.clear();activeVoiceCount.store(engine.activeVoices(),std::memory_order_relaxed);
- float candidate=float(engine.peak),previous=meterPeak.load();while(previous<candidate&&!meterPeak.compare_exchange_weak(previous,candidate)){}if(engine.clipped)clipLatch.store(true);
+void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
+    auto snapshot = state.copyState();
+    for (int i = 0; i < 8; ++i)
+        if ((midiVersion[size_t(i)].load() != midiApplied[size_t(i)].load()))
+            snapshot.getChildWithProperty("id", "macro" + juce::String(i + 1))
+                .setProperty("value", midiValues[size_t(i)].load(), nullptr);
+    auto oldLine = snapshot.getChildWithName("LINE_SEQUENCE");
+    if (oldLine.isValid())
+        snapshot.removeChild(oldLine, nullptr);
+    auto simple = snapshot.getChildWithName("SIMPLE_SEQUENCE");
+    if (simple.isValid())
+        snapshot.removeChild(simple, nullptr);
+    snapshot.addChild(saveLine(), -1, nullptr);
+    auto perf = snapshot.getChildWithName("PERFORMANCE");
+    if (perf.isValid())
+        snapshot.removeChild(perf, nullptr);
+    snapshot.addChild(savePerformance(), -1, nullptr);
+    snapshot.setProperty("anksSuiteSchema", 14, nullptr);
+    snapshot.setProperty("instrumentVersion", "1.11.4", nullptr);
+    {
+        const juce::ScopedLock lock(sampleStateLock);
+        snapshot.setProperty("sourceName", sourceName, nullptr);
+        snapshot.setProperty("audioBase64",
+                             sourceBytes.getSize() > 0 ? sourceBytes.toBase64Encoding() : juce::String{},
+                             nullptr);
+    }
+    auto xml = snapshot.createXml();
+    copyXmlToBinary(*xml, dest);
 }
-void ModularProcessor::handle(const juce::MidiMessage&m){
- const int ch=m.getChannel();if(ch<1||ch>16)return;
- if(m.isNoteOn()){if(!synthMuted)engine.noteOn(m.getNoteNumber(),ch,m.getFloatVelocity());}
- else if(m.isNoteOff())engine.noteOff(m.getNoteNumber(),ch);
- else if(m.isPitchWheel())engine.pitchBend(ch,(m.getPitchWheelValue()-8192)/8192.0*2);
- else if(m.isController()){const juce::SpinLock::ScopedTryLockType guard(performanceLock);bool mapped=false;if(guard.isLocked())for(auto&lane:macros)if(lane.cc==m.getControllerNumber()&&(lane.channel==0||lane.channel==ch))mapped=true;if(!mapped)engine.control(ch,m.getControllerNumber(),m.getControllerValue());}
+void ModularProcessor::setStateInformation(const void* data, int size) {
+    restoreState(data, size);
 }
-void ModularProcessor::render(juce::AudioBuffer<float>&out,int start,int end){for(int i=start;i<end;++i){if(synthMuted)synthGain=std::max(0.,synthGain-1./(.005*audioRate));else{synthGain=std::min(1.,synthGain+1./(.005*audioRate));synthSleeping=false;}if(synthMuted&&synthGain==0&&!synthSleeping){engine.panic();synthSleeping=true;}auto y=synthSleeping?anks::Stereo{}:engine.nextStereo();y.left*=synthGain;y.right*=synthGain;bounce.push(float(y.left),float(y.right),lineParams[0]->load()>.5f);auto loops=loopPlayer.next(lineParams[0]->load()>.5f);engine.peak=std::max({engine.peak,std::abs(y.left+loops.left*loopGain),std::abs(y.right+loops.right*loopGain)});out.setSample(0,i,float(std::clamp(y.left+loops.left*loopGain,-1.,1.)));out.setSample(1,i,float(std::clamp(y.right+loops.right*loopGain,-1.,1.)));}}
-
-juce::String ModularProcessor::decode(const juce::MemoryBlock& b,std::unique_ptr<anks::Sample>& s){return anks::decodeSample(b,s);}
-juce::String ModularProcessor::loadSample(const juce::File&file){
- if(!file.existsAsFile())return "Fichier absent.";
- if(file.getSize()>16*1024*1024)return "Fichier superieur a 16 Mo.";
- juce::MemoryBlock bytes;if(!file.loadFileAsData(bytes))return "Lecture impossible.";
- return loadSampleBytes(std::move(bytes),file.getFileName());
+bool ModularProcessor::restoreState(const void* data, int size) {
+    // Limit allocations from corrupt host state before parsing.
+    if (size <= 0 || size > 320 * 1024 * 1024)
+        return false;
+    auto xml = getXmlFromBinary(data, size);
+    if (!xml || !xml->hasTagName("ANKS3"))
+        return false;
+    auto tree = juce::ValueTree::fromXml(*xml);
+    juce::MemoryBlock bytes;
+    std::unique_ptr<anks::Sample> s;
+    const auto encoded = tree.getProperty("audioBase64").toString();
+    if (encoded.isNotEmpty() &&
+        (!bytes.fromBase64Encoding(encoded) || (bytes.getSize() > 0 && decode(bytes, s).isNotEmpty())))
+        return false;
+    // Append missing new parameters; a legacy state always retains the classic motor.
+    for (auto* param : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param))
+            if (!tree.getChildWithProperty("id", ranged->paramID).isValid()) {
+                juce::ValueTree v("PARAM");
+                v.setProperty("id", ranged->paramID, nullptr);
+                v.setProperty("value",
+                              (ranged->paramID == "source_stereo" || ranged->paramID.endsWith("_dsp_v2") ||
+                               ranged->paramID.endsWith("_grain_mode"))
+                                  ? 0.f
+                              : ranged->paramID == "source_mode" ? -1.f
+                              : ranged->paramID == "rack_on"     ? 0.f
+                              : ranged->paramID == "polyphony"
+                                  ? 16.f
+                                  : ranged->convertFrom0to1(ranged->getDefaultValue()),
+                              nullptr);
+                tree.addChild(v, -1, nullptr);
+            }
+    const auto simple = tree.getChildWithName("SIMPLE_SEQUENCE");
+    if (!simple.isValid()) {
+        auto play = tree.getChildWithProperty("id", "line_play");
+        play.setProperty("value", 0.f, nullptr);
+    }
+    auto oldLine = tree.getChildWithName("LINE_SEQUENCE");
+    if (oldLine.isValid())
+        tree.removeChild(oldLine, nullptr);
+    if (!restorePerformance(tree.getChildWithName("PERFORMANCE"),
+                            double(tree.getChildWithProperty("id", "line_bpm").getProperty("value", 120))))
+        return false;
+    const juce::ScopedLock lock(getCallbackLock());
+    const juce::ScopedLock metadataLock(sampleStateLock);
+    bounce.abort(anks::performance::BounceCapture::Interrupted);
+    engine.panic();
+    source = std::move(s);
+    hasWaveSource.store(source != nullptr);
+    engine.sample = source.get();
+    freePpq = 0;
+    sourceBytes = std::move(bytes);
+    sourceName = tree.getProperty("sourceName", "Importer un WAV pour commencer").toString();
+    tree.removeProperty("audioBase64", nullptr);
+    tree.removeProperty("sourceName", nullptr);
+    state.replaceState(tree);
+    restoreLine(simple);
+    linePlayer.reset();
+    prepareFxBanks();
+    return true;
 }
-juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes,const juce::String&name){
- std::unique_ptr<anks::Sample>s;auto error=decode(bytes,s);if(error.isNotEmpty())return error;
- {const juce::ScopedLock lock(getCallbackLock());const juce::ScopedLock metadataLock(sampleStateLock);bounce.abort(anks::performance::BounceCapture::Interrupted);engine.panic();source=std::move(s);hasWaveSource.store(source!=nullptr);engine.sample=source.get();sourceBytes=std::move(bytes);sourceName=name;linePlayer.reset();loopPlayer.reset();lineCursor=-1;}
- state.getParameter("source_mode")->setValueNotifyingHost(state.getParameter("source_mode")->convertTo0to1(0));state.getParameter("tone_source")->setValueNotifyingHost(0);state.getParameter("source_none")->setValueNotifyingHost(0);state.getParameter("fm_on")->setValueNotifyingHost(0);state.getParameter("sample")->setValueNotifyingHost(1);return {};
+bool ModularProcessor::savePreset(const juce::File& file) {
+    juce::MemoryBlock data;
+    getStateInformation(data);
+    return file.replaceWithData(data.getData(), data.getSize());
 }
-juce::String ModularProcessor::sampleLabel(){const juce::ScopedLock lock(sampleStateLock);return sourceName;}
-void ModularProcessor::getStateInformation(juce::MemoryBlock&dest){
- auto snapshot=state.copyState();for(int i=0;i<8;++i)if((midiVersion[size_t(i)].load()!=midiApplied[size_t(i)].load()))snapshot.getChildWithProperty("id","macro"+juce::String(i+1)).setProperty("value",midiValues[size_t(i)].load(),nullptr);auto oldLine=snapshot.getChildWithName("LINE_SEQUENCE");if(oldLine.isValid())snapshot.removeChild(oldLine,nullptr);auto simple=snapshot.getChildWithName("SIMPLE_SEQUENCE");if(simple.isValid())snapshot.removeChild(simple,nullptr);snapshot.addChild(saveLine(),-1,nullptr);auto perf=snapshot.getChildWithName("PERFORMANCE");if(perf.isValid())snapshot.removeChild(perf,nullptr);snapshot.addChild(savePerformance(),-1,nullptr);snapshot.setProperty("anksSuiteSchema",14,nullptr);snapshot.setProperty("instrumentVersion","1.11.4",nullptr);{const juce::ScopedLock lock(sampleStateLock);snapshot.setProperty("sourceName",sourceName,nullptr);snapshot.setProperty("audioBase64",sourceBytes.getSize()>0?sourceBytes.toBase64Encoding():juce::String{},nullptr);}
- auto xml=snapshot.createXml();copyXmlToBinary(*xml,dest);
+bool ModularProcessor::loadPreset(const juce::File& file) {
+    if (file.getSize() > 320 * 1024 * 1024)
+        return false;
+    juce::MemoryBlock data;
+    if (!file.loadFileAsData(data))
+        return false;
+    return restoreState(data.getData(), int(data.getSize()));
 }
-void ModularProcessor::setStateInformation(const void*data,int size){restoreState(data,size);}
-bool ModularProcessor::restoreState(const void*data,int size){
- // Limit allocations from corrupt host state before parsing.
- if(size<=0||size>320*1024*1024)return false;
- auto xml=getXmlFromBinary(data,size);if(!xml||!xml->hasTagName("ANKS3"))return false;
- auto tree=juce::ValueTree::fromXml(*xml);juce::MemoryBlock bytes;std::unique_ptr<anks::Sample>s;
- const auto encoded=tree.getProperty("audioBase64").toString();
- if(encoded.isNotEmpty()&&(!bytes.fromBase64Encoding(encoded)||(bytes.getSize()>0&&decode(bytes,s).isNotEmpty())))return false;
- // Append missing new parameters; a legacy state always retains the classic motor.
- for(auto*param:getParameters())if(auto*ranged=dynamic_cast<juce::RangedAudioParameter*>(param))if(!tree.getChildWithProperty("id",ranged->paramID).isValid()){juce::ValueTree v("PARAM");v.setProperty("id",ranged->paramID,nullptr);v.setProperty("value",(ranged->paramID=="source_stereo"||ranged->paramID.endsWith("_dsp_v2")||ranged->paramID.endsWith("_grain_mode"))?0.f:ranged->paramID=="source_mode"?-1.f:ranged->paramID=="rack_on"?0.f:ranged->paramID=="polyphony"?16.f:ranged->convertFrom0to1(ranged->getDefaultValue()),nullptr);tree.addChild(v,-1,nullptr);}
- const auto simple=tree.getChildWithName("SIMPLE_SEQUENCE");if(!simple.isValid()){auto play=tree.getChildWithProperty("id","line_play");play.setProperty("value",0.f,nullptr);}auto oldLine=tree.getChildWithName("LINE_SEQUENCE");if(oldLine.isValid())tree.removeChild(oldLine,nullptr);
- if(!restorePerformance(tree.getChildWithName("PERFORMANCE"),double(tree.getChildWithProperty("id","line_bpm").getProperty("value",120))))return false;
- const juce::ScopedLock lock(getCallbackLock());const juce::ScopedLock metadataLock(sampleStateLock);bounce.abort(anks::performance::BounceCapture::Interrupted);engine.panic();source=std::move(s);hasWaveSource.store(source!=nullptr);engine.sample=source.get();freePpq=0;sourceBytes=std::move(bytes);sourceName=tree.getProperty("sourceName","Importer un WAV pour commencer").toString();tree.removeProperty("audioBase64",nullptr);tree.removeProperty("sourceName",nullptr);state.replaceState(tree);restoreLine(simple);linePlayer.reset();prepareFxBanks();return true;
-}
-bool ModularProcessor::savePreset(const juce::File&file){juce::MemoryBlock data;getStateInformation(data);return file.replaceWithData(data.getData(),data.getSize());}
-bool ModularProcessor::loadPreset(const juce::File&file){if(file.getSize()>320*1024*1024)return false;juce::MemoryBlock data;if(!file.loadFileAsData(data))return false;return restoreState(data.getData(),int(data.getSize()));}
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new ModularProcessor;}
-
-void ModularProcessor::readRack(){
- auto&r=engine.parameters.rack;r.enabled=rackEnabled->load()>.5f;r.order=rackOrderIndex();engine.parameters.waveform=int(wavePointer->load());
- for(size_t i=0;i<8;++i){auto&p=r.modules[i];p.type=moduleType(int(i));if(p.type==24){auto&f=fxPointers[i];p.fx.kind={int(f[1]->load()),int(f[2]->load())};p.fx.on={f[3]->load()>.5f,f[4]->load()>.5f};p.fx.reverse=f[5]->load()>.5f;for(int side=0;side<2;++side)for(int n=0;n<5;++n)p.fx.value[side][n]=f[size_t(6+side*5+n)]->load();}if(anks::isLight(p.type))for(size_t j=0;j<anks::lightFields.size();++j)if(anks::lightFields[j].group==p.type)p.light.v[j]=lightPointers[i][j]->load();auto v=[&](size_t n){return rackPointers[i][n]->load();};
-  p.on=v(0)>.5f;p.fxFrequency=v(70);p.fxFeedback=v(71);p.fxBits=v(72);p.fxHold=v(73);
-  p.fineHz=v(74);p.color=v(75);p.motionRate=v(76);p.motionDepth=v(77);p.ringShape=int(v(78));p.ringOffset=v(79);p.crushJitter=v(80);p.crushDither=v(81);p.crushDrive=v(82);p.filterMorph=v(83);p.filterFollow=v(84);p.eqShift=v(85);p.eqWidth=v(86);p.distoBias=v(87);p.distoAsym=v(88);p.inputHighpass=v(89);p.grainSoftness=v(90);p.delaySpread=v(91);p.delaySaturation=v(92);p.chorusDelay=v(93);p.chorusWidth=v(94);p.chorusBalance=v(95);p.chorusFeedback=v(96);p.phaserSpread=v(97);p.phaserStereo=v(98);p.freezeAttack=v(99);p.freezeRelease=v(100);p.freezeHighpass=v(101);p.shiftFeedback=v(102);p.genTune=v(103);p.genRatio=v(104);p.genIndex=v(105);p.genFeedback=v(106);p.genDecay=v(107);p.genSustain=v(108);p.wtPosition=v(109);p.wtRate=v(110);p.wtDepth=v(111);p.wtColor=v(112);p.sgThreshold=v(113);p.sgSpeed=v(114);p.sgPitch=v(115);p.sgRing=v(116);p.sgLow=v(117);p.sgHigh=v(118);p.sgDrive=v(119);p.sgShape=int(v(120));p.sgBias=v(121);p.sgAsym=v(122);p.sgRate=v(123);p.sgRotor=v(124);p.sgDoppler=v(125);p.sgTremolo=v(126);p.sgWidth=v(127);p.sgFrequency=v(128);p.sgOffset2=v(129);p.sgOffset3=v(130);p.sgFeedback=v(131);p.sgNoise=v(132);p.sgSpread=v(133);p.modernDsp=v(134)>.5f;p.grainMode=int(v(135));p.grainWidth=v(136);p.grainScan=v(137);p.grainReverse=v(138)>.5f;p.grainFreeze=v(139)>.5f;p.grainWindow=int(v(140));p.fmInputGain=v(141);p.fmInputTone=v(142);
-  p.mix=v(1);
-  p.level=v(2);
-  p.balance=v(3);
-  p.body[0].decay=v(5);
-  p.body[0].brightness=v(6);
-  p.body[0].position=v(7);
-  p.body[0].detune=v(8);
-  p.body[0].level=v(9);
-  p.body[0].on=v(10)>.5f;
-  p.body[0].odd=v(11)>.5f;
-  p.body[1].decay=v(12);
-  p.body[1].brightness=v(13);
-  p.body[1].position=v(14);
-  p.body[1].detune=v(15);
-  p.body[1].level=v(16);
-  p.body[1].on=v(17)>.5f;
-  p.body[1].odd=v(18)>.5f;
-  p.filterMode=int(v(19));
-  p.cutoff=v(20);
-  p.q=v(21);
-  p.lfoRate=v(22);
-  p.lfoDepth=v(23);
-  p.lfoShape=int(v(24));
-  p.lfoSync=v(25)>.5f;
-  p.lfoBeats=v(26);
-  p.eqFrequency[0]=v(27);
-  p.eqGain[0]=v(28);
-  p.eqQ[0]=v(29);
-  p.eqFrequency[1]=v(30);
-  p.eqGain[1]=v(31);
-  p.eqQ[1]=v(32);
-  p.eqFrequency[2]=v(33);
-  p.eqGain[2]=v(34);
-  p.eqQ[2]=v(35);
-  p.eqFrequency[3]=v(36);
-  p.eqGain[3]=v(37);
-  p.eqQ[3]=v(38);
-  p.drive=v(39);
-  p.tone=v(40);
-  p.grainSize=v(41);
-  p.density=v(42);
-  p.position=v(43);
-  p.scatter=v(44);
-  p.pitch=v(45);
-  p.time=v(46);
-  p.feedback=v(47);
-  p.rate=v(48);
-  p.depth=v(49);p.distoMode=int(v(50));
-  p.shiftHz=v(51);p.freezeHold=v(52)>.5f;
-  p.smCutoff=v(53);p.smResonance=v(54);p.smDrive=v(55);p.smHighpass=v(56)>.5f;
-  p.smAttack=v(57);p.smDecay=v(58);p.smSustain=v(59);p.smRelease=v(60);p.smDrone=v(61)>.5f;p.smLfoRate=v(62);p.smLfoShape=v(63)>.5f;
-  for(size_t r=0;r<2;++r){p.smSource[r]=int(v(64+r*3));p.smDestination[r]=int(v(65+r*3));p.smAmount[r]=v(66+r*3);}
- }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
+    return new ModularProcessor;
 }
 
-void ModularProcessor::swapRackSlots(int from,int to){
- if(from<0||to<0||from>7||to>7||from==to)return;auto order=anks::rackOrders()[size_t(rackOrderIndex())];std::swap(order[size_t(from)],order[size_t(to)]);for(size_t i=0;i<anks::rackOrderCount;++i)if(anks::rackOrders()[i]==order){setRackOrder(int(i));return;}
-}
-void ModularProcessor::convertLegacy(){
- auto put=[&](juce::String id,float v){auto*p=state.getParameter(id);p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(v));p->endChangeGesture();};
- for(int i=0;i<8;++i)for(auto&f:anks::rackFields)put("m"+juce::String(i+1)+"_"+f.id,f.initial);
- for(int i=0;i<8;++i){put("m"+juce::String(i+1)+"_kind",-1);put("m"+juce::String(i+1)+"_surge_kind",-1);put("m"+juce::String(i+1)+"_light_kind",-1);}
- for(int i=0;i<8;++i)put("m"+juce::String(i+1)+"_type",float(i==0?1:i==1?2:i==2?3:0));
- const char*fields[]={"decay","brightness","position","detune","level","on","odd"};for(int b=0;b<2;++b)for(auto*f:fields)put("m1_b"+juce::String(b+1)+"_"+f,value((juce::String(b==0?"a_":"b_")+f).toRawUTF8()));
- put("m1_mix",value("mix"));put("m1_balance",value("balance"));put("m1_on",value("bodies_on"));put("m2_cutoff",value("cutoff"));put("m2_mix",1);put("m2_on",value("filter_on"));put("m3_drive",value("drive"));put("m3_tone",18000);put("m3_mix",1);put("m3_on",value("drive_on"));
- auto old=anks::routes[size_t(juce::jlimit(0,5,int(value("route"))))];std::array<int,8>order{{(old[0]+1)%3,(old[1]+1)%3,(old[2]+1)%3,3,4,5,6,7}};for(size_t i=0;i<anks::rackOrderCount;++i)if(anks::rackOrders()[i]==order)setRackOrder(int(i));put("rack_on",1);
-}
-bool ModularProcessor::saveRecipe(const juce::File&file,bool module,int identity){
- if(identity<0||identity>7)return false;auto tree=state.copyState();juce::XmlElement xml("ANKS_RECIPE");xml.setAttribute("schema",10);xml.setAttribute("kind",module?"module":"chain");auto prefix="m"+juce::String(identity+1)+"_";
- for(int i=0;i<tree.getNumChildren();++i){auto c=tree.getChild(i);auto id=c.getProperty("id").toString();if((module&&id.startsWith(prefix))||(!module&&(id.startsWith("m1_")||id.startsWith("m2_")||id.startsWith("m3_")||id.startsWith("m4_")||id.startsWith("m5_")||id.startsWith("m6_")||id.startsWith("m7_")||id.startsWith("m8_")||id=="rack_order8"||id=="rack_order"||id=="input"||id=="output"))){auto*e=xml.createNewChildElement("PARAM");e->setAttribute("id",module?id.substring(prefix.length()):id);e->setAttribute("value",double(c.getProperty("value")));}}
- return file.replaceWithText(xml.toString());
-}
-bool ModularProcessor::loadRecipe(const juce::File&file,bool module,int identity){
- if(identity<0||identity>7||file.getSize()>1024*1024)return false;auto xml=juce::XmlDocument::parse(file);if(!xml||!xml->hasTagName("ANKS_RECIPE")||(xml->getIntAttribute("schema")<1||xml->getIntAttribute("schema")>10)||xml->getStringAttribute("kind")!=(module?"module":"chain"))return false;
- std::vector<std::pair<juce::RangedAudioParameter*,float>>pending;juce::StringArray seen;auto prefix="m"+juce::String(identity+1)+"_";
- for(auto*e:xml->getChildIterator()){auto key=e->getStringAttribute("id");if(seen.contains(key))return false;seen.add(key);auto id=module?prefix+key:key;
- bool allowed=module?id.startsWith(prefix):(id.startsWith("m1_")||id.startsWith("m2_")||id.startsWith("m3_")||id.startsWith("m4_")||id.startsWith("m5_")||id.startsWith("m6_")||id.startsWith("m7_")||id.startsWith("m8_")||id=="rack_order8"||id=="rack_order"||id=="input"||id=="output");auto*p=state.getParameter(id);double v=e->getDoubleAttribute("value",std::numeric_limits<double>::quiet_NaN());if(!allowed||!p||!std::isfinite(v)||v<p->getNormalisableRange().start||v>p->getNormalisableRange().end)return false;pending.emplace_back(p,float(v));}
- // Append new controls at their defaults when loading earlier recipe schemas.
- if(xml->getIntAttribute("schema")<4){size_t first=xml->getIntAttribute("schema")==1?50:xml->getIntAttribute("schema")==2?51:70;for(int i=0;i<(module?1:4);++i)for(size_t j=first;j<74;++j){auto&f=anks::rackFields[j];auto key=module?juce::String(f.id):"m"+juce::String(i+1)+"_"+f.id;if(!seen.contains(key))pending.emplace_back(state.getParameter(module?prefix+key:key),f.initial);}}
- if(!module&&xml->getIntAttribute("schema")<4)for(int i=4;i<6;++i){auto pre="m"+juce::String(i+1)+"_";pending.emplace_back(state.getParameter(pre+"type"),0.f);for(size_t j=0;j<74;++j){auto&f=anks::rackFields[j];pending.emplace_back(state.getParameter(pre+f.id),f.initial);}}
- // Earlier recipes lack the new neutral controls, including those of slots E/F.
- if(xml->getIntAttribute("schema")<5)for(int i=0;i<(module?1:6);++i)for(size_t j=74;j<103;++j){auto&f=anks::rackFields[j];auto key=module?juce::String(f.id):"m"+juce::String(i+1)+"_"+f.id;if(!seen.contains(key))pending.emplace_back(state.getParameter(module?prefix+key:key),f.initial);}
- if(xml->getIntAttribute("schema")<6){
-  for(int i=0;i<(module?1:8);++i){auto pre=module?prefix:"m"+juce::String(i+1)+"_";auto append=[&](juce::String suffix,float value){auto key=module?suffix:pre+suffix;if(!seen.contains(key))pending.emplace_back(state.getParameter(pre+suffix),value);};
-   append("kind",-1);for(size_t j=103;j<113;++j)append(anks::rackFields[j].id,anks::rackFields[j].initial);
-   if(!module&&i>=6){append("type",0);for(size_t j=0;j<103;++j)append(anks::rackFields[j].id,anks::rackFields[j].initial);}
-  }if(!module&&!seen.contains("rack_order8"))pending.emplace_back(state.getParameter("rack_order8"),-1.f);
- }
- if(xml->getIntAttribute("schema")<7)for(int i=0;i<(module?1:8);++i){auto pre=module?prefix:"m"+juce::String(i+1)+"_";auto append=[&](juce::String suffix,float value){auto key=module?suffix:pre+suffix;if(!seen.contains(key))pending.emplace_back(state.getParameter(pre+suffix),value);};append("surge_kind",-1);for(size_t j=113;j<134;++j)append(anks::rackFields[j].id,anks::rackFields[j].initial);}
- if(xml->getIntAttribute("schema")<8)for(int i=0;i<(module?1:8);++i){auto pre=module?prefix:"m"+juce::String(i+1)+"_";for(size_t j=134;j<anks::rackFields.size();++j){auto&f=anks::rackFields[j];auto key=module?juce::String(f.id):pre+f.id;if(!seen.contains(key))pending.emplace_back(state.getParameter(pre+f.id),(j==134||j==135)?0.f:f.initial);}}
- if(xml->getIntAttribute("schema")<9)for(int i=0;i<(module?1:8);++i){auto pre=module?prefix:"m"+juce::String(i+1)+"_";auto append=[&](const char*id,float value){auto key=module?juce::String(id):pre+id;if(!seen.contains(key))pending.emplace_back(state.getParameter(pre+id),value);};append("light_kind",-1);for(const auto&f:anks::lightFields)append(f.id,f.initial);}
- if(xml->getIntAttribute("schema")<10)for(int i=0;i<(module?1:8);++i){auto pre=module?prefix:"m"+juce::String(i+1)+"_";for(int n=0;n<16;++n){const char*keys[]={"fx_kind","aw_a_kind","aw_b_kind","aw_a_on","aw_b_on","aw_reverse","aw_a1","aw_a2","aw_a3","aw_a4","aw_a5","aw_b1","aw_b2","aw_b3","aw_b4","aw_b5"};auto key=module?juce::String(keys[n]):pre+keys[n];if(!seen.contains(key)){auto*p=state.getParameter(pre+keys[n]);pending.emplace_back(p,p->convertFrom0to1(p->getDefaultValue()));}}}
- const int per=int(anks::rackFields.size()+4+anks::lightFields.size()+16);const int required=module?per:8*per+4;if(int(pending.size())!=required)return false;
- std::array<int,8>previousTypes;for(int i=0;i<8;++i)previousTypes[i]=moduleType(i);const juce::ScopedLock lock(getCallbackLock());engine.panic();for(auto&entry:pending){entry.first->beginChangeGesture();entry.first->setValueNotifyingHost(entry.first->convertTo0to1(entry.second));entry.first->endChangeGesture();}state.getParameter("rack_on")->setValueNotifyingHost(1);{const juce::SpinLock::ScopedLockType guard(performanceLock);for(auto&m:macros)if(m.module>=0&&previousTypes[size_t(m.module)]!=moduleType(m.module))m.module=-1;}prepareFxBanks();return true;
+void ModularProcessor::readRack() {
+    auto& r = engine.parameters.rack;
+    r.enabled = rackEnabled->load() > .5f;
+    r.order = rackOrderIndex();
+    engine.parameters.waveform = int(wavePointer->load());
+    for (size_t i = 0; i < 8; ++i) {
+        auto& p = r.modules[i];
+        p.type = moduleType(int(i));
+        if (p.type == 24) {
+            auto& f = fxPointers[i];
+            p.fx.kind = {int(f[1]->load()), int(f[2]->load())};
+            p.fx.on = {f[3]->load() > .5f, f[4]->load() > .5f};
+            p.fx.reverse = f[5]->load() > .5f;
+            for (int side = 0; side < 2; ++side)
+                for (int n = 0; n < 5; ++n)
+                    p.fx.value[side][n] = f[size_t(6 + side * 5 + n)]->load();
+        }
+        if (anks::isLight(p.type))
+            for (size_t j = 0; j < anks::lightFields.size(); ++j)
+                if (anks::lightFields[j].group == p.type)
+                    p.light.v[j] = lightPointers[i][j]->load();
+        auto v = [&](size_t n) {
+            return rackPointers[i][n]->load();
+        };
+        p.on = v(0) > .5f;
+        p.fxFrequency = v(70);
+        p.fxFeedback = v(71);
+        p.fxBits = v(72);
+        p.fxHold = v(73);
+        p.fineHz = v(74);
+        p.color = v(75);
+        p.motionRate = v(76);
+        p.motionDepth = v(77);
+        p.ringShape = int(v(78));
+        p.ringOffset = v(79);
+        p.crushJitter = v(80);
+        p.crushDither = v(81);
+        p.crushDrive = v(82);
+        p.filterMorph = v(83);
+        p.filterFollow = v(84);
+        p.eqShift = v(85);
+        p.eqWidth = v(86);
+        p.distoBias = v(87);
+        p.distoAsym = v(88);
+        p.inputHighpass = v(89);
+        p.grainSoftness = v(90);
+        p.delaySpread = v(91);
+        p.delaySaturation = v(92);
+        p.chorusDelay = v(93);
+        p.chorusWidth = v(94);
+        p.chorusBalance = v(95);
+        p.chorusFeedback = v(96);
+        p.phaserSpread = v(97);
+        p.phaserStereo = v(98);
+        p.freezeAttack = v(99);
+        p.freezeRelease = v(100);
+        p.freezeHighpass = v(101);
+        p.shiftFeedback = v(102);
+        p.genTune = v(103);
+        p.genRatio = v(104);
+        p.genIndex = v(105);
+        p.genFeedback = v(106);
+        p.genDecay = v(107);
+        p.genSustain = v(108);
+        p.wtPosition = v(109);
+        p.wtRate = v(110);
+        p.wtDepth = v(111);
+        p.wtColor = v(112);
+        p.sgThreshold = v(113);
+        p.sgSpeed = v(114);
+        p.sgPitch = v(115);
+        p.sgRing = v(116);
+        p.sgLow = v(117);
+        p.sgHigh = v(118);
+        p.sgDrive = v(119);
+        p.sgShape = int(v(120));
+        p.sgBias = v(121);
+        p.sgAsym = v(122);
+        p.sgRate = v(123);
+        p.sgRotor = v(124);
+        p.sgDoppler = v(125);
+        p.sgTremolo = v(126);
+        p.sgWidth = v(127);
+        p.sgFrequency = v(128);
+        p.sgOffset2 = v(129);
+        p.sgOffset3 = v(130);
+        p.sgFeedback = v(131);
+        p.sgNoise = v(132);
+        p.sgSpread = v(133);
+        p.modernDsp = v(134) > .5f;
+        p.grainMode = int(v(135));
+        p.grainWidth = v(136);
+        p.grainScan = v(137);
+        p.grainReverse = v(138) > .5f;
+        p.grainFreeze = v(139) > .5f;
+        p.grainWindow = int(v(140));
+        p.fmInputGain = v(141);
+        p.fmInputTone = v(142);
+        p.mix = v(1);
+        p.level = v(2);
+        p.balance = v(3);
+        p.body[0].decay = v(5);
+        p.body[0].brightness = v(6);
+        p.body[0].position = v(7);
+        p.body[0].detune = v(8);
+        p.body[0].level = v(9);
+        p.body[0].on = v(10) > .5f;
+        p.body[0].odd = v(11) > .5f;
+        p.body[1].decay = v(12);
+        p.body[1].brightness = v(13);
+        p.body[1].position = v(14);
+        p.body[1].detune = v(15);
+        p.body[1].level = v(16);
+        p.body[1].on = v(17) > .5f;
+        p.body[1].odd = v(18) > .5f;
+        p.filterMode = int(v(19));
+        p.cutoff = v(20);
+        p.q = v(21);
+        p.lfoRate = v(22);
+        p.lfoDepth = v(23);
+        p.lfoShape = int(v(24));
+        p.lfoSync = v(25) > .5f;
+        p.lfoBeats = v(26);
+        p.eqFrequency[0] = v(27);
+        p.eqGain[0] = v(28);
+        p.eqQ[0] = v(29);
+        p.eqFrequency[1] = v(30);
+        p.eqGain[1] = v(31);
+        p.eqQ[1] = v(32);
+        p.eqFrequency[2] = v(33);
+        p.eqGain[2] = v(34);
+        p.eqQ[2] = v(35);
+        p.eqFrequency[3] = v(36);
+        p.eqGain[3] = v(37);
+        p.eqQ[3] = v(38);
+        p.drive = v(39);
+        p.tone = v(40);
+        p.grainSize = v(41);
+        p.density = v(42);
+        p.position = v(43);
+        p.scatter = v(44);
+        p.pitch = v(45);
+        p.time = v(46);
+        p.feedback = v(47);
+        p.rate = v(48);
+        p.depth = v(49);
+        p.distoMode = int(v(50));
+        p.shiftHz = v(51);
+        p.freezeHold = v(52) > .5f;
+        p.smCutoff = v(53);
+        p.smResonance = v(54);
+        p.smDrive = v(55);
+        p.smHighpass = v(56) > .5f;
+        p.smAttack = v(57);
+        p.smDecay = v(58);
+        p.smSustain = v(59);
+        p.smRelease = v(60);
+        p.smDrone = v(61) > .5f;
+        p.smLfoRate = v(62);
+        p.smLfoShape = v(63) > .5f;
+        for (size_t r = 0; r < 2; ++r) {
+            p.smSource[r] = int(v(64 + r * 3));
+            p.smDestination[r] = int(v(65 + r * 3));
+            p.smAmount[r] = v(66 + r * 3);
+        }
+    }
 }
 
-int ModularProcessor::rackOrderIndex()const{int extended=int(rackOrder8->load());return extended>=0?juce::jlimit(0,anks::rackOrderCount-1,extended):juce::jlimit(0,719,int(rackOrder->load()));}
-int ModularProcessor::moduleType(int identity)const{if(fxPointers[size_t(identity)][0]->load()==24)return 24;int light=int(lightKinds[size_t(identity)]->load());if(light>=20)return light;int surge=int(surgeKinds[size_t(identity)]->load());if(surge>=16)return surge;int kind=int(rackKinds[size_t(identity)]->load());return kind>=14?kind:int(rackTypes[size_t(identity)]->load());}
-void ModularProcessor::setModuleType(int identity,int type){if(identity<0||identity>=8||type<0||type>24)return;if(moduleType(identity)!=type){const juce::SpinLock::ScopedLockType guard(performanceLock);for(auto&m:macros)if(m.module==identity)m.module=-1;}auto prefix="m"+juce::String(identity+1)+"_";auto put=[&](juce::String id,float value){auto*p=state.getParameter(id);p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();};put(prefix+"type",float(type<14?type:0));put(prefix+"kind",float(type==14||type==15?type:-1));put(prefix+"surge_kind",float(type>=16&&type<=19?type:-1));put(prefix+"light_kind",float(type>=20&&type<=23?type:-1));put(prefix+"fx_kind",float(type==24?24:-1));prepareFxBanks();updateLatency();}
-void ModularProcessor::setRackOrder(int order){auto put=[&](const char*id,float value){auto*p=state.getParameter(id);p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();};if(order<720){put("rack_order",float(order));put("rack_order8",-1);}else put("rack_order8",float(order));}
+void ModularProcessor::swapRackSlots(int from, int to) {
+    if (from < 0 || to < 0 || from > 7 || to > 7 || from == to)
+        return;
+    auto order = anks::rackOrders()[size_t(rackOrderIndex())];
+    std::swap(order[size_t(from)], order[size_t(to)]);
+    for (size_t i = 0; i < anks::rackOrderCount; ++i)
+        if (anks::rackOrders()[i] == order) {
+            setRackOrder(int(i));
+            return;
+        }
+}
+void ModularProcessor::convertLegacy() {
+    auto put = [&](juce::String id, float v) {
+        auto* p = state.getParameter(id);
+        p->beginChangeGesture();
+        p->setValueNotifyingHost(p->convertTo0to1(v));
+        p->endChangeGesture();
+    };
+    for (int i = 0; i < 8; ++i)
+        for (auto& f : anks::rackFields)
+            put("m" + juce::String(i + 1) + "_" + f.id, f.initial);
+    for (int i = 0; i < 8; ++i) {
+        put("m" + juce::String(i + 1) + "_kind", -1);
+        put("m" + juce::String(i + 1) + "_surge_kind", -1);
+        put("m" + juce::String(i + 1) + "_light_kind", -1);
+    }
+    for (int i = 0; i < 8; ++i)
+        put("m" + juce::String(i + 1) + "_type", float(i == 0 ? 1 : i == 1 ? 2 : i == 2 ? 3 : 0));
+    const char* fields[] = {"decay", "brightness", "position", "detune", "level", "on", "odd"};
+    for (int b = 0; b < 2; ++b)
+        for (auto* f : fields)
+            put("m1_b" + juce::String(b + 1) + "_" + f,
+                value((juce::String(b == 0 ? "a_" : "b_") + f).toRawUTF8()));
+    put("m1_mix", value("mix"));
+    put("m1_balance", value("balance"));
+    put("m1_on", value("bodies_on"));
+    put("m2_cutoff", value("cutoff"));
+    put("m2_mix", 1);
+    put("m2_on", value("filter_on"));
+    put("m3_drive", value("drive"));
+    put("m3_tone", 18000);
+    put("m3_mix", 1);
+    put("m3_on", value("drive_on"));
+    auto old = anks::routes[size_t(juce::jlimit(0, 5, int(value("route"))))];
+    std::array<int, 8> order{{(old[0] + 1) % 3, (old[1] + 1) % 3, (old[2] + 1) % 3, 3, 4, 5, 6, 7}};
+    for (size_t i = 0; i < anks::rackOrderCount; ++i)
+        if (anks::rackOrders()[i] == order)
+            setRackOrder(int(i));
+    put("rack_on", 1);
+}
+bool ModularProcessor::saveRecipe(const juce::File& file, bool module, int identity) {
+    if (identity < 0 || identity > 7)
+        return false;
+    auto tree = state.copyState();
+    juce::XmlElement xml("ANKS_RECIPE");
+    xml.setAttribute("schema", 10);
+    xml.setAttribute("kind", module ? "module" : "chain");
+    auto prefix = "m" + juce::String(identity + 1) + "_";
+    for (int i = 0; i < tree.getNumChildren(); ++i) {
+        auto c = tree.getChild(i);
+        auto id = c.getProperty("id").toString();
+        if ((module && id.startsWith(prefix)) ||
+            (!module &&
+             (id.startsWith("m1_") || id.startsWith("m2_") || id.startsWith("m3_") || id.startsWith("m4_") ||
+              id.startsWith("m5_") || id.startsWith("m6_") || id.startsWith("m7_") || id.startsWith("m8_") ||
+              id == "rack_order8" || id == "rack_order" || id == "input" || id == "output"))) {
+            auto* e = xml.createNewChildElement("PARAM");
+            e->setAttribute("id", module ? id.substring(prefix.length()) : id);
+            e->setAttribute("value", double(c.getProperty("value")));
+        }
+    }
+    return file.replaceWithText(xml.toString());
+}
+bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int identity) {
+    if (identity < 0 || identity > 7 || file.getSize() > 1024 * 1024)
+        return false;
+    auto xml = juce::XmlDocument::parse(file);
+    if (!xml || !xml->hasTagName("ANKS_RECIPE") ||
+        (xml->getIntAttribute("schema") < 1 || xml->getIntAttribute("schema") > 10) ||
+        xml->getStringAttribute("kind") != (module ? "module" : "chain"))
+        return false;
+    std::vector<std::pair<juce::RangedAudioParameter*, float>> pending;
+    juce::StringArray seen;
+    auto prefix = "m" + juce::String(identity + 1) + "_";
+    for (auto* e : xml->getChildIterator()) {
+        auto key = e->getStringAttribute("id");
+        if (seen.contains(key))
+            return false;
+        seen.add(key);
+        auto id = module ? prefix + key : key;
+        bool allowed = module ? id.startsWith(prefix)
+                              : (id.startsWith("m1_") || id.startsWith("m2_") || id.startsWith("m3_") ||
+                                 id.startsWith("m4_") || id.startsWith("m5_") || id.startsWith("m6_") ||
+                                 id.startsWith("m7_") || id.startsWith("m8_") || id == "rack_order8" ||
+                                 id == "rack_order" || id == "input" || id == "output");
+        auto* p = state.getParameter(id);
+        double v = e->getDoubleAttribute("value", std::numeric_limits<double>::quiet_NaN());
+        if (!allowed || !p || !std::isfinite(v) || v < p->getNormalisableRange().start ||
+            v > p->getNormalisableRange().end)
+            return false;
+        pending.emplace_back(p, float(v));
+    }
+    // Append new controls at their defaults when loading earlier recipe schemas.
+    if (xml->getIntAttribute("schema") < 4) {
+        size_t first = xml->getIntAttribute("schema") == 1   ? 50
+                       : xml->getIntAttribute("schema") == 2 ? 51
+                                                             : 70;
+        for (int i = 0; i < (module ? 1 : 4); ++i)
+            for (size_t j = first; j < 74; ++j) {
+                auto& f = anks::rackFields[j];
+                auto key = module ? juce::String(f.id) : "m" + juce::String(i + 1) + "_" + f.id;
+                if (!seen.contains(key))
+                    pending.emplace_back(state.getParameter(module ? prefix + key : key), f.initial);
+            }
+    }
+    if (!module && xml->getIntAttribute("schema") < 4)
+        for (int i = 4; i < 6; ++i) {
+            auto pre = "m" + juce::String(i + 1) + "_";
+            pending.emplace_back(state.getParameter(pre + "type"), 0.f);
+            for (size_t j = 0; j < 74; ++j) {
+                auto& f = anks::rackFields[j];
+                pending.emplace_back(state.getParameter(pre + f.id), f.initial);
+            }
+        }
+    // Earlier recipes lack the new neutral controls, including those of slots E/F.
+    if (xml->getIntAttribute("schema") < 5)
+        for (int i = 0; i < (module ? 1 : 6); ++i)
+            for (size_t j = 74; j < 103; ++j) {
+                auto& f = anks::rackFields[j];
+                auto key = module ? juce::String(f.id) : "m" + juce::String(i + 1) + "_" + f.id;
+                if (!seen.contains(key))
+                    pending.emplace_back(state.getParameter(module ? prefix + key : key), f.initial);
+            }
+    if (xml->getIntAttribute("schema") < 6) {
+        for (int i = 0; i < (module ? 1 : 8); ++i) {
+            auto pre = module ? prefix : "m" + juce::String(i + 1) + "_";
+            auto append = [&](juce::String suffix, float value) {
+                auto key = module ? suffix : pre + suffix;
+                if (!seen.contains(key))
+                    pending.emplace_back(state.getParameter(pre + suffix), value);
+            };
+            append("kind", -1);
+            for (size_t j = 103; j < 113; ++j)
+                append(anks::rackFields[j].id, anks::rackFields[j].initial);
+            if (!module && i >= 6) {
+                append("type", 0);
+                for (size_t j = 0; j < 103; ++j)
+                    append(anks::rackFields[j].id, anks::rackFields[j].initial);
+            }
+        }
+        if (!module && !seen.contains("rack_order8"))
+            pending.emplace_back(state.getParameter("rack_order8"), -1.f);
+    }
+    if (xml->getIntAttribute("schema") < 7)
+        for (int i = 0; i < (module ? 1 : 8); ++i) {
+            auto pre = module ? prefix : "m" + juce::String(i + 1) + "_";
+            auto append = [&](juce::String suffix, float value) {
+                auto key = module ? suffix : pre + suffix;
+                if (!seen.contains(key))
+                    pending.emplace_back(state.getParameter(pre + suffix), value);
+            };
+            append("surge_kind", -1);
+            for (size_t j = 113; j < 134; ++j)
+                append(anks::rackFields[j].id, anks::rackFields[j].initial);
+        }
+    if (xml->getIntAttribute("schema") < 8)
+        for (int i = 0; i < (module ? 1 : 8); ++i) {
+            auto pre = module ? prefix : "m" + juce::String(i + 1) + "_";
+            for (size_t j = 134; j < anks::rackFields.size(); ++j) {
+                auto& f = anks::rackFields[j];
+                auto key = module ? juce::String(f.id) : pre + f.id;
+                if (!seen.contains(key))
+                    pending.emplace_back(state.getParameter(pre + f.id),
+                                         (j == 134 || j == 135) ? 0.f : f.initial);
+            }
+        }
+    if (xml->getIntAttribute("schema") < 9)
+        for (int i = 0; i < (module ? 1 : 8); ++i) {
+            auto pre = module ? prefix : "m" + juce::String(i + 1) + "_";
+            auto append = [&](const char* id, float value) {
+                auto key = module ? juce::String(id) : pre + id;
+                if (!seen.contains(key))
+                    pending.emplace_back(state.getParameter(pre + id), value);
+            };
+            append("light_kind", -1);
+            for (const auto& f : anks::lightFields)
+                append(f.id, f.initial);
+        }
+    if (xml->getIntAttribute("schema") < 10)
+        for (int i = 0; i < (module ? 1 : 8); ++i) {
+            auto pre = module ? prefix : "m" + juce::String(i + 1) + "_";
+            for (int n = 0; n < 16; ++n) {
+                const char* keys[] = {"fx_kind", "aw_a_kind", "aw_b_kind", "aw_a_on", "aw_b_on", "aw_reverse",
+                                      "aw_a1",   "aw_a2",     "aw_a3",     "aw_a4",   "aw_a5",   "aw_b1",
+                                      "aw_b2",   "aw_b3",     "aw_b4",     "aw_b5"};
+                auto key = module ? juce::String(keys[n]) : pre + keys[n];
+                if (!seen.contains(key)) {
+                    auto* p = state.getParameter(pre + keys[n]);
+                    pending.emplace_back(p, p->convertFrom0to1(p->getDefaultValue()));
+                }
+            }
+        }
+    const int per = int(anks::rackFields.size() + 4 + anks::lightFields.size() + 16);
+    const int required = module ? per : 8 * per + 4;
+    if (int(pending.size()) != required)
+        return false;
+    std::array<int, 8> previousTypes;
+    for (int i = 0; i < 8; ++i)
+        previousTypes[i] = moduleType(i);
+    const juce::ScopedLock lock(getCallbackLock());
+    engine.panic();
+    for (auto& entry : pending) {
+        entry.first->beginChangeGesture();
+        entry.first->setValueNotifyingHost(entry.first->convertTo0to1(entry.second));
+        entry.first->endChangeGesture();
+    }
+    state.getParameter("rack_on")->setValueNotifyingHost(1);
+    {
+        const juce::SpinLock::ScopedLockType guard(performanceLock);
+        for (auto& m : macros)
+            if (m.module >= 0 && previousTypes[size_t(m.module)] != moduleType(m.module))
+                m.module = -1;
+    }
+    prepareFxBanks();
+    return true;
+}
 
-std::array<juce::String,8>ModularProcessor::modulationTargetLabels(int identity)const{std::array<juce::String,8>labels;int next=-1;bool seen=false;for(int id:anks::rackOrders()[size_t(rackOrderIndex())]){if(seen){next=id;break;}if(id==identity)seen=true;}if(next<0){labels.fill("Aucun module suivant");return labels;}anks::RackParameters p;p.type=moduleType(next);auto pre="m"+juce::String(next+1)+"_";p.filterMode=int(state.getRawParameterValue(pre+"filter_mode")->load());p.grainMode=int(state.getRawParameterValue(pre+"grain_mode")->load());p.modernDsp=state.getRawParameterValue(pre+"dsp_v2")->load()>.5f;p.inputConnected=moduleHasInput(next);auto targets=anks::mainTargets(p);for(int i=0;i<8;++i)labels[size_t(i)]=targets[size_t(i)].field?juce::String(targets[size_t(i)].field->label):"Indisponible";return labels;}
-bool ModularProcessor::moduleHasInput(int identity)const{const int mode=int(sourcePointers[0]->load());bool connected=mode==1||(mode==0?hasWaveSource.load():state.getRawParameterValue("tone_source")->load()>.5f||state.getRawParameterValue("source_none")->load()<.5f||state.getRawParameterValue("fm_on")->load()>.5f);for(int id:anks::rackOrders()[size_t(rackOrderIndex())]){if(id==identity)return connected;if(anks::isGenerator(moduleType(id))&&state.getRawParameterValue("m"+juce::String(id+1)+"_on")->load()>.5f)connected=true;}return connected;}
+int ModularProcessor::rackOrderIndex() const {
+    int extended = int(rackOrder8->load());
+    return extended >= 0 ? juce::jlimit(0, anks::rackOrderCount - 1, extended)
+                         : juce::jlimit(0, 719, int(rackOrder->load()));
+}
+int ModularProcessor::moduleType(int identity) const {
+    if (fxPointers[size_t(identity)][0]->load() == 24)
+        return 24;
+    int light = int(lightKinds[size_t(identity)]->load());
+    if (light >= 20)
+        return light;
+    int surge = int(surgeKinds[size_t(identity)]->load());
+    if (surge >= 16)
+        return surge;
+    int kind = int(rackKinds[size_t(identity)]->load());
+    return kind >= 14 ? kind : int(rackTypes[size_t(identity)]->load());
+}
+void ModularProcessor::setModuleType(int identity, int type) {
+    if (identity < 0 || identity >= 8 || type < 0 || type > 24)
+        return;
+    if (moduleType(identity) != type) {
+        const juce::SpinLock::ScopedLockType guard(performanceLock);
+        for (auto& m : macros)
+            if (m.module == identity)
+                m.module = -1;
+    }
+    auto prefix = "m" + juce::String(identity + 1) + "_";
+    auto put = [&](juce::String id, float value) {
+        auto* p = state.getParameter(id);
+        p->beginChangeGesture();
+        p->setValueNotifyingHost(p->convertTo0to1(value));
+        p->endChangeGesture();
+    };
+    put(prefix + "type", float(type < 14 ? type : 0));
+    put(prefix + "kind", float(type == 14 || type == 15 ? type : -1));
+    put(prefix + "surge_kind", float(type >= 16 && type <= 19 ? type : -1));
+    put(prefix + "light_kind", float(type >= 20 && type <= 23 ? type : -1));
+    put(prefix + "fx_kind", float(type == 24 ? 24 : -1));
+    prepareFxBanks();
+    updateLatency();
+}
+void ModularProcessor::setRackOrder(int order) {
+    auto put = [&](const char* id, float value) {
+        auto* p = state.getParameter(id);
+        p->beginChangeGesture();
+        p->setValueNotifyingHost(p->convertTo0to1(value));
+        p->endChangeGesture();
+    };
+    if (order < 720) {
+        put("rack_order", float(order));
+        put("rack_order8", -1);
+    } else
+        put("rack_order8", float(order));
+}
 
-void ModularProcessor::updateLatency(){int latency=0;for(int i=0;i<8;++i)if(moduleHasInput(i)){int type=moduleType(i);latency+=anks::surgeLatency(type);if(state.getRawParameterValue("m"+juce::String(i+1)+"_dsp_v2")->load()>.5f)latency+=type==7?63:type==8?1024:0;}if(state.getRawParameterValue("rack_on")->load()<.5f)latency=0;if(latency!=getLatencySamples())setLatencySamples(latency);}
-void ModularProcessor::timerCallback(){serviceBounce();prepareFxBanks();for(int i=0;i<8;++i)if(auto version=midiVersion[i].load();version!=midiApplied[i].load()){auto*p=state.getParameter("macro"+juce::String(i+1));p->setValueNotifyingHost(midiValues[i].load());midiApplied[i].store(version);}updateLatency();}
+std::array<juce::String, 8> ModularProcessor::modulationTargetLabels(int identity) const {
+    std::array<juce::String, 8> labels;
+    int next = -1;
+    bool seen = false;
+    for (int id : anks::rackOrders()[size_t(rackOrderIndex())]) {
+        if (seen) {
+            next = id;
+            break;
+        }
+        if (id == identity)
+            seen = true;
+    }
+    if (next < 0) {
+        labels.fill("Aucun module suivant");
+        return labels;
+    }
+    anks::RackParameters p;
+    p.type = moduleType(next);
+    auto pre = "m" + juce::String(next + 1) + "_";
+    p.filterMode = int(state.getRawParameterValue(pre + "filter_mode")->load());
+    p.grainMode = int(state.getRawParameterValue(pre + "grain_mode")->load());
+    p.modernDsp = state.getRawParameterValue(pre + "dsp_v2")->load() > .5f;
+    p.inputConnected = moduleHasInput(next);
+    auto targets = anks::mainTargets(p);
+    for (int i = 0; i < 8; ++i)
+        labels[size_t(i)] =
+            targets[size_t(i)].field ? juce::String(targets[size_t(i)].field->label) : "Indisponible";
+    return labels;
+}
+bool ModularProcessor::moduleHasInput(int identity) const {
+    const int mode = int(sourcePointers[0]->load());
+    bool connected = mode == 1 || (mode == 0 ? hasWaveSource.load()
+                                             : state.getRawParameterValue("tone_source")->load() > .5f ||
+                                                   state.getRawParameterValue("source_none")->load() < .5f ||
+                                                   state.getRawParameterValue("fm_on")->load() > .5f);
+    for (int id : anks::rackOrders()[size_t(rackOrderIndex())]) {
+        if (id == identity)
+            return connected;
+        if (anks::isGenerator(moduleType(id)) &&
+            state.getRawParameterValue("m" + juce::String(id + 1) + "_on")->load() > .5f)
+            connected = true;
+    }
+    return connected;
+}
 
-anks::simple::Pattern ModularProcessor::sequencePattern()const{const juce::SpinLock::ScopedLockType guard(lineLock);return lineEdit;}
-void ModularProcessor::setSequencePattern(const anks::simple::Pattern&p){const juce::SpinLock::ScopedLockType guard(lineLock);lineEdit=p;for(auto&s:lineEdit.steps){s.transpose=juce::jlimit(-12,12,s.transpose);s.velocity=juce::jlimit(1,127,s.velocity);}lineDirty.store(true);}
-juce::ValueTree ModularProcessor::saveLine()const{auto p=sequencePattern();juce::ValueTree t("SIMPLE_SEQUENCE");t.setProperty("version",1,nullptr);for(auto&s:p.steps){juce::ValueTree x("STEP");x.setProperty("on",s.on,nullptr);x.setProperty("transpose",s.transpose,nullptr);x.setProperty("velocity",s.velocity,nullptr);t.addChild(x,-1,nullptr);}return t;}
-void ModularProcessor::restoreLine(const juce::ValueTree&t){anks::simple::Pattern p;if(t.isValid()){for(auto&s:p.steps)s.on=false;for(int i=0;i<juce::jmin(16,t.getNumChildren());++i){auto x=t.getChild(i);p.steps[size_t(i)]={bool(x.getProperty("on",false)),juce::jlimit(-12,12,int(x.getProperty("transpose",0))),juce::jlimit(1,127,int(x.getProperty("velocity",127)))};}}setSequencePattern(p);}
+void ModularProcessor::updateLatency() {
+    int latency = 0;
+    for (int i = 0; i < 8; ++i)
+        if (moduleHasInput(i)) {
+            int type = moduleType(i);
+            latency += anks::surgeLatency(type);
+            if (state.getRawParameterValue("m" + juce::String(i + 1) + "_dsp_v2")->load() > .5f)
+                latency += type == 7 ? 63 : type == 8 ? 1024 : 0;
+        }
+    if (state.getRawParameterValue("rack_on")->load() < .5f)
+        latency = 0;
+    if (latency != getLatencySamples())
+        setLatencySamples(latency);
+}
+void ModularProcessor::timerCallback() {
+    serviceBounce();
+    prepareFxBanks();
+    for (int i = 0; i < 8; ++i)
+        if (auto version = midiVersion[i].load(); version != midiApplied[i].load()) {
+            auto* p = state.getParameter("macro" + juce::String(i + 1));
+            p->setValueNotifyingHost(midiValues[i].load());
+            midiApplied[i].store(version);
+        }
+    updateLatency();
+}
+
+anks::simple::Pattern ModularProcessor::sequencePattern() const {
+    const juce::SpinLock::ScopedLockType guard(lineLock);
+    return lineEdit;
+}
+void ModularProcessor::setSequencePattern(const anks::simple::Pattern& p) {
+    const juce::SpinLock::ScopedLockType guard(lineLock);
+    lineEdit = p;
+    for (auto& s : lineEdit.steps) {
+        s.transpose = juce::jlimit(-12, 12, s.transpose);
+        s.velocity = juce::jlimit(1, 127, s.velocity);
+    }
+    lineDirty.store(true);
+}
+juce::ValueTree ModularProcessor::saveLine() const {
+    auto p = sequencePattern();
+    juce::ValueTree t("SIMPLE_SEQUENCE");
+    t.setProperty("version", 1, nullptr);
+    for (auto& s : p.steps) {
+        juce::ValueTree x("STEP");
+        x.setProperty("on", s.on, nullptr);
+        x.setProperty("transpose", s.transpose, nullptr);
+        x.setProperty("velocity", s.velocity, nullptr);
+        t.addChild(x, -1, nullptr);
+    }
+    return t;
+}
+void ModularProcessor::restoreLine(const juce::ValueTree& t) {
+    anks::simple::Pattern p;
+    if (t.isValid()) {
+        for (auto& s : p.steps)
+            s.on = false;
+        for (int i = 0; i < juce::jmin(16, t.getNumChildren()); ++i) {
+            auto x = t.getChild(i);
+            p.steps[size_t(i)] = {bool(x.getProperty("on", false)),
+                                  juce::jlimit(-12, 12, int(x.getProperty("transpose", 0))),
+                                  juce::jlimit(1, 127, int(x.getProperty("velocity", 127)))};
+        }
+    }
+    setSequencePattern(p);
+}
 
 #include "PerformanceIO.h"

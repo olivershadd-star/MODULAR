@@ -10,7 +10,9 @@ namespace anks {
 // Wet-only, causal stereo granular reader. prepare() owns all allocation; reset()
 // invalidates history by changing its extent instead of clearing the ring.
 class GranularV2 {
-    struct Frame { float left = 0, right = 0; };
+    struct Frame {
+        float left = 0, right = 0;
+    };
     struct Grain {
         double read = 0, step = 1, invLength = 1;
         double panL = 1, panR = 1, softness = 1;
@@ -33,7 +35,10 @@ class GranularV2 {
             const auto& t = table[size_t(shape)];
             return t[size_t(i)] + (t[size_t(i + 1)] - t[size_t(i)]) * (x - i);
         }
-        static const Windows& shared() { static const Windows tables; return tables; }
+        static const Windows& shared() {
+            static const Windows tables;
+            return tables;
+        }
     };
     struct Controls {
         double size = .08, density = 20, position = .3, scatter = .1;
@@ -57,33 +62,44 @@ class GranularV2 {
         return std::isfinite(v) ? std::clamp(v, minimum, maximum) : fallback;
     }
     double random01() {
-        random ^= random << 13; random ^= random >> 17; random ^= random << 5;
+        random ^= random << 13;
+        random ^= random >> 17;
+        random ^= random << 5;
         return double(random) / 4294967296.;
     }
     void push(Stereo x) {
         history[write] = {float(value(x.left, -16, 16, 0)), float(value(x.right, -16, 16, 0))};
-        if (++write == history.size()) write = 0;
+        if (++write == history.size())
+            write = 0;
         ++captured;
     }
     Stereo read(double position) const {
         const double oldest = double(captured > history.size() ? captured - history.size() : 0);
         const double latest = double(captured) - 2;
-        if (!std::isfinite(position) || position < oldest || position > latest) return {};
+        if (!std::isfinite(position) || position < oldest || position > latest)
+            return {};
         const auto absolute = uint64_t(position);
         const double fraction = position - double(absolute);
         int64_t index = int64_t(write) - int64_t(captured - absolute);
-        if (index < 0) index += int64_t(history.size());
+        if (index < 0)
+            index += int64_t(history.size());
         size_t next = size_t(index) + 1;
-        if (next == history.size()) next = 0;
+        if (next == history.size())
+            next = 0;
         const auto& a = history[size_t(index)];
         const auto& b = history[next];
         return {a.left + (b.left - a.left) * fraction, a.right + (b.right - a.right) * fraction};
     }
     void advanceControls() {
-        auto smooth = [&](double& v, double t) { v += controlSlew * (t - v); };
-        smooth(current.size, target.size); smooth(current.density, target.density);
-        smooth(current.position, target.position); smooth(current.scatter, target.scatter);
-        smooth(current.width, target.width); smooth(current.scan, target.scan);
+        auto smooth = [&](double& v, double t) {
+            v += controlSlew * (t - v);
+        };
+        smooth(current.size, target.size);
+        smooth(current.density, target.density);
+        smooth(current.position, target.position);
+        smooth(current.scatter, target.scatter);
+        smooth(current.width, target.width);
+        smooth(current.scan, target.scan);
         smooth(current.softness, target.softness);
     }
     double subdivision() const {
@@ -92,16 +108,21 @@ class GranularV2 {
         const double desired = std::min(current.density / (bpm / 60), maximum);
         double best = divisions[0], distance = 1e9;
         for (double n : divisions) {
-            if (n > maximum) continue;
+            if (n > maximum)
+                continue;
             const double d = std::abs(std::log(desired / n));
-            if (d < distance) { distance = d; best = n; }
+            if (d < distance) {
+                distance = d;
+                best = n;
+            }
         }
         return best;
     }
     double interval() {
         const double density = mode == 3 ? subdivision() * bpm / 60 : current.density;
         double samples = rate / std::clamp(density, .125, 128.);
-        if (mode == 2) samples *= 1 + (random01() * 2 - 1) * current.scatter * .65;
+        if (mode == 2)
+            samples *= 1 + (random01() * 2 - 1) * current.scatter * .65;
         // Spread the finite pool over the requested duration: dropping all
         // births while full would bunch grains and create periodic level holes.
         return std::max({1., samples, current.size * rate / double(grains.size())});
@@ -112,7 +133,8 @@ class GranularV2 {
         untilSpawn = fraction < 1e-8 ? 0 : (1 - fraction) * interval();
     }
     void spawn() {
-        if (count == int(grains.size()) || captured < 4) return;
+        if (count == int(grains.size()) || captured < 4)
+            return;
         const double oldest = double(captured > history.size() ? captured - history.size() : 0);
         const double latest = double(captured) - 2;
         const double capacity = double(history.size()) - 2;
@@ -122,13 +144,19 @@ class GranularV2 {
 
         // Bound the *complete* trajectory, including the advancing overwrite
         // boundary. A grain is never wrapped around a tiny captured fragment.
-        if (frozen) duration = std::min(duration, (latest - oldest) / step);
-        else if (velocity > 1) duration = std::min(duration, (latest - oldest) / (velocity - 1));
+        if (frozen)
+            duration = std::min(duration, (latest - oldest) / step);
+        else if (velocity > 1)
+            duration = std::min(duration, (latest - oldest) / (velocity - 1));
         else if (velocity < 0) {
             duration = std::min({duration, latest / step, capacity / (1 + step)});
-        } else if (velocity < 1) duration = std::min(duration, capacity / (1 - velocity));
+        } else if (velocity < 1)
+            duration = std::min(duration, capacity / (1 - velocity));
         const int length = 1 + int(std::floor(std::max(0., duration)));
-        if (length < 16) { untilSpawn = std::min(untilSpawn, rate * .001); return; }
+        if (length < 16) {
+            untilSpawn = std::min(untilSpawn, rate * .001);
+            return;
+        }
         duration = length - 1;
         double lower = oldest, upper = latest;
         if (frozen) {
@@ -136,24 +164,31 @@ class GranularV2 {
             upper -= std::max(0., velocity * duration);
         } else {
             lower = std::max({oldest, -velocity * duration,
-                double(captured) - double(history.size()) + (1 - velocity) * duration});
+                              double(captured) - double(history.size()) + (1 - velocity) * duration});
             upper += std::min(0., (1 - velocity) * duration);
         }
-        if (lower > upper) return;
+        if (lower > upper)
+            return;
         const double lookahead = std::max(0., (velocity - (frozen ? 0 : 1)) * duration);
         const double jitter = current.scatter * .25 * rate * (random01() * 2 - 1);
         const double anchor = latest - current.position * rate - scanDelta + jitter - lookahead;
         auto& g = grains[size_t(count++)];
-        g.read = std::clamp(anchor, lower, upper); g.step = velocity;
-        g.age = 0; g.length = length; g.invLength = 1. / length;
-        g.softness = current.softness; g.window = window;
+        g.read = std::clamp(anchor, lower, upper);
+        g.step = velocity;
+        g.age = 0;
+        g.length = length;
+        g.invLength = 1. / length;
+        g.softness = current.softness;
+        g.window = window;
         const double pan = (random01() * 2 - 1) * current.width;
         const double angle = (pan + 1) * .7853981633974483096;
         g.panL = 1.4142135623730951 * std::cos(angle);
         g.panR = 1.4142135623730951 * std::sin(angle);
         // Retry sooner while filling rather than wait a nominal density period.
-        if (length < requested) untilSpawn = std::min(untilSpawn, std::max(1., length * .5));
+        if (length < requested)
+            untilSpawn = std::min(untilSpawn, std::max(1., length * .5));
     }
+
 public:
     void prepare(double sampleRate) {
         rate = value(sampleRate, 1000, 384000, 48000);
@@ -164,29 +199,46 @@ public:
         reset();
     }
     void reset() {
-        captured = 0; write = 0; count = 0; controlCounter = 0;
-        untilSpawn = 0; scanDelta = 0; sinceConfigure = 0; hasHost = false;
-        frozen = false; gate = true; random = 0x9e3779b9u;
-        lastOutput = fadeFrom = {}; fadeLeft = 0;
+        captured = 0;
+        write = 0;
+        count = 0;
+        controlCounter = 0;
+        untilSpawn = 0;
+        scanDelta = 0;
+        sinceConfigure = 0;
+        hasHost = false;
+        frozen = false;
+        gate = true;
+        random = 0x9e3779b9u;
+        lastOutput = fadeFrom = {};
+        fadeLeft = 0;
     }
     void setGate(bool held) {
-        if (held && !gate && frozen) untilSpawn = std::max(0., untilSpawn);
+        if (held && !gate && frozen)
+            untilSpawn = std::max(0., untilSpawn);
         gate = held;
     }
     void configure(const RackParameters& p, bool first = false) { configure(p, 120, 0, first); }
-    void configure(const RackParameters& p, double tempo, double ppq, bool first = false, bool updateClock = true) {
+    void configure(const RackParameters& p, double tempo, double ppq, bool first = false,
+                   bool updateClock = true) {
         const int nextMode = std::clamp(p.grainMode, 1, 3);
         const bool changed = nextMode != mode || p.grainFreeze != frozen;
         if (!first && changed) {
-            fadeFrom = lastOutput; fadeLength = std::max(1, int(rate * .005));
-            fadeLeft = fadeLength; count = 0; untilSpawn = 0;
+            fadeFrom = lastOutput;
+            fadeLength = std::max(1, int(rate * .005));
+            fadeLeft = fadeLength;
+            count = 0;
+            untilSpawn = 0;
         }
         const double oldBpm = bpm;
         const bool validPpq = std::isfinite(ppq);
         const double expected = hostPpq + double(sinceConfigure) * oldBpm / (60 * rate);
         const bool seek = updateClock && hasHost && validPpq && std::abs(ppq - expected) > .002;
-        mode = nextMode; frozen = p.grainFreeze; reverse = p.grainReverse;
-        window = std::clamp(p.grainWindow, 0, 2); bpm = value(tempo, 20, 400, 120);
+        mode = nextMode;
+        frozen = p.grainFreeze;
+        reverse = p.grainReverse;
+        window = std::clamp(p.grainWindow, 0, 2);
+        bpm = value(tempo, 20, 400, 120);
         target.size = value(p.grainSize, .005, .5, .08);
         target.density = value(p.density, 1, 128, 20);
         target.position = value(p.position, 0, 1.5, .3);
@@ -195,16 +247,28 @@ public:
         target.scan = value(p.grainScan, -2, 2, 1);
         target.softness = value(p.grainSoftness, 0, 1, 1);
         step = std::exp2(value(p.pitch, -24, 24, 0) / 12);
-        if (first) { current = target; controlCounter = 0; untilSpawn = 0; }
+        if (first) {
+            current = target;
+            controlCounter = 0;
+            untilSpawn = 0;
+        }
         if (updateClock) {
-            if (mode == 3 && validPpq && (first || changed || seek || !hasHost)) alignToHost(ppq);
-            hostPpq = validPpq ? ppq : 0; hasHost = validPpq; sinceConfigure = 0;
+            if (mode == 3 && validPpq && (first || changed || seek || !hasHost))
+                alignToHost(ppq);
+            hostPpq = validPpq ? ppq : 0;
+            hasHost = validPpq;
+            sinceConfigure = 0;
         }
     }
     Stereo next(Stereo input) {
-        if (!ready) return {};
-        if (--controlCounter <= 0) { controlCounter = 16; advanceControls(); }
-        if (!frozen) push(input);
+        if (!ready)
+            return {};
+        if (--controlCounter <= 0) {
+            controlCounter = 16;
+            advanceControls();
+        }
+        if (!frozen)
+            push(input);
         ++sinceConfigure;
         const double span = double(std::min<uint64_t>(captured, history.size()));
         // 1 follows live input; 0 holds the source cursor; negative values scan
@@ -228,11 +292,14 @@ public:
             out.right += x.right * weight * g.panR;
             weightSum += weight;
             g.read += g.step;
-            if (++g.age >= g.length) grains[size_t(i)] = grains[size_t(--count)];
-            else ++i;
+            if (++g.age >= g.length)
+                grains[size_t(i)] = grains[size_t(--count)];
+            else
+                ++i;
         }
         const double gain = 1 / std::max(1., weightSum);
-        out.left *= gain; out.right *= gain;
+        out.left *= gain;
+        out.right *= gain;
         if (fadeLeft > 0) {
             const double amount = 1 - double(fadeLeft--) / fadeLength;
             out.left = fadeFrom.left + amount * (out.left - fadeFrom.left);
@@ -248,14 +315,15 @@ public:
     static constexpr int maximumGrains() { return 16; }
     static double maximumTailSeconds(const RackParameters& p) {
         const double size = value(p.grainSize, .005, .5, .08);
-        if (p.grainFreeze) return size + .01;
-        if (!std::isfinite(p.grainScan) || std::abs(p.grainScan - 1) > 1e-6) return 2.1 + size + .05;
+        if (p.grainFreeze)
+            return size + .01;
+        if (!std::isfinite(p.grainScan) || std::abs(p.grainScan - 1) > 1e-6)
+            return 2.1 + size + .05;
         const double ratio = std::exp2(value(p.pitch, -24, 24, 0) / 12);
         // Reverse playback falls behind the advancing input by the age of the
         // grain plus its backwards travel. Keep that audio alive after note off.
         const double travel = p.grainReverse ? 1 + ratio : std::max(1., ratio);
-        return value(p.position, 0, 1.5, .3) + value(p.scatter, 0, 1, .1) * .25
-            + size * travel + .05;
+        return value(p.position, 0, 1.5, .3) + value(p.scatter, 0, 1, .1) * .25 + size * travel + .05;
     }
 };
-}
+} // namespace anks

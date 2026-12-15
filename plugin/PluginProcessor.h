@@ -6,68 +6,163 @@
 #include "ToneSource.h"
 #include "PerformanceCore.h"
 #include "BounceCapture.h"
-class ModularProcessor final:public juce::AudioProcessor,private juce::Timer {
+class ModularProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
- ModularProcessor();~ModularProcessor()override{stopTimer();}
- const juce::String getName()const override{return "Modular";}
- void prepareToPlay(double,int)override;void releaseResources()override{bounce.abort(anks::performance::BounceCapture::Interrupted);engine.panic();linePlayer.reset();loopPlayer.reset();lineCursor=-1;activeVoiceCount.store(0);}
- bool isBusesLayoutSupported(const BusesLayout&l)const override{return l.getMainOutputChannelSet()==juce::AudioChannelSet::stereo();}
- bool acceptsMidi()const override{return true;}bool producesMidi()const override{return false;}
- double getTailLengthSeconds()const override{return 35;}
- bool hasEditor()const override{return true;}juce::AudioProcessorEditor*createEditor()override;
- int getNumPrograms()override{return 1;}int getCurrentProgram()override{return 0;}
- void setCurrentProgram(int)override{}const juce::String getProgramName(int)override{return "Initial";}
- void changeProgramName(int,const juce::String&)override{}
- void getStateInformation(juce::MemoryBlock&)override;void setStateInformation(const void*,int)override;
- void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&)override;
- bool saveRecipe(const juce::File&,bool module,int identity=0);bool loadRecipe(const juce::File&,bool module,int identity=0);
- std::array<juce::String,8>modulationTargetLabels(int identity)const;
- bool moduleHasInput(int identity)const;int rackOrderIndex()const;int moduleType(int identity)const;void setModuleType(int identity,int type);void setRackOrder(int order);
- void swapRackSlots(int,int);void convertLegacy();
- bool savePreset(const juce::File&);bool loadPreset(const juce::File&);
- juce::String loadSampleBytes(juce::MemoryBlock,const juce::String&);
- juce::String loadSample(const juce::File&);juce::String sampleLabel();
+    ModularProcessor();
+    ~ModularProcessor() override { stopTimer(); }
+    const juce::String getName() const override { return "Modular"; }
+    void prepareToPlay(double, int) override;
+    void releaseResources() override {
+        bounce.abort(anks::performance::BounceCapture::Interrupted);
+        engine.panic();
+        linePlayer.reset();
+        loopPlayer.reset();
+        lineCursor = -1;
+        activeVoiceCount.store(0);
+    }
+    bool isBusesLayoutSupported(const BusesLayout& l) const override {
+        return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 35; }
+    bool hasEditor() const override { return true; }
+    juce::AudioProcessorEditor* createEditor() override;
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return "Initial"; }
+    void changeProgramName(int, const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override;
+    void setStateInformation(const void*, int) override;
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    bool saveRecipe(const juce::File&, bool module, int identity = 0);
+    bool loadRecipe(const juce::File&, bool module, int identity = 0);
+    std::array<juce::String, 8> modulationTargetLabels(int identity) const;
+    bool moduleHasInput(int identity) const;
+    int rackOrderIndex() const;
+    int moduleType(int identity) const;
+    void setModuleType(int identity, int type);
+    void setRackOrder(int order);
+    void swapRackSlots(int, int);
+    void convertLegacy();
+    bool savePreset(const juce::File&);
+    bool loadPreset(const juce::File&);
+    juce::String loadSampleBytes(juce::MemoryBlock, const juce::String&);
+    juce::String loadSample(const juce::File&);
+    juce::String sampleLabel();
 
- struct MacroInfo{anks::performance::Macro settings;float manual=0,output=0;};
- MacroInfo macroInfo(int)const;void setMacro(int,const anks::performance::Macro&);void recordMacro(int);void clearMacro(int);void learnMacro(int);int learningMacro()const{return midiLearn.load();}
- juce::String loadLoop(int,const juce::File&);juce::String loadLoopBytes(int,juce::MemoryBlock,const juce::String&);void removeLoop(int);juce::String loopLabel(int)const;double loopBeats(int)const;double loopSourceBpm(int)const;void setLoopBeats(int,double);
- juce::String startBounce(int bars);void cancelBounce();void serviceBounce();juce::String bounceMessage()const;bool bounceBusy()const{return bounceReserved.load()>=0;}
- void selectFx(int,int,int);double liveModulation(const juce::String&)const;
- std::vector<std::pair<int,juce::String>>macroTargets(int)const;
- anks::simple::Pattern sequencePattern()const;void setSequencePattern(const anks::simple::Pattern&);
- std::atomic<int>lineCursor{-1};
- juce::AudioProcessorValueTreeState state;
- std::atomic<float>currentBpm{120};
- std::atomic<int>activeVoiceCount{0};
- std::atomic<float>audioLoad{0},audioLoadPeak{0};std::atomic<uint64_t>lateCallbacks{0},blockedCallbacks{0};
- std::atomic<float> meterPeak{0};std::atomic<bool>clipLatch{false};
- void setRouteOrder(const std::array<int,3>&);
- void editBodyParameter(size_t,float);
+    struct MacroInfo {
+        anks::performance::Macro settings;
+        float manual = 0, output = 0;
+    };
+    MacroInfo macroInfo(int) const;
+    void setMacro(int, const anks::performance::Macro&);
+    void recordMacro(int);
+    void clearMacro(int);
+    void learnMacro(int);
+    int learningMacro() const { return midiLearn.load(); }
+    juce::String loadLoop(int, const juce::File&);
+    juce::String loadLoopBytes(int, juce::MemoryBlock, const juce::String&);
+    void removeLoop(int);
+    juce::String loopLabel(int) const;
+    double loopBeats(int) const;
+    double loopSourceBpm(int) const;
+    void setLoopBeats(int, double);
+    juce::String startBounce(int bars);
+    void cancelBounce();
+    void serviceBounce();
+    juce::String bounceMessage() const;
+    bool bounceBusy() const { return bounceReserved.load() >= 0; }
+    void selectFx(int, int, int);
+    double liveModulation(const juce::String&) const;
+    std::vector<std::pair<int, juce::String>> macroTargets(int) const;
+    anks::simple::Pattern sequencePattern() const;
+    void setSequencePattern(const anks::simple::Pattern&);
+    std::atomic<int> lineCursor{-1};
+    juce::AudioProcessorValueTreeState state;
+    std::atomic<float> currentBpm{120};
+    std::atomic<int> activeVoiceCount{0};
+    std::atomic<float> audioLoad{0}, audioLoadPeak{0};
+    std::atomic<uint64_t> lateCallbacks{0}, blockedCallbacks{0};
+    std::atomic<float> meterPeak{0};
+    std::atomic<bool> clipLatch{false};
+    void setRouteOrder(const std::array<int, 3>&);
+    void editBodyParameter(size_t, float);
+
 private:
-
- anks::performance::BounceCapture bounce;std::atomic<int>bounceReserved{-1};std::atomic<uint64_t>bounceGeneration{0};juce::String lastBounce="Synth seul -> piste vide / 1, 2, 4 ou 8 mesures";std::atomic<float>*synthMute=nullptr;bool synthMuted=false,synthSleeping=false;double synthGain=1;
- struct CachedMacro{int module=-1,field=1;double output=0;};std::array<CachedMacro,8>macroCache;mutable juce::SpinLock performanceLock;std::array<anks::performance::Macro,8>macros;std::array<std::atomic<float>*,8>macroPointers{};std::array<std::atomic<float>,8>macroOutputs{},midiValues{};std::array<std::atomic<bool>,8>midiPending{};std::array<std::atomic<uint64_t>,8>midiVersion{},midiApplied{};std::atomic<int>midiLearn{-1};
- std::array<std::array<std::atomic<float>*,16>,8>fxPointers{};std::array<bool,8>fxPrepared{};
- struct LoopFile{std::unique_ptr<anks::Sample>sample;juce::MemoryBlock bytes;juce::String name="Vide";double beats=4,offset=0;};std::array<LoopFile,6>loopFiles;mutable juce::CriticalSection loopFileLock;anks::performance::Loops loopPlayer;std::array<std::atomic<float>*,6>loopMute{},loopSolo{};std::atomic<float>*loopLevel=nullptr;double controlSeconds=0,loopGain=.25;
- void prepareFxBanks();void processMacros(const juce::MidiBuffer&,bool,double,int);juce::ValueTree savePerformance()const;bool restorePerformance(const juce::ValueTree&,double tempo=120);
- mutable juce::SpinLock lineLock;anks::simple::Pattern lineEdit,lineAudio;anks::simple::Player linePlayer;std::atomic<bool>lineDirty{true};
- std::array<std::atomic<float>*,2>lineParams{};
- juce::ValueTree saveLine()const;void restoreLine(const juce::ValueTree&);
- void timerCallback()override;void updateLatency();
- bool restoreState(const void*,int);void readRack();
- std::array<std::atomic<float>*,11>fmPointers{};
- std::atomic<float>*rackEnabled=nullptr,*rackOrder=nullptr,*wavePointer=nullptr,*polyphonyPointer=nullptr,*noSourcePointer=nullptr,*rackOrder8=nullptr,*stereoPointer=nullptr;
- std::array<std::atomic<float>*,8>lightKinds{};std::array<std::array<std::atomic<float>*,anks::lightFieldCount>,8>lightPointers{};std::array<std::atomic<float>*,4>sourcePointers{};
- std::array<std::atomic<float>*,anks::rackSlotCount>rackTypes{},rackKinds{},surgeKinds{};std::array<std::array<std::atomic<float>*,anks::rackFields.size()>,anks::rackSlotCount>rackPointers{};
- double freePpq=0,audioRate=48000;
- static juce::AudioProcessorValueTreeState::ParameterLayout layout();
- float value(const char*id)const{return state.getRawParameterValue(id)->load();}
- void updateParameters();void handle(const juce::MidiMessage&);void render(juce::AudioBuffer<float>&,int,int);
- juce::String decode(const juce::MemoryBlock&,std::unique_ptr<anks::Sample>&);
- std::array<std::array<std::atomic<float>*,7>,2>bodyPointers{};std::array<std::atomic<float>*,15>sharedPointers{};
- ToneBank toneBank;
- std::atomic<float>*toneEnabled=nullptr,*tonePresetPointer=nullptr;
- anks::Engine engine;std::unique_ptr<anks::Sample> source;
- juce::CriticalSection sampleStateLock;bool droppedBlock=false;
- std::atomic<bool>hasWaveSource{false};juce::MemoryBlock sourceBytes;juce::String sourceName="Importer un WAV pour commencer";
+    anks::performance::BounceCapture bounce;
+    std::atomic<int> bounceReserved{-1};
+    std::atomic<uint64_t> bounceGeneration{0};
+    juce::String lastBounce = "Synth seul -> piste vide / 1, 2, 4 ou 8 mesures";
+    std::atomic<float>* synthMute = nullptr;
+    bool synthMuted = false, synthSleeping = false;
+    double synthGain = 1;
+    struct CachedMacro {
+        int module = -1, field = 1;
+        double output = 0;
+    };
+    std::array<CachedMacro, 8> macroCache;
+    mutable juce::SpinLock performanceLock;
+    std::array<anks::performance::Macro, 8> macros;
+    std::array<std::atomic<float>*, 8> macroPointers{};
+    std::array<std::atomic<float>, 8> macroOutputs{}, midiValues{};
+    std::array<std::atomic<bool>, 8> midiPending{};
+    std::array<std::atomic<uint64_t>, 8> midiVersion{}, midiApplied{};
+    std::atomic<int> midiLearn{-1};
+    std::array<std::array<std::atomic<float>*, 16>, 8> fxPointers{};
+    std::array<bool, 8> fxPrepared{};
+    struct LoopFile {
+        std::unique_ptr<anks::Sample> sample;
+        juce::MemoryBlock bytes;
+        juce::String name = "Vide";
+        double beats = 4, offset = 0;
+    };
+    std::array<LoopFile, 6> loopFiles;
+    mutable juce::CriticalSection loopFileLock;
+    anks::performance::Loops loopPlayer;
+    std::array<std::atomic<float>*, 6> loopMute{}, loopSolo{};
+    std::atomic<float>* loopLevel = nullptr;
+    double controlSeconds = 0, loopGain = .25;
+    void prepareFxBanks();
+    void processMacros(const juce::MidiBuffer&, bool, double, int);
+    juce::ValueTree savePerformance() const;
+    bool restorePerformance(const juce::ValueTree&, double tempo = 120);
+    mutable juce::SpinLock lineLock;
+    anks::simple::Pattern lineEdit, lineAudio;
+    anks::simple::Player linePlayer;
+    std::atomic<bool> lineDirty{true};
+    std::array<std::atomic<float>*, 2> lineParams{};
+    juce::ValueTree saveLine() const;
+    void restoreLine(const juce::ValueTree&);
+    void timerCallback() override;
+    void updateLatency();
+    bool restoreState(const void*, int);
+    void readRack();
+    std::array<std::atomic<float>*, 11> fmPointers{};
+    std::atomic<float>*rackEnabled = nullptr, *rackOrder = nullptr, *wavePointer = nullptr,
+    *polyphonyPointer = nullptr, *noSourcePointer = nullptr, *rackOrder8 = nullptr, *stereoPointer = nullptr;
+    std::array<std::atomic<float>*, 8> lightKinds{};
+    std::array<std::array<std::atomic<float>*, anks::lightFieldCount>, 8> lightPointers{};
+    std::array<std::atomic<float>*, 4> sourcePointers{};
+    std::array<std::atomic<float>*, anks::rackSlotCount> rackTypes{}, rackKinds{}, surgeKinds{};
+    std::array<std::array<std::atomic<float>*, anks::rackFields.size()>, anks::rackSlotCount> rackPointers{};
+    double freePpq = 0, audioRate = 48000;
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout();
+    float value(const char* id) const { return state.getRawParameterValue(id)->load(); }
+    void updateParameters();
+    void handle(const juce::MidiMessage&);
+    void render(juce::AudioBuffer<float>&, int, int);
+    juce::String decode(const juce::MemoryBlock&, std::unique_ptr<anks::Sample>&);
+    std::array<std::array<std::atomic<float>*, 7>, 2> bodyPointers{};
+    std::array<std::atomic<float>*, 15> sharedPointers{};
+    ToneBank toneBank;
+    std::atomic<float>*toneEnabled = nullptr, *tonePresetPointer = nullptr;
+    anks::Engine engine;
+    std::unique_ptr<anks::Sample> source;
+    juce::CriticalSection sampleStateLock;
+    bool droppedBlock = false;
+    std::atomic<bool> hasWaveSource{false};
+    juce::MemoryBlock sourceBytes;
+    juce::String sourceName = "Importer un WAV pour commencer";
 };
