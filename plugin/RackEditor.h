@@ -673,100 +673,20 @@ private:
                        t == Module::SemiModular || (t == Module::Granular && lastGrainMode > 0));
         one.setButtonText(t == Module::Filter ? "Sync" : "Corps 1");
         two.setButtonText(t == Module::Filter ? "Triangle" : "Corps 2");
-        if (changed) {
-            selection.clear(juce::dontSendNotification);
-            if (t == Module::Resonator)
-                selection.addItemList(juce::StringArray{"Corps 1", "Corps 2", "1+2 lies"}, 1);
-            if (t == Module::Filter)
-                selection.addItemList(
-                    juce::StringArray{"Passe-bas", "Passe-haut", "Passe-bande", "Coupe-bande", "EQ 4 bandes"},
-                    1);
-            if (t == Module::SemiModular)
-                selection.addItemList(juce::StringArray{"VCF passe-bas", "VCF passe-haut"}, 1);
-            if (t == Module::Granular)
-                selection.addItemList(juce::StringArray{"Classique", "Live", "Nuage", "Sync"}, 1);
-            if (t == Module::Saturation)
-                selection.addItemList(juce::StringArray{"Douce", "Ecretage dur", "Wavefolding"}, 1);
-            if (t == Module::LowPassGate)
-                selection.addItemList(juce::StringArray{"Frappe", "Tenu"}, 1);
-        }
+        if (changed)
+            fillSelectionChoices(t);
         std::vector<std::pair<juce::String, juce::String>> fields;
         if (t == Module::Resonator) {
-            if (changed)
-                selection.setSelectedId(
-                    processor.state.getRawParameterValue(prefix() + "link")->load() > .5f ? 3 : bodyChoice,
-                    juce::dontSendNotification);
-            int b = selection.getSelectedId() == 2 ? 2 : 1;
-            juce::String bp = "b" + juce::String(b) + "_";
-            fields = {{bp + "decay", "Resonance"},
-                      {bp + "brightness", "Brillance"},
-                      {bp + "position", "Position"},
-                      {bp + "detune", "Accord"},
-                      {bp + "level", "Niveau dB"},
-                      {"balance", "Balance 1/2"},
-                      {"mix", "Mix"}};
-            one.setComponentID(prefix() + "b1_on");
-            two.setComponentID(prefix() + "b2_on");
-            oneAttachment =
-                std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "b1_on", one);
-            twoAttachment =
-                std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "b2_on", two);
+            rebuildResonatorControls(changed, fields);
         }
         if (t == Module::Filter) {
-            lastSync = processor.state.getRawParameterValue(prefix() + "lfo_sync")->load() > .5f;
-            one.setComponentID(prefix() + "lfo_sync");
-            two.setComponentID(prefix() + "lfo_shape");
-            oneAttachment =
-                std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "lfo_sync", one);
-            twoAttachment =
-                std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "lfo_shape", two);
-            selection.setComponentID(prefix() + "filter_mode");
-            selectionAttachment = std::make_unique<State::ComboBoxAttachment>(
-                processor.state, prefix() + "filter_mode", selection);
-            one.setVisible(selection.getSelectedId() != 5);
-            two.setVisible(selection.getSelectedId() != 5);
-            if (selection.getSelectedId() == 5)
-                fields = {{"eq1_gain", "Grave dB"}, {"eq2_gain", "Bas-med dB"}, {"eq3_gain", "Haut-med dB"},
-                          {"eq4_gain", "Aigu dB"},  {"eq_shift", "Decalage"},   {"eq_width", "Largeur"}};
-            else
-                fields = {{"cutoff", "Frequence"},
-                          {"q", "Resonance"},
-                          {lastSync ? "lfo_beats" : "lfo_rate", lastSync ? "LFO temps" : "LFO Hz"},
-                          {"lfo_depth", "LFO oct."},
-                          {"filter_morph", "Morphologie"},
-                          {"filter_follow", "Suivi entree"}};
+            rebuildFilterControls(fields);
         }
         if (t == Module::Saturation) {
-            selection.setComponentID(prefix() + "disto_mode");
-            selectionAttachment = std::make_unique<State::ComboBoxAttachment>(
-                processor.state, prefix() + "disto_mode", selection);
-            fields = {{"drive", "Drive"},
-                      {"disto_bias", "Biais"},
-                      {"disto_asym", "Asymetrie"},
-                      {"input_hp", "Coupe-bas"},
-                      {"tone", "Tonalite"}};
+            rebuildSaturationControls(fields);
         }
         if (t == Module::Granular) {
-            selection.setComponentID(prefix() + "grain_mode");
-            selectionAttachment = std::make_unique<State::ComboBoxAttachment>(
-                processor.state, prefix() + "grain_mode", selection);
-            selection.setTooltip(
-                "Classique : anciens sons. Live : flux regulier. Nuage : declenchements disperses. Sync : divisions du tempo.");
-            one.setButtonText("Gel");
-            two.setButtonText("Reverse");
-            one.setComponentID(prefix() + "grain_freeze");
-            two.setComponentID(prefix() + "grain_reverse");
-            oneAttachment =
-                std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "grain_freeze", one);
-            twoAttachment =
-                std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "grain_reverse", two);
-            fields = {{"grain_size", "Grain s"},
-                      {"density", "Densite"},
-                      {"position", "Recul s"},
-                      {"scatter", "Dispersion"},
-                      {"pitch", "Hauteur"},
-                      {lastGrainMode > 0 ? "grain_width" : "grain_softness",
-                       lastGrainMode > 0 ? "Largeur" : "Douceur"}};
+            rebuildGranularControls(fields);
         }
         if (t == Module::Delay)
             fields = {{"time", "Temps s"},         {"feedback", "Feedback"},
@@ -784,14 +704,7 @@ private:
                       {"motion_rate", "Mouv. Hz"}, {"motion_depth", "Mouvement"},
                       {"color", "Couleur"},        {"shift_feedback", "Feedback"}};
         if (t == Module::SpectralFreeze) {
-            one.setButtonText("Maintenir");
-            one.setComponentID(prefix() + "freeze_hold");
-            oneAttachment =
-                std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "freeze_hold", one);
-            fields = {{"freeze_attack", "Fondu entree"},
-                      {"freeze_release", "Fondu sortie"},
-                      {"freeze_hp", "Coupe-bas"},
-                      {"color", "Coupe-haut"}};
+            rebuildSpectralFreezeControls(fields);
         }
         if (t == Module::RingMod)
             fields = {{"fx_frequency", "Porteuse Hz"}, {"fine_hz", "Accord fin"},
@@ -806,14 +719,7 @@ private:
                       {"depth", "Profondeur"},        {"fx_feedback", "Feedback"},
                       {"phaser_spread", "Etalement"}, {"phaser_stereo", "Stereo"}};
         if (t == Module::Fm) {
-            if (lastModern && lastInput)
-                fields = {{"gen_index", "Intensite"},      {"fm_input_gain", "Entree dB"},
-                          {"fm_input_tone", "Coupe-haut"}, {"gen_tune", "Accord"},
-                          {"gen_decay", "Declin mod."},    {"gen_sustain", "Maintien mod."}};
-            else
-                fields = {{"gen_ratio", "Rapport"},     {"gen_index", "Intensite"},
-                          {"gen_feedback", "Feedback"}, {"gen_tune", "Accord"},
-                          {"gen_decay", "Declin mod."}, {"gen_sustain", "Maintien mod."}};
+            rebuildFmControls(fields);
         }
         if (t == Module::Wavetable)
             fields = {{"wt_position", "Table"}, {"gen_tune", "Accord"},    {"gen_index", "Courbe / entree"},
@@ -832,49 +738,10 @@ private:
                       {"sg_offset3", "Accord 3"},       {"sg_feedback", "Resonance"},
                       {"sg_noise", "Bruit suivi"},      {"sg_spread", "Stereo"}};
         if (t >= Module::LowPassGate && t < Module::FxRack) {
-            auto model = anks::RackParameters{};
-            model.type = t;
-            auto targets = anks::mainTargets(model);
-            for (int n = 0; n < 6; ++n)
-                if (targets[size_t(n)].field)
-                    fields.emplace_back(targets[size_t(n)].field->id, targets[size_t(n)].field->label);
+            rebuildLightModuleControls(t, fields);
         }
         if (t == Module::FxRack) {
-            selection.setComponentID(prefix() + "aw_a_kind");
-            fxB.setComponentID(prefix() + "aw_b_kind");
-            one.setComponentID(prefix() + "aw_a_on");
-            two.setComponentID(prefix() + "aw_b_on");
-            lastFxA = int(processor.state.getRawParameterValue(prefix() + "aw_a_kind")->load());
-            lastFxB = int(processor.state.getRawParameterValue(prefix() + "aw_b_kind")->load());
-            swapFx.setButtonText(
-                processor.state.getRawParameterValue(prefix() + "aw_reverse")->load() > .5f ? "B>A" : "A>B");
-            selection.clear(juce::dontSendNotification);
-            fxB.clear(juce::dontSendNotification);
-            for (int i = 0; i < 9; ++i) {
-                selection.addItem(anks::fxNames[size_t(i)], i + 1);
-                fxB.addItem(anks::fxNames[size_t(i)], i + 1);
-            }
-            int a = int(processor.state.getRawParameterValue(prefix() + "aw_a_kind")->load()),
-                b = int(processor.state.getRawParameterValue(prefix() + "aw_b_kind")->load());
-            selection.setSelectedId(a + 1, juce::dontSendNotification);
-            fxB.setSelectedId(b + 1, juce::dontSendNotification);
-            one.setButtonText("A ON");
-            two.setButtonText("B ON");
-            oneAttachment =
-                std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "aw_a_on", one);
-            twoAttachment =
-                std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "aw_b_on", two);
-            for (int side = 0; side < 2; ++side) {
-                int kind = side ? b : a;
-                for (int n = 0; n < 4; ++n)
-                    fields.emplace_back(n < anks::fxCounts[size_t(kind)]
-                                            ? juce::String(anks::fxFields[size_t(side * 5 + n)].id)
-                                            : juce::String{},
-                                        n < anks::fxCounts[size_t(kind)]
-                                            ? juce::String(side ? "B / " : "A / ") +
-                                                  anks::fxLabels[size_t(kind)][size_t(n)]
-                                            : juce::String{});
-            }
+            rebuildFxRackControls(fields);
         }
         if (t == Module::LowPassGate) {
             selection.setComponentID(prefix() + "lg_mode");
@@ -882,34 +749,14 @@ private:
                 std::make_unique<State::ComboBoxAttachment>(processor.state, prefix() + "lg_mode", selection);
         }
         if (t == Module::EnvelopeFollower) {
-            selection.clear(juce::dontSendNotification);
-            selection.addItem("Aucune cible", 1);
-            auto names = processor.modulationTargetLabels(identity);
-            for (int i = 0; i < 8; ++i)
-                selection.addItem(juce::String(i + 1) + " : " + names[size_t(i)], i + 2);
-            selection.setComponentID(prefix() + "ef_target");
-            selectionAttachment = std::make_unique<State::ComboBoxAttachment>(
-                processor.state, prefix() + "ef_target", selection);
+            rebuildEnvelopeFollowerControls();
         }
         if (t == Module::Comb)
             fields = {{"fx_frequency", "Accord Hz"}, {"fine_hz", "Accord fin"},
                       {"fx_feedback", "Feedback"},   {"color", "Amortiss."},
                       {"motion_rate", "Mouv. Hz"},   {"motion_depth", "Mouvement"}};
         if (t == Module::SemiModular) {
-            selection.setComponentID(prefix() + "sm_highpass");
-            selectionAttachment = std::make_unique<State::ComboBoxAttachment>(
-                processor.state, prefix() + "sm_highpass", selection);
-            one.setButtonText("VCA ouvert");
-            two.setButtonText("Triangle");
-            one.setComponentID(prefix() + "sm_drone");
-            two.setComponentID(prefix() + "sm_lfo_shape");
-            oneAttachment =
-                std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "sm_drone", one);
-            twoAttachment =
-                std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "sm_lfo_shape", two);
-            fields = {{"sm_cutoff", "VCF Hz"},       {"sm_resonance", "Resonance"},
-                      {"sm_drive", "Drive dB"},      {"sm_attack", "Attaque"},
-                      {"sm_release", "Relachement"}, {"sm_patch1_amount", "Patch 1"}};
+            rebuildSemiModularControls(fields);
         }
         if (t != Module::Empty && t != Module::FxRack) {
             fields.erase(std::remove_if(fields.begin(), fields.end(),
@@ -935,6 +782,196 @@ private:
         rebinding = false;
         resized();
         repaint();
+    }
+
+    // Choices of the selection menu for a module type (called when the type changes).
+    void fillSelectionChoices(int t) {
+        selection.clear(juce::dontSendNotification);
+        if (t == Module::Resonator)
+            selection.addItemList(juce::StringArray{"Corps 1", "Corps 2", "1+2 lies"}, 1);
+        if (t == Module::Filter)
+            selection.addItemList(
+                juce::StringArray{"Passe-bas", "Passe-haut", "Passe-bande", "Coupe-bande", "EQ 4 bandes"}, 1);
+        if (t == Module::SemiModular)
+            selection.addItemList(juce::StringArray{"VCF passe-bas", "VCF passe-haut"}, 1);
+        if (t == Module::Granular)
+            selection.addItemList(juce::StringArray{"Classique", "Live", "Nuage", "Sync"}, 1);
+        if (t == Module::Saturation)
+            selection.addItemList(juce::StringArray{"Douce", "Ecretage dur", "Wavefolding"}, 1);
+        if (t == Module::LowPassGate)
+            selection.addItemList(juce::StringArray{"Frappe", "Tenu"}, 1);
+    }
+
+    void rebuildResonatorControls(bool& changed, std::vector<std::pair<juce::String, juce::String>>& fields) {
+        if (changed)
+            selection.setSelectedId(
+                processor.state.getRawParameterValue(prefix() + "link")->load() > .5f ? 3 : bodyChoice,
+                juce::dontSendNotification);
+        int b = selection.getSelectedId() == 2 ? 2 : 1;
+        juce::String bp = "b" + juce::String(b) + "_";
+        fields = {{bp + "decay", "Resonance"},
+                  {bp + "brightness", "Brillance"},
+                  {bp + "position", "Position"},
+                  {bp + "detune", "Accord"},
+                  {bp + "level", "Niveau dB"},
+                  {"balance", "Balance 1/2"},
+                  {"mix", "Mix"}};
+        one.setComponentID(prefix() + "b1_on");
+        two.setComponentID(prefix() + "b2_on");
+        oneAttachment = std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "b1_on", one);
+        twoAttachment = std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "b2_on", two);
+    }
+
+    void rebuildFilterControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        lastSync = processor.state.getRawParameterValue(prefix() + "lfo_sync")->load() > .5f;
+        one.setComponentID(prefix() + "lfo_sync");
+        two.setComponentID(prefix() + "lfo_shape");
+        oneAttachment =
+            std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "lfo_sync", one);
+        twoAttachment =
+            std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "lfo_shape", two);
+        selection.setComponentID(prefix() + "filter_mode");
+        selectionAttachment =
+            std::make_unique<State::ComboBoxAttachment>(processor.state, prefix() + "filter_mode", selection);
+        one.setVisible(selection.getSelectedId() != 5);
+        two.setVisible(selection.getSelectedId() != 5);
+        if (selection.getSelectedId() == 5)
+            fields = {{"eq1_gain", "Grave dB"}, {"eq2_gain", "Bas-med dB"}, {"eq3_gain", "Haut-med dB"},
+                      {"eq4_gain", "Aigu dB"},  {"eq_shift", "Decalage"},   {"eq_width", "Largeur"}};
+        else
+            fields = {{"cutoff", "Frequence"},
+                      {"q", "Resonance"},
+                      {lastSync ? "lfo_beats" : "lfo_rate", lastSync ? "LFO temps" : "LFO Hz"},
+                      {"lfo_depth", "LFO oct."},
+                      {"filter_morph", "Morphologie"},
+                      {"filter_follow", "Suivi entree"}};
+    }
+
+    void rebuildSaturationControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        selection.setComponentID(prefix() + "disto_mode");
+        selectionAttachment =
+            std::make_unique<State::ComboBoxAttachment>(processor.state, prefix() + "disto_mode", selection);
+        fields = {{"drive", "Drive"},
+                  {"disto_bias", "Biais"},
+                  {"disto_asym", "Asymetrie"},
+                  {"input_hp", "Coupe-bas"},
+                  {"tone", "Tonalite"}};
+    }
+
+    void rebuildGranularControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        selection.setComponentID(prefix() + "grain_mode");
+        selectionAttachment =
+            std::make_unique<State::ComboBoxAttachment>(processor.state, prefix() + "grain_mode", selection);
+        selection.setTooltip(
+            "Classique : anciens sons. Live : flux regulier. Nuage : declenchements disperses. Sync : divisions du tempo.");
+        one.setButtonText("Gel");
+        two.setButtonText("Reverse");
+        one.setComponentID(prefix() + "grain_freeze");
+        two.setComponentID(prefix() + "grain_reverse");
+        oneAttachment =
+            std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "grain_freeze", one);
+        twoAttachment =
+            std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "grain_reverse", two);
+        fields = {{"grain_size", "Grain s"},
+                  {"density", "Densite"},
+                  {"position", "Recul s"},
+                  {"scatter", "Dispersion"},
+                  {"pitch", "Hauteur"},
+                  {lastGrainMode > 0 ? "grain_width" : "grain_softness",
+                   lastGrainMode > 0 ? "Largeur" : "Douceur"}};
+    }
+
+    void rebuildSpectralFreezeControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        one.setButtonText("Maintenir");
+        one.setComponentID(prefix() + "freeze_hold");
+        oneAttachment =
+            std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "freeze_hold", one);
+        fields = {{"freeze_attack", "Fondu entree"},
+                  {"freeze_release", "Fondu sortie"},
+                  {"freeze_hp", "Coupe-bas"},
+                  {"color", "Coupe-haut"}};
+    }
+
+    void rebuildFmControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        if (lastModern && lastInput)
+            fields = {{"gen_index", "Intensite"},      {"fm_input_gain", "Entree dB"},
+                      {"fm_input_tone", "Coupe-haut"}, {"gen_tune", "Accord"},
+                      {"gen_decay", "Declin mod."},    {"gen_sustain", "Maintien mod."}};
+        else
+            fields = {{"gen_ratio", "Rapport"},     {"gen_index", "Intensite"},
+                      {"gen_feedback", "Feedback"}, {"gen_tune", "Accord"},
+                      {"gen_decay", "Declin mod."}, {"gen_sustain", "Maintien mod."}};
+    }
+
+    void rebuildLightModuleControls(int& t, std::vector<std::pair<juce::String, juce::String>>& fields) {
+        auto model = anks::RackParameters{};
+        model.type = t;
+        auto targets = anks::mainTargets(model);
+        for (int n = 0; n < 6; ++n)
+            if (targets[size_t(n)].field)
+                fields.emplace_back(targets[size_t(n)].field->id, targets[size_t(n)].field->label);
+    }
+
+    void rebuildFxRackControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        selection.setComponentID(prefix() + "aw_a_kind");
+        fxB.setComponentID(prefix() + "aw_b_kind");
+        one.setComponentID(prefix() + "aw_a_on");
+        two.setComponentID(prefix() + "aw_b_on");
+        lastFxA = int(processor.state.getRawParameterValue(prefix() + "aw_a_kind")->load());
+        lastFxB = int(processor.state.getRawParameterValue(prefix() + "aw_b_kind")->load());
+        swapFx.setButtonText(
+            processor.state.getRawParameterValue(prefix() + "aw_reverse")->load() > .5f ? "B>A" : "A>B");
+        selection.clear(juce::dontSendNotification);
+        fxB.clear(juce::dontSendNotification);
+        for (int i = 0; i < 9; ++i) {
+            selection.addItem(anks::fxNames[size_t(i)], i + 1);
+            fxB.addItem(anks::fxNames[size_t(i)], i + 1);
+        }
+        int a = int(processor.state.getRawParameterValue(prefix() + "aw_a_kind")->load()),
+            b = int(processor.state.getRawParameterValue(prefix() + "aw_b_kind")->load());
+        selection.setSelectedId(a + 1, juce::dontSendNotification);
+        fxB.setSelectedId(b + 1, juce::dontSendNotification);
+        one.setButtonText("A ON");
+        two.setButtonText("B ON");
+        oneAttachment = std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "aw_a_on", one);
+        twoAttachment = std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "aw_b_on", two);
+        for (int side = 0; side < 2; ++side) {
+            int kind = side ? b : a;
+            for (int n = 0; n < 4; ++n)
+                fields.emplace_back(
+                    n < anks::fxCounts[size_t(kind)] ? juce::String(anks::fxFields[size_t(side * 5 + n)].id)
+                                                     : juce::String{},
+                    n < anks::fxCounts[size_t(kind)]
+                        ? juce::String(side ? "B / " : "A / ") + anks::fxLabels[size_t(kind)][size_t(n)]
+                        : juce::String{});
+        }
+    }
+
+    void rebuildEnvelopeFollowerControls() {
+        selection.clear(juce::dontSendNotification);
+        selection.addItem("Aucune cible", 1);
+        auto names = processor.modulationTargetLabels(identity);
+        for (int i = 0; i < 8; ++i)
+            selection.addItem(juce::String(i + 1) + " : " + names[size_t(i)], i + 2);
+        selection.setComponentID(prefix() + "ef_target");
+        selectionAttachment =
+            std::make_unique<State::ComboBoxAttachment>(processor.state, prefix() + "ef_target", selection);
+    }
+
+    void rebuildSemiModularControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        selection.setComponentID(prefix() + "sm_highpass");
+        selectionAttachment =
+            std::make_unique<State::ComboBoxAttachment>(processor.state, prefix() + "sm_highpass", selection);
+        one.setButtonText("VCA ouvert");
+        two.setButtonText("Triangle");
+        one.setComponentID(prefix() + "sm_drone");
+        two.setComponentID(prefix() + "sm_lfo_shape");
+        oneAttachment =
+            std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "sm_drone", one);
+        twoAttachment =
+            std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "sm_lfo_shape", two);
+        fields = {{"sm_cutoff", "VCF Hz"},  {"sm_resonance", "Resonance"}, {"sm_drive", "Drive dB"},
+                  {"sm_attack", "Attaque"}, {"sm_release", "Relachement"}, {"sm_patch1_amount", "Patch 1"}};
     }
     void timerCallback() override {
         if (lastType == Module::FxRack)
