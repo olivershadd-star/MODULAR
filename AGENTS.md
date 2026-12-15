@@ -1,0 +1,96 @@
+# Règles de travail pour MODULAR
+
+Ce fichier s'adresse à tout assistant de code (Codex, Claude…) qui modifie ce dépôt.
+Il est lu avant chaque tâche. Le propriétaire du projet n'est pas développeur :
+il teste à l'oreille et à la main, dans Ableton et en Standalone.
+
+## 1. Règles absolues
+
+1. **Ne modifier que ce qui est demandé.** Pour corriger un bug ou faire une amélioration,
+   ne changer que les lignes nécessaires. Ne jamais réécrire, déplacer ou reformater
+   une fonction entière, ni un fichier entier, pour un détail.
+2. **Rester dans le fichier du thème** (carte ci-dessous). Si un autre fichier doit vraiment
+   être touché, le dire avant de le faire.
+3. **Ne jamais toucher au son (DSP, `src/`), aux identifiants de paramètres ni au format des
+   presets et sessions** si la demande ne les concerne pas. Un identifiant de paramètre
+   renommé casse les sessions Ableton existantes.
+4. **Les modules se désignent par leur nom, jamais par leur numéro** : `Module::Granular`,
+   `Module::FxRack`… (définis dans `src/RackTypes.h`). Ne jamais écrire `t == 23` ou
+   `type >= 14`. Un nouveau module s'ajoute **à la fin** de `ModuleType`, jamais au milieu :
+   les numéros sont enregistrés dans les sessions.
+5. **Une instruction par ligne**, lignes de 110 caractères au plus. Le style est fixé par
+   `.clang-format`. Ne jamais remettre plusieurs instructions sur une même ligne.
+6. **Pas de fonction géante.** Une nouvelle fonction de plus de 40 lignes doit être découpée.
+   Dans l'interface, chaque module a ses propres fonctions (`rebuildFilterControls`,
+   `rebuildGranularControls`…) : ajouter ou corriger dans la fonction du module concerné.
+7. **Ne pas effacer une correction précédente.** Avant de modifier un bloc, vérifier qu'il ne
+   contient pas une correction récente (voir `git log -p` sur le fichier).
+8. **Temps réel** : dans le calcul du son, aucune allocation, aucun verrou, aucun accès fichier.
+
+## 2. Méthode pour une liste de bugs
+
+Le propriétaire envoie souvent plusieurs bugs d'un coup. Pour toute la liste :
+
+1. **Diagnostiquer avant de corriger** : pour chaque bug, indiquer la cause et l'endroit du code.
+2. **Regrouper** les bugs qui ont la même cause ou qui touchent le même bloc, et corriger
+   chaque cause **une seule fois** en tenant compte de tous les bugs du groupe.
+3. **Un test par bug** : écrire d'abord un test qui reproduit le bug et échoue, puis corriger
+   jusqu'à ce qu'il passe. Tous les anciens tests doivent encore passer.
+4. **Compte rendu en mots simples**, sans jargon : pour chaque numéro de bug, ce qui a changé
+   et dans quels fichiers. Signaler tout fichier touché hors du thème demandé.
+
+Ne livrer une version que lorsque tous les tests passent.
+
+## 3. Carte du programme
+
+### Son (`src/`) — validé à l'écoute, ne pas toucher sans demande explicite
+
+| Fichier | Contenu |
+|---|---|
+| `RackTypes.h` | Liste des modules (`ModuleType`, `Module::…`), réglages d'un module, ordre du rack |
+| `RackSchema.h`, `LightSchema.h`, `FxSchema.h` | Liste des réglages de chaque module (noms, plages) |
+| `RackDsp.h` | Calcul du son des modules classiques (résonateur, filtre, saturation, delay, chorus…) |
+| `GranularV2.h` | Granulaire |
+| `FmSource.h`, `RackGenerators.h`, `MorphSource.h` | Sources FM, wavetable, morph |
+| `CreativeDsp.h` | Frequency shifter, spectral freeze, semi-modulaire |
+| `SurgeEffects.h` | Modules Surge (waveshaper, Treemonster, rotary, combulator) |
+| `LightDsp.h` | Modules légers (LPG, slew, power memory, envelope follower) |
+| `FxRackDsp.h`, `AirwindowsDsp.h` | Rack d'effets Airwindows (`AirwindowsDsp.h` est généré : ne pas modifier à la main) |
+| `ModulationTargets.h` | Cibles de modulation de chaque module |
+| `Engine.h`, `VoiceSource.h` | Voix, source sonore, enchaînement des modules |
+| `PerformanceCore.h` | Macros de performance |
+| `SimpleSequencer.h` | Séquenceur 16 pas |
+| `LoopSync.h` | Boucles d'accompagnement synchronisées au tempo |
+| `BounceCapture.h` | Enregistrement du bounce |
+| `ControlMath.h`, `SampleIO.h` | Outils de calcul, lecture des WAV |
+
+### Plug-in et interface (`plugin/`)
+
+| Fichier | Contenu |
+|---|---|
+| `PluginProcessor.h`, `PluginProcessor.cpp` | Paramètres du plug-in, lecture du rack, presets, sauvegarde, traitement audio |
+| `RackEditor.h` | Fenêtre : potards, emplacements de modules (`RackSlot`, une fonction `rebuild…Controls` par module), détails d'un module, page rack |
+| `PerformancePanels.h` | Panneaux Macros et Boucles |
+| `PerformanceIO.h`, `BounceIO.h` | Macros, boucles et bounce côté plug-in (fichiers, synchronisation) |
+| `SimpleSequenceStrip.h` | Bandeau du séquenceur 16 pas |
+| `ToneSource.h` | Source TONE (RMC7) |
+| `WindowLayout.h` | Taille et disposition de la fenêtre |
+
+### Tests
+
+Tous les tests sont dans `tests/` et tournent avec `ctest` (et `Construire_Windows.ps1` sous
+Windows). `tests/test_plugin.cpp` vérifie le plug-in lui-même : paramètres, presets,
+sauvegarde et rechargement, MIDI. Pour une correction de l'interface ou des presets, ajouter
+le test dans `tests/test_plugin.cpp` ; pour le son, dans le test du module concerné.
+
+## 4. Versions et publication
+
+- Numérotation : 1.x = version stable déclarée par le propriétaire. Le troisième chiffre
+  (1.11.4 → 1.11.5) pour une correction ou un ajout ; le chiffre du milieu seulement pour un
+  changement du moteur. Ne jamais changer de version majeure de soi-même.
+- Pour publier : mettre à jour la version dans `CMakeLists.txt`, le titre de `README.md`,
+  `docs/MODE_EMPLOI.md` et `tools/build_manual.py`, et la ligne « Nouveau » dans
+  `.github/workflows/build-vst3.yml` (et sa copie `build-vst3.yml` à la racine).
+  Un envoi sur `main` avec un nouveau numéro publie la version automatiquement.
+- Les téléchargements se font par les Releases GitHub (zip numérotés), pas par les artefacts
+  Actions.

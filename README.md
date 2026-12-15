@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.11.4
+# ANKS LABS / MODULAR 1.11.5
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,10 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.11.5 : code rangé, son inchangé
+
+Version de maintenance : aucun changement de son ni de fonctionnement. Le code est aéré (une instruction par ligne), les modules sont désignés par leur nom au lieu de numéros et l'écran de chaque module a ses propres fonctions. Le fichier `AGENTS.md` donne les règles de travail et la carte du programme aux assistants de code.
 
 ## Nouveau dans 1.11.4 : bounce vers l'accompagnement
 
@@ -59,4 +63,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions de cette branche : 1.11.1 → 1.11.2 → 1.11.3 → **1.11.4**, etc.
+Versions de cette branche : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → **1.11.5**, etc.

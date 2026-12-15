@@ -132,6 +132,8 @@ jobs:
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
+            **Nouveau 1.11.5 :** version de maintenance, son et fonctionnement inchangés. Code rangé (une instruction par ligne, modules désignés par leur nom, une fonction par écran de module) pour des corrections plus sûres et plus rapides.
+
             **Nouveau 1.11.4 :** bounce stereo de 1, 2, 4 ou 8 mesures vers la premiere piste vide, depart cale sur la prochaine mesure, modules et macros imprimes sans recapturer les boucles. Bouton Couper synthe pour continuer avec les boucles seules et liberer les voix. Synchronisation des boucles, huit modules et macros, FX Rack et disposition geometrique conserves. Maximum 60 secondes / 32 Mo par capture. Captures embarquees dans les creations completes. Le ZIP contient **Mode_emploi.html** hors ligne et le classement des ressources mesurees a une et huit voix. Sources et credits sous AGPLv3 ou ulterieure.
 
             1. Télécharge `MODULAR-Windows-x64.zip` ci-dessous (rubrique *Assets*) et fais clic droit → **Extraire tout**.

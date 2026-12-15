@@ -1,4 +1,4 @@
-# Modular 1.11.4 — Mode d'emploi
+# Modular 1.11.5 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
