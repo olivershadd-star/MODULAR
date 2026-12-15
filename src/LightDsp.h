@@ -30,7 +30,7 @@ class LightDsp {
         for (size_t i = 0; i < p.v.size(); ++i)
             if (lightFields[i].group == type)
                 p.v[i] = lightFields[i].step == 1 ? target.v[i] : p.v[i] + .20 * (target.v[i] - p.v[i]);
-        if (type == 20) {
+        if (type == Module::LowPassGate) {
             attack = coef(p[lg_attack]);
             release = coef(p[lg_decay]);
             drive = db(p[lg_drive]);
@@ -40,13 +40,13 @@ class LightDsp {
             const double x = 3.14159265358979323846 * std::clamp(f / rate, .00001, .42);
             openG = x * (1 + .333333333 * x * x) / (1 - .133333333 * x * x);
         }
-        if (type == 21) {
+        if (type == Module::SlewTexture) {
             focus = lowpass(p[sl_focus]);
             color = lowpass(p[sl_color]);
             hp = p[sl_hpf] <= 20 ? 0 : lowpass(p[sl_hpf]);
             drive = db(p[sl_drive]);
         }
-        if (type == 22) {
+        if (type == Module::PowerMemory) {
             attack = coef(p[ps_attack]);
             release = coef(p[ps_recover]);
             drive = db(p[ps_drive]);
@@ -58,7 +58,7 @@ class LightDsp {
                     p[ps_floor] + (1 - p[ps_floor]) / (1 + 8 * p[ps_sag] * p[ps_sag] *
                                                                std::pow(std::min(8., c.energy), p[ps_curve]));
         }
-        if (type == 23) {
+        if (type == Module::EnvelopeFollower) {
             attack = coef(p[ef_attack]);
             release = coef(p[ef_release]);
             smooth = coef(p[ef_smooth]);
@@ -102,7 +102,7 @@ public:
             sleeping = !enabled;
             controls();
         }
-        if (!enabled && type == 23) {
+        if (!enabled && type == Module::EnvelopeFollower) {
             env = mod = heldMod = 0;
             sleeping = true;
         }
@@ -121,7 +121,7 @@ public:
         if ((tick++ & 31) == 0)
             controls();
         const double peak = std::min(16., std::max(std::abs(x.left), std::abs(x.right)));
-        if (type == 23) {
+        if (type == Module::EnvelopeFollower) {
             if (((tick - 1) & 63) == 0)
                 heldMod = mod;
             const double desired = std::min(1., peak * sensitivity);
@@ -129,7 +129,7 @@ public:
             mod += smooth * (curve - mod);
             return x;
         }
-        if (type == 20) {
+        if (type == Module::LowPassGate) {
             if (gate && !lastGate)
                 charging = true;
             lastGate = gate;
@@ -138,14 +138,14 @@ public:
             if (charging && env > .995)
                 charging = false;
         }
-        if (type == 20)
+        if (type == Module::LowPassGate)
             gain += slew * (curve - gain);
         Stereo out;
         for (int side = 0; side < 2; ++side) {
             auto& c = ch[size_t(side)];
             const double input = side ? x.right : x.left;
             double y = input;
-            if (type == 20) {
+            if (type == Module::LowPassGate) {
                 double s = input * gain;
                 if (p[lg_drive] > .0001)
                     s = soft(s * drive) * (1 + gain * .25);
@@ -155,7 +155,7 @@ public:
                 c.sv2 = 2 * v2 - c.sv2;
                 y = v2 + p[lg_bleed] * (s - v2);
             }
-            if (type == 21) {
+            if (type == Module::SlewTexture) {
                 c.low += focus * (input - c.low);
                 const double high = (input - c.low) * drive;
                 const double shape = side ? p[sl_stereo] : -p[sl_stereo];
@@ -174,7 +174,7 @@ public:
                     y -= c.hp;
                 }
             }
-            if (type == 22) {
+            if (type == Module::PowerMemory) {
                 const double energy = (1 - p[ps_stereo]) * std::abs(input) + p[ps_stereo] * peak;
                 const double desired = std::min(8., energy * sensitivity);
                 c.energy += (desired > c.energy ? attack : release) * (desired - c.energy);

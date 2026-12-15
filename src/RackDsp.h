@@ -9,7 +9,10 @@
 namespace anks {
 // A bypassed native module retains its delay; old sessions remain uncompensated.
 inline int nativeLatency(const RackParameters& p) {
-    return p.modernDsp ? (p.type == 7 ? 63 : p.type == 8 ? 1024 : 0) : 0;
+    return p.modernDsp ? (p.type == Module::FrequencyShifter ? 63
+                          : p.type == Module::SpectralFreeze ? 1024
+                                                             : 0)
+                       : 0;
 }
 // Storage is allocated by prepare; reset invalidates history without clearing large rings.
 class History {
@@ -108,10 +111,10 @@ public:
         }
         sleeping = false;
         shifter.reset();
-        if (params.type == 8)
+        if (params.type == Module::SpectralFreeze)
             freeze.reset();
         semi.reset();
-        if (params.type == 1)
+        if (params.type == Module::Resonator)
             for (auto& r : body)
                 r.reset();
         for (auto& e : eq)
@@ -151,7 +154,7 @@ public:
     }
     void configure(const RackParameters& p, double hz, double bpm, double ppq, bool first = false,
                    bool updateClock = true, const RackModule* tuningReference = nullptr) {
-        const bool resume = sleeping && p.on && p.type != 0;
+        const bool resume = sleeping && p.on && p.type != Module::Empty;
         if (resume) {
             reset(p.modernDsp && p.type == params.type && p.modernDsp == params.modernDsp);
             first = true;
@@ -159,21 +162,22 @@ public:
         }
         if (p.type != params.type || p.modernDsp != params.modernDsp) {
             reset();
-            if (p.type == 8)
+            if (p.type == Module::SpectralFreeze)
                 freeze.reset();
-            if (p.type == 1)
+            if (p.type == Module::Resonator)
                 for (auto& r : body)
                     r.reset();
             first = true;
         }
         freeze.setModernDsp(p.modernDsp);
-        if (p.type == 0 || (!p.on && (first || sleeping))) {
+        if (p.type == Module::Empty || (!p.on && (first || sleeping))) {
             params = p;
             wet = target = 0;
             sleeping = true;
             return;
         }
-        if (!first && p.type == 2 && params.type == 2 && p.filterMode != params.filterMode) {
+        if (!first && p.type == Module::Filter && params.type == Module::Filter &&
+            p.filterMode != params.filterMode) {
             filterModeFade = std::max(1, int(rate * .003));
             filterModeFadeLength = filterModeFade;
             filterModeFrom = lastFilterOut;
@@ -181,7 +185,7 @@ public:
                 sv1 = sv2 = 0;
         }
         std::array<bool, 2> tuneBody{};
-        if (p.type == 1)
+        if (p.type == Module::Resonator)
             for (size_t i = 0; i < 2; ++i) {
                 const auto& a = p.body[i];
                 const auto& b = params.body[i];
@@ -195,73 +199,78 @@ public:
                               a.detune != b.detune || a.odd != b.odd;
             }
         const bool updateEq =
-            p.type == 2 && p.filterMode == 4 &&
+            p.type == Module::Filter && p.filterMode == 4 &&
             (first || p.type != params.type || p.filterMode != params.filterMode ||
              p.eqFrequency != params.eqFrequency || p.eqGain != params.eqGain || p.eqQ != params.eqQ ||
              p.eqShift != params.eqShift || p.eqWidth != params.eqWidth);
-        if ((p.type == 6 || p.type == 10 || p.type == 12) &&
+        if ((p.type == Module::Chorus || p.type == Module::RingMod || p.type == Module::Phaser) &&
             (first || p.fxFrequency != params.fxFrequency || p.fineHz != params.fineHz ||
              p.motionDepth != params.motionDepth || p.rate != params.rate || p.type != params.type)) {
-            double f = (p.type == 12 || p.type == 6) ? p.rate : p.fxFrequency + p.fineHz;
+            double f =
+                (p.type == Module::Phaser || p.type == Module::Chorus) ? p.rate : p.fxFrequency + p.fineHz;
             fxStep = f / rate;
             double a = 2 * pi * std::min(f, rate * .45) / rate;
             fxRotateSin = std::sin(a);
             fxRotateCos = std::cos(a);
         }
-        if ((p.type == 7 || p.type == 10 || p.type == 13) && p.motionDepth != 0 &&
-            (first || params.motionDepth == 0 || p.motionRate != params.motionRate)) {
+        if ((p.type == Module::FrequencyShifter || p.type == Module::RingMod || p.type == Module::Comb) &&
+            p.motionDepth != 0 && (first || params.motionDepth == 0 || p.motionRate != params.motionRate)) {
             double a = 2 * pi * p.motionRate / rate;
             motionRotateSin = std::sin(a);
             motionRotateCos = std::cos(a);
         }
-        if ((p.type == 7 || p.type == 8 || p.type == 10 || p.type == 11 || p.type == 13) &&
+        if ((p.type == Module::FrequencyShifter || p.type == Module::SpectralFreeze ||
+             p.type == Module::RingMod || p.type == Module::BitCrusher || p.type == Module::Comb) &&
             (first || p.color != params.color))
             colorTarget = p.color >= 18000
                               ? neutralColor
                               : 1 - std::exp(-2 * pi * std::clamp(p.color, 30., rate * .45) / rate);
-        const double hp = p.type == 8 ? p.freezeHighpass : p.inputHighpass,
-                     oldHp = params.type == 8 ? params.freezeHighpass : params.inputHighpass;
-        if ((p.type == 3 || p.type == 5 || p.type == 8) && (first || hp != oldHp))
+        const double hp = p.type == Module::SpectralFreeze ? p.freezeHighpass : p.inputHighpass,
+                     oldHp =
+                         params.type == Module::SpectralFreeze ? params.freezeHighpass : params.inputHighpass;
+        if ((p.type == Module::Saturation || p.type == Module::Delay || p.type == Module::SpectralFreeze) &&
+            (first || hp != oldHp))
             hpTarget = hp <= 20 ? neutralHp : 1 - std::exp(-2 * pi * std::clamp(hp, 20., rate * .4) / rate);
-        if (p.type == 11 && (first || p.crushDrive != params.crushDrive))
+        if (p.type == Module::BitCrusher && (first || p.crushDrive != params.crushDrive))
             crushDriveTarget = p.crushDrive == 0 ? 1 : dbGain(p.crushDrive);
-        if (p.type == 8 && (first || p.freezeAttack != params.freezeAttack))
+        if (p.type == Module::SpectralFreeze && (first || p.freezeAttack != params.freezeAttack))
             captureAttack = p.freezeAttack <= 0 ? 1 : 1 - std::exp(-1 / (rate * p.freezeAttack));
-        if (p.type == 8 && (first || p.freezeRelease != params.freezeRelease))
+        if (p.type == Module::SpectralFreeze && (first || p.freezeRelease != params.freezeRelease))
             captureRelease = p.freezeRelease <= 0 ? 1 : 1 - std::exp(-1 / (rate * p.freezeRelease));
-        if (p.type == 6 && (first || p.chorusWidth != params.chorusWidth)) {
+        if (p.type == Module::Chorus && (first || p.chorusWidth != params.chorusWidth)) {
             double a = rightChannel ? p.chorusWidth * pi * .5 : 0;
             chorusSin = std::sin(a);
             chorusCos = std::cos(a);
         }
-        if (p.type == 12 && (first || p.phaserStereo != params.phaserStereo)) {
+        if (p.type == Module::Phaser && (first || p.phaserStereo != params.phaserStereo)) {
             double a = rightChannel ? p.phaserStereo * pi : 0;
             phaserSin = std::sin(a);
             phaserCos = std::cos(a);
         }
-        if (p.type == 13 && (first || p.fxFrequency != params.fxFrequency || p.fineHz != params.fineHz))
+        if (p.type == Module::Comb &&
+            (first || p.fxFrequency != params.fxFrequency || p.fineHz != params.fineHz))
             combTarget = rate / std::clamp(p.fxFrequency + p.fineHz, 20., 4000.);
-        if (p.type == 10 && p.ringShape != params.ringShape && p.ringShape != 0) {
+        if (p.type == Module::RingMod && p.ringShape != params.ringShape && p.ringShape != 0) {
             fxPhase = std::atan2(fxSin, fxCos) / (2 * pi);
             fxPhase -= std::floor(fxPhase);
         }
         frequency = hz;
-        if (p.type == 11 && (first || p.fxBits != params.fxBits))
+        if (p.type == Module::BitCrusher && (first || p.fxBits != params.fxBits))
             fxScale = std::exp2(p.fxBits - 1);
-        if (p.type == 3 && (first || p.drive != params.drive))
+        if (p.type == Module::Saturation && (first || p.drive != params.drive))
             driveTarget = dbGain(p.drive);
         if (first || p.level != params.level)
             levelTarget = p.level == 0 ? 1 : dbGain(p.level);
-        if ((p.type == 3 || p.type == 5) && (first || p.tone != params.tone))
+        if ((p.type == Module::Saturation || p.type == Module::Delay) && (first || p.tone != params.tone))
             toneTarget = 1 - std::exp(-2 * pi * std::clamp(p.tone, 30., rate * .45) / rate);
-        if (p.type == 1)
+        if (p.type == Module::Resonator)
             for (size_t i = 0; i < 2; ++i)
                 if (first || p.body[i].level != params.body[i].level)
                     bodyLevelTarget[i] = p.body[i].level == 0 ? 1 : dbGain(p.body[i].level);
         params = p;
-        if (p.type == 9)
+        if (p.type == Module::SemiModular)
             semi.configure(p);
-        if (p.type == 1)
+        if (p.type == Module::Resonator)
             for (size_t i = 0; i < 2; ++i)
                 if (tuneBody[i]) {
                     if (tuningReference) {
@@ -277,11 +286,11 @@ public:
                     bp.odd = b.odd;
                     body[i].tune(hz * std::exp2(b.detune / 1200), bp);
                 }
-        if (updateEq && p.type == 2 && p.filterMode == 4)
+        if (updateEq && p.type == Module::Filter && p.filterMode == 4)
             for (size_t i = 0; i < 4; ++i)
                 eq[i].configure(rate, p.eqFrequency[i] * std::exp2(p.eqShift / 12), p.eqGain[i],
                                 p.eqQ[i] / p.eqWidth);
-        if (p.type == 1)
+        if (p.type == Module::Resonator)
             for (size_t i = 0; i < 2; ++i) {
                 bodyEnabledTarget[i] = p.body[i].on ? 1 : 0;
                 if (first) {
@@ -289,12 +298,12 @@ public:
                     bodyEnabled[i] = bodyEnabledTarget[i];
                 }
             }
-        if (p.type == 2) {
+        if (p.type == Module::Filter) {
             speed = p.lfoSync ? bpm / (60 * p.lfoBeats) : p.lfoRate;
             if (p.lfoSync && updateClock)
                 phase = ppq / p.lfoBeats - std::floor(ppq / p.lfoBeats);
         }
-        target = p.on && p.type != 0 ? 1 : 0;
+        target = p.on && p.type != Module::Empty ? 1 : 0;
         if (first) {
             wet = target;
             toneCoefficient = toneTarget;
@@ -317,7 +326,7 @@ public:
             cutoff = p.cutoff;
             drive = driveTarget;
             level = levelTarget;
-            delay = p.type == 13 ? combTarget : p.time * rate;
+            delay = p.type == Module::Comb ? combTarget : p.time * rate;
             sleeping = target == 0;
             if (resume)
                 wet = 0;
@@ -326,7 +335,7 @@ public:
     double next(double x) {
         const int latency = nativeLatency(params);
         const double bypassDry = latency ? delayedDry(x, latency) : x;
-        if (params.type == 0 || sleeping)
+        if (params.type == Module::Empty || sleeping)
             return bypassDry;
         if (target == 0 && wet < 1e-7) {
             wet = 0;
@@ -686,17 +695,18 @@ public:
                 break;
             }
         }
-        if (params.type == 2) {
+        if (params.type == Module::Filter) {
             if (filterModeFade > 0) {
                 double blend = 1 - double(filterModeFade--) / filterModeFadeLength;
                 y = filterModeFrom + blend * (y - filterModeFrom);
             }
             lastFilterOut = y;
         }
-        if ((params.type == 7 || params.type == 8 || params.type == 10 || params.type == 11) &&
+        if ((params.type == Module::FrequencyShifter || params.type == Module::SpectralFreeze ||
+             params.type == Module::RingMod || params.type == Module::BitCrusher) &&
             (params.color < 18000 || colorWet > 0))
             y = colorize(y);
-        if (params.type == 7 || params.type == 8) {
+        if (params.type == Module::FrequencyShifter || params.type == Module::SpectralFreeze) {
             if (latency) {
                 // Refill a resumed processor while the continuously delayed dry path plays.
                 if (latencyWarmup > 0) {
@@ -738,7 +748,7 @@ private:
         return std::tanh(x);
     }
     double highpass(double x) {
-        double hp = params.type == 8 ? params.freezeHighpass : params.inputHighpass;
+        double hp = params.type == Module::SpectralFreeze ? params.freezeHighpass : params.inputHighpass;
         if (hp <= 20 && hpWet == 0) {
             hpState = x;
             return x;
@@ -875,11 +885,11 @@ public:
     void setSourceEnvelope(double value) { generator.setEnvelope(value); }
     void configure(const RackParameters& p, double hz, double bpm, double ppq, bool first = false,
                    bool clock = true) {
-        const bool useGrains = p.type == 4 && p.grainMode > 0;
+        const bool useGrains = p.type == Module::Granular && p.grainMode > 0;
         const bool changed = type != p.type || useGrains != grainV2;
         type = p.type;
         grainV2 = useGrains;
-        if (type == 24) {
+        if (type == Module::FxRack) {
             fx.configure(p);
             return;
         }
@@ -919,7 +929,7 @@ public:
         right.configure(p, hz, bpm, ppq, first || changed, clock, &left);
     }
     Stereo next(Stereo x) {
-        if (type == 24)
+        if (type == Module::FxRack)
             return fx.next(x);
         if (isLight(type))
             return light.next(x);
@@ -963,39 +973,41 @@ inline double rackTailSeconds(const RackConfig& r) {
     double seconds = 0;
     for (auto& p : r.modules)
         if (p.on) {
-            if (p.type == 24 && p.mix > 0)
+            if (p.type == Module::FxRack && p.mix > 0)
                 for (int side = 0; side < 2; ++side)
                     if (p.fx.on[side])
                         seconds += p.fx.kind[side] == 7   ? 6
                                    : p.fx.kind[side] == 6 ? 2
                                    : p.fx.kind[side] == 5 ? .2
                                                           : 0;
-            if (p.type == 17 || p.type == 18)
+            if (p.type == Module::SurgeTreemonster || p.type == Module::SurgeRotary)
                 seconds += 1;
-            if (p.type == 19)
+            if (p.type == Module::SurgeCombulator)
                 seconds += 4;
-            if ((p.type == 7 || p.type == 8 || p.type == 10 || p.type == 11) && p.color < 18000)
+            if ((p.type == Module::FrequencyShifter || p.type == Module::SpectralFreeze ||
+                 p.type == Module::RingMod || p.type == Module::BitCrusher) &&
+                p.color < 18000)
                 seconds += .1;
-            if (p.type == 5) {
+            if (p.type == Module::Delay) {
                 double repeats =
                     p.feedback < .001 ? 1 : 1 + std::log(1e-5) / std::log(std::min(.95, p.feedback));
                 seconds += std::min(30., p.time * (1 + std::abs(p.delaySpread)) * repeats);
-            } else if (p.type == 4)
+            } else if (p.type == Module::Granular)
                 seconds +=
                     p.grainMode > 0 ? GranularV2::maximumTailSeconds(p) : p.position + p.grainSize + .05;
-            else if (p.type == 6) {
+            else if (p.type == Module::Chorus) {
                 double repeats = 1 + std::log(1e-5) / std::log(std::max(.001, std::abs(p.chorusFeedback)));
                 seconds += p.chorusFeedback == 0 ? .08 : std::min(4., (p.chorusDelay + .019) * repeats);
-            } else if (p.type == 13) {
+            } else if (p.type == Module::Comb) {
                 double repeats = 1 + std::log(1e-5) / std::log(std::max(.001, std::abs(p.fxFeedback)));
                 seconds += std::min(4., repeats * 1.04 / std::clamp(p.fxFrequency + p.fineHz, 20., 4000.));
-            } else if (p.type == 7)
+            } else if (p.type == Module::FrequencyShifter)
                 seconds += p.shiftFeedback == 0 ? .01 : .5;
-            else if (p.type == 8)
+            else if (p.type == Module::SpectralFreeze)
                 seconds += p.freezeHold ? 30. : std::max(.05, p.freezeRelease * 17 + .05);
-            else if (p.type == 9)
+            else if (p.type == Module::SemiModular)
                 seconds += p.smRelease;
-            else if (p.type == 1)
+            else if (p.type == Module::Resonator)
                 for (auto& b : p.body)
                     if (b.on)
                         seconds = std::max(seconds, b.decay);

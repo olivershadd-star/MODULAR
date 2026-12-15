@@ -106,6 +106,8 @@ struct LightParameters {
     double operator[](int i) const { return v[size_t(i)]; }
     double& operator[](int i) { return v[size_t(i)]; }
 };
+// Light modules: 20..23 = Module::LowPassGate .. Module::EnvelopeFollower (see RackTypes.h;
+// this file is included before the names are declared).
 inline bool isLight(int t) {
     return t >= 20 && t <= 23;
 }

@@ -28,7 +28,7 @@ void ModularProcessor::learnMacro(int i) {
 }
 void ModularProcessor::prepareFxBanks() {
     for (int i = 0; i < 8; ++i)
-        if (moduleType(i) == 24 && !fxPrepared[size_t(i)]) {
+        if (moduleType(i) == Module::FxRack && !fxPrepared[size_t(i)]) {
             const juce::ScopedLock lock(getCallbackLock());
             engine.prepareFx(size_t(i));
             fxPrepared[size_t(i)] = true;
@@ -70,7 +70,7 @@ std::vector<std::pair<int, juce::String>> ModularProcessor::macroTargets(int id)
         for (size_t n = 0; n < anks::lightFields.size(); ++n)
             if (anks::lightFields[n].group == p.type)
                 add(int(anks::rackFields.size() + n), anks::lightFields[n].label);
-    if (p.type == 24)
+    if (p.type == Module::FxRack)
         for (int side = 0; side < 2; ++side) {
             int kind = int(fxPointers[size_t(id)][size_t(1 + side)]->load());
             for (int n = 0; n < anks::fxCounts[size_t(kind)]; ++n)

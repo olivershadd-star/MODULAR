@@ -17,10 +17,10 @@
 #include "sst/effects/RotarySpeaker.h"
 namespace anks {
 inline bool isSurge(int type) {
-    return type >= 16 && type <= 19;
+    return type >= Module::SurgeWaveshaper && type <= Module::SurgeCombulator;
 }
 inline int surgeLatency(int type) {
-    return type == 17 || type == 18 ? 16 : 0;
+    return type == Module::SurgeTreemonster || type == Module::SurgeRotary ? 16 : 0;
 }
 namespace surge_adapter {
 struct Config : sst::effects::core::ConcreteConfig {

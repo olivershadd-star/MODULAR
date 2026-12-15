@@ -309,39 +309,49 @@ class ModuleDetails final : public juce::Component {
 public:
     ModuleDetails(ModularProcessor& p, int identity, int type) {
         auto prefix = "m" + juce::String(identity + 1) + "_";
-        bool eqMode = type == 2 && p.state.getRawParameterValue(prefix + "filter_mode")->load() > 3.5f;
+        bool eqMode =
+            type == Module::Filter && p.state.getRawParameterValue(prefix + "filter_mode")->load() > 3.5f;
         for (auto& f : anks::rackFields) {
             bool show = f.group == 0 ||
-                        (f.group == 100 && (type == 10 || type == 12 || type == 13) &&
-                         (type != 10 || juce::String(f.id) == "fx_frequency")) ||
-                        (type == 12 && f.group == 6) || f.group == 100 + type ||
-                        (type < 10 && f.group == type) || (type == 1 && (f.group == 10 || f.group == 11)) ||
-                        (type == 2 && eqMode && f.group == 12) || ((type == 3 || type == 5) && f.group == 30);
-            if (type >= 16) {
+                        (f.group == 100 &&
+                         (type == Module::RingMod || type == Module::Phaser || type == Module::Comb) &&
+                         (type != Module::RingMod || juce::String(f.id) == "fx_frequency")) ||
+                        (type == Module::Phaser && f.group == 6) || f.group == 100 + type ||
+                        (type < Module::RingMod && f.group == type) ||
+                        (type == Module::Resonator && (f.group == 10 || f.group == 11)) ||
+                        (type == Module::Filter && eqMode && f.group == 12) ||
+                        ((type == Module::Saturation || type == Module::Delay) && f.group == 30);
+            if (type >= Module::SurgeWaveshaper) {
                 auto key = juce::String(f.id);
-                show = f.group == 0 || (type == 16 && f.group == 116) ||
-                       (type == 17 && (f.group == 117 || key == "sg_low" || key == "sg_high")) ||
-                       (type == 18 && (f.group == 118 || key == "sg_drive")) ||
-                       (type == 19 && f.group == 119);
-            } else if (type >= 14) {
+                show = f.group == 0 || (type == Module::SurgeWaveshaper && f.group == 116) ||
+                       (type == Module::SurgeTreemonster &&
+                        (f.group == 117 || key == "sg_low" || key == "sg_high")) ||
+                       (type == Module::SurgeRotary && (f.group == 118 || key == "sg_drive")) ||
+                       (type == Module::SurgeCombulator && f.group == 119);
+            } else if (type >= Module::Fm) {
                 auto key = juce::String(f.id);
                 show = f.group == 0 ||
-                       (type == 14 && (key.startsWith("gen_") || key.startsWith("fm_input_"))) ||
-                       (type == 15 && (key.startsWith("wt_") || key == "gen_tune" || key == "gen_index"));
+                       (type == Module::Fm && (key.startsWith("gen_") || key.startsWith("fm_input_"))) ||
+                       (type == Module::Wavetable &&
+                        (key.startsWith("wt_") || key == "gen_tune" || key == "gen_index"));
             } else if (f.group == 114) {
                 auto key = juce::String(f.id);
-                show = key == "color" ? (type == 7 || type == 8 || type == 10 || type == 11 || type == 13)
-                                      : (type == 7 || type == 10 || type == 13);
+                show = key == "color"
+                           ? (type == Module::FrequencyShifter || type == Module::SpectralFreeze ||
+                              type == Module::RingMod || type == Module::BitCrusher || type == Module::Comb)
+                           : (type == Module::FrequencyShifter || type == Module::RingMod ||
+                              type == Module::Comb);
             }
-            if (type == 5 && juce::String(f.id) == "input_hp")
+            if (type == Module::Delay && juce::String(f.id) == "input_hp")
                 show = true;
-            if (type == 2 && eqMode && f.group == 2 && juce::String(f.id) != "filter_mode")
+            if (type == Module::Filter && eqMode && f.group == 2 && juce::String(f.id) != "filter_mode")
                 show = false;
-            if (juce::String(f.id) == "dsp_v2" && type != 7 && type != 8 && type != 14)
+            if (juce::String(f.id) == "dsp_v2" && type != Module::FrequencyShifter &&
+                type != Module::SpectralFreeze && type != Module::Fm)
                 show = false;
-            if (juce::String(f.id).startsWith("fm_input_") && type != 14)
+            if (juce::String(f.id).startsWith("fm_input_") && type != Module::Fm)
                 show = false;
-            if (type >= 20)
+            if (type >= Module::LowPassGate)
                 show = false;
             if (!show)
                 continue;
@@ -384,14 +394,14 @@ public:
             content.addAndMakeVisible(*control);
             controls.push_back(std::move(control));
         }
-        if (type >= 20) {
-            if (type == 23) {
+        if (type >= Module::LowPassGate) {
+            if (type == Module::EnvelopeFollower) {
                 auto k = std::make_unique<ParamKnob>(p);
                 k->bind(prefix + "mix", "Dose globale");
                 content.addAndMakeVisible(*k);
                 controls.push_back(std::move(k));
             }
-            if (type != 23)
+            if (type != Module::EnvelopeFollower)
                 for (const auto* id : {"mix", "level"}) {
                     auto k = std::make_unique<ParamKnob>(p);
                     k->bind(prefix + id, juce::String(id) == "mix" ? "Mix" : "Sortie dB");
@@ -421,7 +431,7 @@ public:
                     controls.push_back(std::move(control));
                 }
         }
-        if (type == 24)
+        if (type == Module::FxRack)
             for (int side = 0; side < 2; ++side) {
                 auto key = prefix + (side == 0 ? "aw_a_kind" : "aw_b_kind");
                 int kind = int(p.state.getRawParameterValue(key)->load());
@@ -518,7 +528,7 @@ public:
             rebuild();
         };
         fxB.onChange = [this] {
-            if (!rebinding && lastType == 24) {
+            if (!rebinding && lastType == Module::FxRack) {
                 processor.selectFx(identity, 1, fxB.getSelectedId() - 1);
                 rebuild();
             }
@@ -527,10 +537,10 @@ public:
         selection.onChange = [this] {
             if (rebinding)
                 return;
-            if (lastType == 24) {
+            if (lastType == Module::FxRack) {
                 processor.selectFx(identity, 0, selection.getSelectedId() - 1);
             }
-            if (lastType == 1) {
+            if (lastType == Module::Resonator) {
                 auto* p = processor.state.getParameter(prefix() + "link");
                 p->beginChangeGesture();
                 p->setValueNotifyingHost(selection.getSelectedId() == 3 ? 1.f : 0.f);
@@ -576,7 +586,7 @@ public:
         g.drawText(juce::String::charToString(juce::juce_wchar('A' + slot)) + " / " +
                        juce::String(identity + 1) + " ::",
                    9, 5, 77, 25, juce::Justification::centredLeft);
-        if (lastType == 0) {
+        if (lastType == Module::Empty) {
             g.setColour(juce::Colour(0xffa59992));
             g.setFont(13);
             g.drawText("Emplacement vide", 15, 45, getWidth() - 30, 40, juce::Justification::centred);
@@ -589,8 +599,10 @@ public:
         selection.setBounds(14, 34, 170, 22);
         fxB.setBounds(202, 34, 170, 22);
         swapFx.setBounds(374, 34, 28, 22);
-        role.setBounds(lastType == 20 || lastType == 23 ? 194 : 14, 34,
-                       lastType == 20 || lastType == 23 ? getWidth() - 208 : 350, 22);
+        role.setBounds(
+            lastType == Module::LowPassGate || lastType == Module::EnvelopeFollower ? 194 : 14, 34,
+            lastType == Module::LowPassGate || lastType == Module::EnvelopeFollower ? getWidth() - 208 : 350,
+            22);
         one.setBounds(getWidth() - 184, 32, 88, 25);
         two.setBounds(getWidth() - 96, 32, 88, 25);
         // Eight identical cells; unused cells stay empty instead of enlarging the remaining controls.
@@ -630,10 +642,10 @@ private:
         rebinding = true;
         int t = type.getSelectedId() - 1;
         bool changed = t != lastType;
-        if (lastType == 1 && selection.getSelectedId() != 3)
+        if (lastType == Module::Resonator && selection.getSelectedId() != 3)
             bodyChoice = juce::jlimit(1, 2, selection.getSelectedId());
         lastType = t;
-        if (t == 23)
+        if (t == Module::EnvelopeFollower)
             targetNames = processor.modulationTargetLabels(identity);
         lastInput = processor.moduleHasInput(identity);
         lastModern = processor.state.getRawParameterValue(prefix() + "dsp_v2")->load() > .5f;
@@ -641,39 +653,45 @@ private:
         selectionAttachment.reset();
         oneAttachment.reset();
         twoAttachment.reset();
-        role.setVisible(t >= 14 && t != 24);
-        fxB.setVisible(t == 24);
-        swapFx.setVisible(t == 24);
-        role.setText(t >= 20   ? (t == 23 ? "MODULATION : signal intact / cibles du module suivant"
-                                          : "TRAITEMENT LEGER / reglages avances dans ...")
-                     : t >= 16 ? "SURGE / ADAPTE — sound design experimental"
+        role.setVisible(t >= Module::Fm && t != Module::FxRack);
+        fxB.setVisible(t == Module::FxRack);
+        swapFx.setVisible(t == Module::FxRack);
+        role.setText(t >= Module::LowPassGate             ? (t == Module::EnvelopeFollower
+                                                                 ? "MODULATION : signal intact / cibles du module suivant"
+                                                                 : "TRAITEMENT LEGER / reglages avances dans ...")
+                     : t >= Module::SurgeWaveshaper       ? "SURGE / ADAPTE — sound design experimental"
                      : processor.moduleHasInput(identity) ? "TRAITEMENT : signal amont -> modulation"
                                                           : "SOURCE : generation sans entree",
                      juce::dontSendNotification);
-        selection.setVisible(t == 1 || t == 2 || t == 3 || t == 4 || t == 9 || t == 20 || t == 23 || t == 24);
-        one.setVisible(t == 24 || t == 1 || t == 2 || t == 8 || t == 9 || (t == 4 && lastGrainMode > 0));
-        two.setVisible(t == 24 || t == 1 || t == 2 || t == 9 || (t == 4 && lastGrainMode > 0));
-        one.setButtonText(t == 2 ? "Sync" : "Corps 1");
-        two.setButtonText(t == 2 ? "Triangle" : "Corps 2");
+        selection.setVisible(t == Module::Resonator || t == Module::Filter || t == Module::Saturation ||
+                             t == Module::Granular || t == Module::SemiModular || t == Module::LowPassGate ||
+                             t == Module::EnvelopeFollower || t == Module::FxRack);
+        one.setVisible(t == Module::FxRack || t == Module::Resonator || t == Module::Filter ||
+                       t == Module::SpectralFreeze || t == Module::SemiModular ||
+                       (t == Module::Granular && lastGrainMode > 0));
+        two.setVisible(t == Module::FxRack || t == Module::Resonator || t == Module::Filter ||
+                       t == Module::SemiModular || (t == Module::Granular && lastGrainMode > 0));
+        one.setButtonText(t == Module::Filter ? "Sync" : "Corps 1");
+        two.setButtonText(t == Module::Filter ? "Triangle" : "Corps 2");
         if (changed) {
             selection.clear(juce::dontSendNotification);
-            if (t == 1)
+            if (t == Module::Resonator)
                 selection.addItemList(juce::StringArray{"Corps 1", "Corps 2", "1+2 lies"}, 1);
-            if (t == 2)
+            if (t == Module::Filter)
                 selection.addItemList(
                     juce::StringArray{"Passe-bas", "Passe-haut", "Passe-bande", "Coupe-bande", "EQ 4 bandes"},
                     1);
-            if (t == 9)
+            if (t == Module::SemiModular)
                 selection.addItemList(juce::StringArray{"VCF passe-bas", "VCF passe-haut"}, 1);
-            if (t == 4)
+            if (t == Module::Granular)
                 selection.addItemList(juce::StringArray{"Classique", "Live", "Nuage", "Sync"}, 1);
-            if (t == 3)
+            if (t == Module::Saturation)
                 selection.addItemList(juce::StringArray{"Douce", "Ecretage dur", "Wavefolding"}, 1);
-            if (t == 20)
+            if (t == Module::LowPassGate)
                 selection.addItemList(juce::StringArray{"Frappe", "Tenu"}, 1);
         }
         std::vector<std::pair<juce::String, juce::String>> fields;
-        if (t == 1) {
+        if (t == Module::Resonator) {
             if (changed)
                 selection.setSelectedId(
                     processor.state.getRawParameterValue(prefix() + "link")->load() > .5f ? 3 : bodyChoice,
@@ -694,7 +712,7 @@ private:
             twoAttachment =
                 std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "b2_on", two);
         }
-        if (t == 2) {
+        if (t == Module::Filter) {
             lastSync = processor.state.getRawParameterValue(prefix() + "lfo_sync")->load() > .5f;
             one.setComponentID(prefix() + "lfo_sync");
             two.setComponentID(prefix() + "lfo_shape");
@@ -718,7 +736,7 @@ private:
                           {"filter_morph", "Morphologie"},
                           {"filter_follow", "Suivi entree"}};
         }
-        if (t == 3) {
+        if (t == Module::Saturation) {
             selection.setComponentID(prefix() + "disto_mode");
             selectionAttachment = std::make_unique<State::ComboBoxAttachment>(
                 processor.state, prefix() + "disto_mode", selection);
@@ -728,7 +746,7 @@ private:
                       {"input_hp", "Coupe-bas"},
                       {"tone", "Tonalite"}};
         }
-        if (t == 4) {
+        if (t == Module::Granular) {
             selection.setComponentID(prefix() + "grain_mode");
             selectionAttachment = std::make_unique<State::ComboBoxAttachment>(
                 processor.state, prefix() + "grain_mode", selection);
@@ -750,22 +768,22 @@ private:
                       {lastGrainMode > 0 ? "grain_width" : "grain_softness",
                        lastGrainMode > 0 ? "Largeur" : "Douceur"}};
         }
-        if (t == 5)
+        if (t == Module::Delay)
             fields = {{"time", "Temps s"},         {"feedback", "Feedback"},
                       {"tone", "Couleur"},         {"input_hp", "Coupe-bas"},
                       {"delay_sat", "Saturation"}, {"delay_spread", "Ecart stereo"}};
-        if (t == 6)
+        if (t == Module::Chorus)
             fields = {{"rate", "Vitesse"},
                       {"depth", "Profondeur"},
                       {"chorus_delay", "Delai moyen"},
                       {"chorus_width", "Largeur"},
                       {"chorus_balance", "Repartition"},
                       {"chorus_feedback", "Feedback"}};
-        if (t == 7)
+        if (t == Module::FrequencyShifter)
             fields = {{"shift_hz", "Decalage Hz"}, {"fine_hz", "Accord fin"},
                       {"motion_rate", "Mouv. Hz"}, {"motion_depth", "Mouvement"},
                       {"color", "Couleur"},        {"shift_feedback", "Feedback"}};
-        if (t == 8) {
+        if (t == Module::SpectralFreeze) {
             one.setButtonText("Maintenir");
             one.setComponentID(prefix() + "freeze_hold");
             oneAttachment =
@@ -775,19 +793,19 @@ private:
                       {"freeze_hp", "Coupe-bas"},
                       {"color", "Coupe-haut"}};
         }
-        if (t == 10)
+        if (t == Module::RingMod)
             fields = {{"fx_frequency", "Porteuse Hz"}, {"fine_hz", "Accord fin"},
                       {"ring_shape", "Forme"},         {"ring_offset", "Ring / AM"},
                       {"motion_rate", "Mouv. Hz"},     {"motion_depth", "Mouvement"}};
-        if (t == 11)
+        if (t == Module::BitCrusher)
             fields = {
                 {"fx_bits", "Bits"},        {"fx_hold", "Reduction"},     {"crush_jitter", "Instabilite"},
                 {"crush_dither", "Dither"}, {"crush_drive", "Entree dB"}, {"color", "Couleur"}};
-        if (t == 12)
+        if (t == Module::Phaser)
             fields = {{"fx_frequency", "Centre Hz"},  {"rate", "LFO Hz"},
                       {"depth", "Profondeur"},        {"fx_feedback", "Feedback"},
                       {"phaser_spread", "Etalement"}, {"phaser_stereo", "Stereo"}};
-        if (t == 14) {
+        if (t == Module::Fm) {
             if (lastModern && lastInput)
                 fields = {{"gen_index", "Intensite"},      {"fm_input_gain", "Entree dB"},
                           {"fm_input_tone", "Coupe-haut"}, {"gen_tune", "Accord"},
@@ -797,23 +815,23 @@ private:
                           {"gen_feedback", "Feedback"}, {"gen_tune", "Accord"},
                           {"gen_decay", "Declin mod."}, {"gen_sustain", "Maintien mod."}};
         }
-        if (t == 15)
+        if (t == Module::Wavetable)
             fields = {{"wt_position", "Table"}, {"gen_tune", "Accord"},    {"gen_index", "Courbe / entree"},
                       {"wt_rate", "Mouv. Hz"},  {"wt_depth", "Mouvement"}, {"wt_color", "Couleur"}};
-        if (t == 16)
+        if (t == Module::SurgeWaveshaper)
             fields = {{"sg_shape", "Forme"},    {"sg_drive", "Drive fin"}, {"sg_bias", "Biais"},
                       {"sg_asym", "Asymetrie"}, {"sg_low", "Coupe-bas"},   {"sg_high", "Coupe-haut"}};
-        if (t == 17)
+        if (t == Module::SurgeTreemonster)
             fields = {{"sg_threshold", "Seuil dB"}, {"sg_speed", "Suivi"},   {"sg_pitch", "Accord"},
                       {"sg_ring", "Sinus / Ring"},  {"sg_low", "Coupe-bas"}, {"sg_high", "Coupe-haut"}};
-        if (t == 18)
+        if (t == Module::SurgeRotary)
             fields = {{"sg_rate", "Rotation Hz"}, {"sg_rotor", "Rotor"},     {"sg_doppler", "Doppler"},
                       {"sg_tremolo", "Tremolo"},  {"sg_drive", "Drive fin"}, {"sg_width", "Largeur"}};
-        if (t == 19)
+        if (t == Module::SurgeCombulator)
             fields = {{"sg_frequency", "Fondamentale"}, {"sg_offset2", "Accord 2"},
                       {"sg_offset3", "Accord 3"},       {"sg_feedback", "Resonance"},
                       {"sg_noise", "Bruit suivi"},      {"sg_spread", "Stereo"}};
-        if (t >= 20 && t < 24) {
+        if (t >= Module::LowPassGate && t < Module::FxRack) {
             auto model = anks::RackParameters{};
             model.type = t;
             auto targets = anks::mainTargets(model);
@@ -821,7 +839,7 @@ private:
                 if (targets[size_t(n)].field)
                     fields.emplace_back(targets[size_t(n)].field->id, targets[size_t(n)].field->label);
         }
-        if (t == 24) {
+        if (t == Module::FxRack) {
             selection.setComponentID(prefix() + "aw_a_kind");
             fxB.setComponentID(prefix() + "aw_b_kind");
             one.setComponentID(prefix() + "aw_a_on");
@@ -858,12 +876,12 @@ private:
                                             : juce::String{});
             }
         }
-        if (t == 20) {
+        if (t == Module::LowPassGate) {
             selection.setComponentID(prefix() + "lg_mode");
             selectionAttachment =
                 std::make_unique<State::ComboBoxAttachment>(processor.state, prefix() + "lg_mode", selection);
         }
-        if (t == 23) {
+        if (t == Module::EnvelopeFollower) {
             selection.clear(juce::dontSendNotification);
             selection.addItem("Aucune cible", 1);
             auto names = processor.modulationTargetLabels(identity);
@@ -873,11 +891,11 @@ private:
             selectionAttachment = std::make_unique<State::ComboBoxAttachment>(
                 processor.state, prefix() + "ef_target", selection);
         }
-        if (t == 13)
+        if (t == Module::Comb)
             fields = {{"fx_frequency", "Accord Hz"}, {"fine_hz", "Accord fin"},
                       {"fx_feedback", "Feedback"},   {"color", "Amortiss."},
                       {"motion_rate", "Mouv. Hz"},   {"motion_depth", "Mouvement"}};
-        if (t == 9) {
+        if (t == Module::SemiModular) {
             selection.setComponentID(prefix() + "sm_highpass");
             selectionAttachment = std::make_unique<State::ComboBoxAttachment>(
                 processor.state, prefix() + "sm_highpass", selection);
@@ -893,14 +911,15 @@ private:
                       {"sm_drive", "Drive dB"},      {"sm_attack", "Attaque"},
                       {"sm_release", "Relachement"}, {"sm_patch1_amount", "Patch 1"}};
         }
-        if (t != 0 && t != 24) {
+        if (t != Module::Empty && t != Module::FxRack) {
             fields.erase(std::remove_if(fields.begin(), fields.end(),
                                         [](const auto& f) { return f.first == "mix" || f.first == "level"; }),
                          fields.end());
             while (fields.size() < 6)
                 fields.emplace_back(juce::String{}, juce::String{});
-            fields.emplace_back("mix", t == 23 ? "Dose globale" : "Mix");
-            fields.emplace_back(t == 23 ? "ef_offset" : "level", t == 23 ? "Decalage" : "Sortie dB");
+            fields.emplace_back("mix", t == Module::EnvelopeFollower ? "Dose globale" : "Mix");
+            fields.emplace_back(t == Module::EnvelopeFollower ? "ef_offset" : "level",
+                                t == Module::EnvelopeFollower ? "Decalage" : "Sortie dB");
         }
         count = int(fields.size());
         for (size_t i = 0; i < knobs.size(); ++i) {
@@ -908,7 +927,7 @@ private:
             if (i < fields.size() && fields[i].first.isNotEmpty()) {
                 auto id = fields[i].first;
                 juce::String other;
-                if (t == 1 && selection.getSelectedId() == 3 && id.startsWith("b1_"))
+                if (t == Module::Resonator && selection.getSelectedId() == 3 && id.startsWith("b1_"))
                     other = prefix() + "b2_" + id.substring(3);
                 knobs[i]->bind(prefix() + id, fields[i].second, other);
             }
@@ -918,10 +937,10 @@ private:
         repaint();
     }
     void timerCallback() override {
-        if (lastType == 24)
+        if (lastType == Module::FxRack)
             swapFx.setButtonText(
                 processor.state.getRawParameterValue(prefix() + "aw_reverse")->load() > .5f ? "B>A" : "A>B");
-        if (lastType == 14 || lastType == 15)
+        if (lastType == Module::Fm || lastType == Module::Wavetable)
             role.setText(processor.moduleHasInput(identity) ? "TRAITEMENT : signal amont -> modulation"
                                                             : "SOURCE : generation sans entree",
                          juce::dontSendNotification);
@@ -929,25 +948,28 @@ private:
         if (type.getSelectedId() != actual + 1)
             type.setSelectedId(actual + 1, juce::dontSendNotification);
         int t = type.getSelectedId() - 1;
-        if ((t == 24 &&
+        if ((t == Module::FxRack &&
              (lastFxA != int(processor.state.getRawParameterValue(prefix() + "aw_a_kind")->load()) ||
               lastFxB != int(processor.state.getRawParameterValue(prefix() + "aw_b_kind")->load()))) ||
-            (t == 23 && targetNames != processor.modulationTargetLabels(identity)) || t != lastType ||
-            ((t == 14 || t == 15) && lastInput != processor.moduleHasInput(identity)) ||
+            (t == Module::EnvelopeFollower && targetNames != processor.modulationTargetLabels(identity)) ||
+            t != lastType ||
+            ((t == Module::Fm || t == Module::Wavetable) &&
+             lastInput != processor.moduleHasInput(identity)) ||
             lastModern != (processor.state.getRawParameterValue(prefix() + "dsp_v2")->load() > .5f) ||
-            (t == 4 &&
+            (t == Module::Granular &&
              lastGrainMode != int(processor.state.getRawParameterValue(prefix() + "grain_mode")->load()))) {
             rebuild();
             return;
         }
-        if (t == 1) {
+        if (t == Module::Resonator) {
             bool linked = processor.state.getRawParameterValue(prefix() + "link")->load() > .5f;
             if (linked != (selection.getSelectedId() == 3)) {
                 selection.setSelectedId(linked ? 3 : bodyChoice, juce::dontSendNotification);
                 rebuild();
             }
         }
-        if (t == 2 && (processor.state.getRawParameterValue(prefix() + "lfo_sync")->load() > .5f) != lastSync)
+        if (t == Module::Filter &&
+            (processor.state.getRawParameterValue(prefix() + "lfo_sync")->load() > .5f) != lastSync)
             rebuild();
     }
 };

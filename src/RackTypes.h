@@ -37,6 +37,37 @@ enum class ModuleType : int {
     EnvelopeFollower,
     FxRack
 };
+
+// Module numbers, stored as int in RackParameters::type and in the plug-in parameters.
+// Always compare with these names (Module::Granular), never with raw numbers:
+// the numbers follow the order of ModuleType above.
+namespace Module {
+inline constexpr int Empty = int(ModuleType::Empty);
+inline constexpr int Resonator = int(ModuleType::Resonator);
+inline constexpr int Filter = int(ModuleType::Filter);
+inline constexpr int Saturation = int(ModuleType::Saturation);
+inline constexpr int Granular = int(ModuleType::Granular);
+inline constexpr int Delay = int(ModuleType::Delay);
+inline constexpr int Chorus = int(ModuleType::Chorus);
+inline constexpr int FrequencyShifter = int(ModuleType::FrequencyShifter);
+inline constexpr int SpectralFreeze = int(ModuleType::SpectralFreeze);
+inline constexpr int SemiModular = int(ModuleType::SemiModular);
+inline constexpr int RingMod = int(ModuleType::RingMod);
+inline constexpr int BitCrusher = int(ModuleType::BitCrusher);
+inline constexpr int Phaser = int(ModuleType::Phaser);
+inline constexpr int Comb = int(ModuleType::Comb);
+inline constexpr int Fm = int(ModuleType::Fm);
+inline constexpr int Wavetable = int(ModuleType::Wavetable);
+inline constexpr int SurgeWaveshaper = int(ModuleType::SurgeWaveshaper);
+inline constexpr int SurgeTreemonster = int(ModuleType::SurgeTreemonster);
+inline constexpr int SurgeRotary = int(ModuleType::SurgeRotary);
+inline constexpr int SurgeCombulator = int(ModuleType::SurgeCombulator);
+inline constexpr int LowPassGate = int(ModuleType::LowPassGate);
+inline constexpr int SlewTexture = int(ModuleType::SlewTexture);
+inline constexpr int PowerMemory = int(ModuleType::PowerMemory);
+inline constexpr int EnvelopeFollower = int(ModuleType::EnvelopeFollower);
+inline constexpr int FxRack = int(ModuleType::FxRack);
+} // namespace Module
 struct RackBody {
     double decay = 1.5, brightness = .8, position = .2, detune = 0, level = 0;
     bool on = true, odd = false;
@@ -108,7 +139,7 @@ inline const std::vector<std::array<int, 8>>& rackOrders() {
     return orders;
 }
 inline bool isGenerator(int type) {
-    return type == 14 || type == 15;
+    return type == Module::Fm || type == Module::Wavetable;
 }
 // Connectivity is structural: silence and a bypassed processor never invent a source.
 struct RackConfig {
@@ -129,3 +160,6 @@ inline bool generatorHasInput(const RackConfig& r, int identity, bool external) 
     return connected;
 }
 } // namespace anks
+
+// Short name for code outside namespace anks (plug-in, editor).
+namespace Module = anks::Module;

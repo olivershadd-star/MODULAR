@@ -87,7 +87,7 @@ public:
             reset();
             first = true;
         }
-        const bool modernFm = p.modernDsp && p.type == 14;
+        const bool modernFm = p.modernDsp && p.type == Module::Fm;
         const bool modernInput = modernFm && p.inputConnected;
         const bool gainChanged = first || p.fmInputGain != params.fmInputGain;
         const bool toneChanged = first || p.fmInputTone != params.fmInputTone;
@@ -106,7 +106,7 @@ public:
                 fmInputToneTarget =
                     1 - std::exp(-6.283185307179586 * std::clamp(p.fmInputTone, 30., rate * .45) / rate);
         }
-        if (p.type == 14) {
+        if (p.type == Module::Fm) {
             FmParameters f;
             f.ratio = p.genRatio;
             f.index = p.genIndex;
@@ -137,7 +137,7 @@ public:
             wet = 0;
             return input;
         }
-        const bool modernFm = params.modernDsp && params.type == 14;
+        const bool modernFm = params.modernDsp && params.type == Module::Fm;
         const bool modernInput = modernFm && params.inputConnected;
         wet += slew * ((params.on ? 1. : 0.) - wet);
         double position = 0;
@@ -181,7 +181,7 @@ public:
             double y;
             if (!params.inputConnected && i == 1)
                 y = monoSource;
-            else if (params.type == 14) {
+            else if (params.type == Module::Fm) {
                 double modulator = x;
                 if (modernInput) {
                     modulator *= fmInputGain;

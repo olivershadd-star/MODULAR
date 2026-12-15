@@ -113,7 +113,7 @@ void ModularProcessor::prepareToPlay(double sr, int) {
     toneBank.prepare(sr);
     engine.prepare(sr);
     for (int i = 0; i < 8; ++i)
-        if (moduleType(i) == 24)
+        if (moduleType(i) == Module::FxRack)
             fxPrepared[i] = true;
 }
 juce::AudioProcessorEditor* ModularProcessor::createEditor() {
@@ -745,7 +745,7 @@ void ModularProcessor::readRack() {
     for (size_t i = 0; i < 8; ++i) {
         auto& p = r.modules[i];
         p.type = moduleType(int(i));
-        if (p.type == 24) {
+        if (p.type == Module::FxRack) {
             auto& f = fxPointers[i];
             p.fx.kind = {int(f[1]->load()), int(f[2]->load())};
             p.fx.on = {f[3]->load() > .5f, f[4]->load() > .5f};
@@ -1144,13 +1144,13 @@ int ModularProcessor::moduleType(int identity) const {
     if (light >= 20)
         return light;
     int surge = int(surgeKinds[size_t(identity)]->load());
-    if (surge >= 16)
+    if (surge >= Module::SurgeWaveshaper)
         return surge;
     int kind = int(rackKinds[size_t(identity)]->load());
-    return kind >= 14 ? kind : int(rackTypes[size_t(identity)]->load());
+    return kind >= Module::Fm ? kind : int(rackTypes[size_t(identity)]->load());
 }
 void ModularProcessor::setModuleType(int identity, int type) {
-    if (identity < 0 || identity >= 8 || type < 0 || type > 24)
+    if (identity < 0 || identity >= 8 || type < 0 || type > Module::FxRack)
         return;
     if (moduleType(identity) != type) {
         const juce::SpinLock::ScopedLockType guard(performanceLock);
@@ -1165,11 +1165,13 @@ void ModularProcessor::setModuleType(int identity, int type) {
         p->setValueNotifyingHost(p->convertTo0to1(value));
         p->endChangeGesture();
     };
-    put(prefix + "type", float(type < 14 ? type : 0));
-    put(prefix + "kind", float(type == 14 || type == 15 ? type : -1));
-    put(prefix + "surge_kind", float(type >= 16 && type <= 19 ? type : -1));
-    put(prefix + "light_kind", float(type >= 20 && type <= 23 ? type : -1));
-    put(prefix + "fx_kind", float(type == 24 ? 24 : -1));
+    put(prefix + "type", float(type < Module::Fm ? type : 0));
+    put(prefix + "kind", float(type == Module::Fm || type == Module::Wavetable ? type : -1));
+    put(prefix + "surge_kind",
+        float(type >= Module::SurgeWaveshaper && type <= Module::SurgeCombulator ? type : -1));
+    put(prefix + "light_kind",
+        float(type >= Module::LowPassGate && type <= Module::EnvelopeFollower ? type : -1));
+    put(prefix + "fx_kind", float(type == Module::FxRack ? 24 : -1));
     prepareFxBanks();
     updateLatency();
 }
@@ -1239,7 +1241,7 @@ void ModularProcessor::updateLatency() {
             int type = moduleType(i);
             latency += anks::surgeLatency(type);
             if (state.getRawParameterValue("m" + juce::String(i + 1) + "_dsp_v2")->load() > .5f)
-                latency += type == 7 ? 63 : type == 8 ? 1024 : 0;
+                latency += type == Module::FrequencyShifter ? 63 : type == Module::SpectralFreeze ? 1024 : 0;
         }
     if (state.getRawParameterValue("rack_on")->load() < .5f)
         latency = 0;

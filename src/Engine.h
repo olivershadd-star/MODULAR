@@ -398,7 +398,7 @@ private:
         int previous = upstreamFollower[id];
         if (previous >= 0)
             applyFollower(m, p.rack.modules[size_t(previous)], rackModules[size_t(previous)].modulation());
-        const bool modernGrain = m.type == 4 && m.grainMode > 0;
+        const bool modernGrain = m.type == Module::Granular && m.grainMode > 0;
         // A stopped host still supplies the tempo for Sync grains, but its fixed
         // PPQ is not a running clock. Legacy modules keep their historical inputs.
         const double bpm = (p.rack.clockRunning || modernGrain) ? p.rack.bpm : 0;
@@ -411,7 +411,7 @@ private:
         upstreamFollower.fill(-1);
         int previous = -1;
         for (int id : rackOrders()[size_t(std::clamp(params.rack.order, 0, rackOrderCount - 1))]) {
-            if (previous >= 0 && params.rack.modules[size_t(previous)].type == 23 &&
+            if (previous >= 0 && params.rack.modules[size_t(previous)].type == Module::EnvelopeFollower &&
                 params.rack.modules[size_t(previous)].on)
                 upstreamFollower[size_t(id)] = previous;
             previous = id;
@@ -504,7 +504,7 @@ public:
             voices[i].prepare(sr, int(phase * 16));
         }
         for (size_t id = 0; id < rackSlotCount; ++id)
-            if (parameters.rack.modules[id].type == 24)
+            if (parameters.rack.modules[id].type == Module::FxRack)
                 prepareFx(id);
         fadeSamples = std::max(1, int(sr * .003));
         panic();
@@ -721,7 +721,7 @@ private:
         bool dry = p.rack.enabled && p.useSample && sample && !p.morphSource && !p.toneSource &&
                    !p.fm.enabled && !p.noSource;
         for (const auto& m : p.rack.modules)
-            if (m.on && m.type != 0)
+            if (m.on && m.type != Module::Empty)
                 dry = false;
         outputCeiling = dry ? 1. : .98;
     }
