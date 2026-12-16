@@ -96,6 +96,7 @@ private:
     std::atomic<uint64_t> bounceGeneration{0};
     juce::String lastBounce = "Synth seul -> piste vide / 1, 2, 4 ou 8 mesures";
     std::atomic<float>* synthMute = nullptr;
+    std::atomic<float>* lineChoke = nullptr;
     bool synthMuted = false, synthSleeping = false;
     double synthGain = 1;
     struct CachedMacro {

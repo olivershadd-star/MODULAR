@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.12.1
+# ANKS LABS / MODULAR 1.12.2
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,10 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.12.2 : mode « Coupe » pour le séquenceur
+
+Un bouton **Coupe** dans le bandeau du séquenceur 16 pas, comme sur une groovebox : chaque nouveau pas coupe la source de la note précédente (WAV, oscillateur, FM… fondu de 5 ms, sans clic), mais ses effets finissent de sonner (résonance du double corps, reverb et écho du FX Rack, grains, Freeze). Fini la « bouillie » quand un pad WAV de plusieurs secondes est joué à chaque pas : une seule source à la fois, la boucle reste propre et légère. Le clavier et le MIDI d'Ableton restent polyphoniques, pour les nappes. Éteint par défaut : les anciens projets jouent comme avant.
 
 ## Nouveau dans 1.12.1 : plus de notes fantômes, beaucoup moins de calcul
 
@@ -81,4 +85,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → **1.12.1**, etc.
+Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → **1.12.2**, etc.

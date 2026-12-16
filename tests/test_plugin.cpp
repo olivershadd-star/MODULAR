@@ -299,6 +299,7 @@ void checkV17ParameterIndices(ModularProcessor& p) {
         for (const auto& f : anks::lifeFields)
             expect(pre + f.id);
     }
+    expect("line_choke");
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";

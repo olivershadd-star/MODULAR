@@ -213,6 +213,8 @@ struct Voice {
         fm.configure(hz, p.fm, p.attack, p.release, velocity, true);
         tailAge = 0;
         quietAge = 0;
+        choking = false;
+        chokeGain = 1;
         targets();
         filterCoefficient = filterTarget;
         refresh();
@@ -282,6 +284,13 @@ struct Voice {
         if (params.toneSource && external)
             external->release();
     }
+    // 1.12.2, mode Coupe : la source s'eteint en 5 ms, les queues des modules continuent.
+    void choke() {
+        if (choking)
+            return;
+        release();
+        choking = true;
+    }
     Stereo nextStereo() {
         if (!active)
             return {};
@@ -349,6 +358,14 @@ struct Voice {
         driveWet += slew * ((params.driveOn ? 1.0 : 0.0) - driveWet);
         bodyWet += slew * ((params.bodiesOn ? 1.0 : 0.0) - bodyWet);
         filterCoefficient += slew * (filterTarget - filterCoefficient);
+        if (choking) {
+            chokeGain = std::max(0., chokeGain - 1 / (rate * .005));
+            if (chokeGain == 0)
+                envelope = 0;
+            x *= chokeGain;
+            source.left *= chokeGain;
+            source.right *= chokeGain;
+        }
         x *= input * velocity;
         if (params.rack.enabled) {
             double exciterEnvelope = (native || params.fm.enabled) ? 1. : (envelope >= .00001 ? envelope : 0);
@@ -367,7 +384,7 @@ struct Voice {
                 if ((age & 63) == 1 && upstreamFollower[size_t(id)] >= 0)
                     configureRack(params, size_t(id), midiHz(note + bend + driftSemis), false, false);
                 rackModules[size_t(id)].setGate(held);
-                rackModules[size_t(id)].setSourceEnvelope(envelope * velocity * input);
+                rackModules[size_t(id)].setSourceEnvelope(envelope * chokeGain * velocity * input);
                 signal = rackModules[size_t(id)].next(signal);
             }
             if (tailAge) {
@@ -529,7 +546,8 @@ private:
             active = false;
     }
     uint64_t quietAge = 0;
-    double silenceSeconds = 30;
+    double silenceSeconds = 30, chokeGain = 1;
+    bool choking = false;
     int driftSlot = -1;
     DriftState drift;
     double driftSemis = 0;
@@ -674,6 +692,13 @@ public:
         voices[id].start(note, channel, vel, ++counter, p, sample, bend[size_t(channel - 1)]);
     }
 
+    // 1.12.2, mode Coupe du sequenceur : les notes du sequenceur encore jouees sur ce canal
+    // perdent leur source (fondu 5 ms) ; leurs queues d'effets finissent de sonner.
+    void chokeLine(int channel) {
+        for (auto& v : voices)
+            if (v.active && v.channel == channel && v.origin != 0)
+                v.choke();
+    }
     void noteOff(int note, int channel, int origin = 0) {
         for (size_t i = 0; i < voices.size(); ++i) {
             auto& v = voices[i];

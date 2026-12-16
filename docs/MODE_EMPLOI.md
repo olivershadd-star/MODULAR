@@ -1,4 +1,4 @@
-# Modular 1.12.1 — Mode d'emploi
+# Modular 1.12.2 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -287,6 +287,17 @@ ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
 
+
+## Mode Coupe du sequenceur (1.12.2)
+
+Le bouton **Coupe**, dans le bandeau du sequenceur 16 pas, fait jouer la ligne comme
+une groovebox : chaque nouveau pas coupe la source de la note precedente (WAV,
+oscillateur, FM, morph, modules FM et Wavetable ; fondu de 5 ms, sans clic). Les
+effets de la note coupee finissent de sonner : resonance du double corps, reverb et
+echo du FX Rack, grains, Freeze. Un WAV joue en entier (Boucle WAV decochee) ne
+s'empile donc plus a chaque pas. Le clavier et le MIDI venant d'Ableton ne sont pas
+concernes : ils restent polyphoniques. Avec la source TONE, la note coupee s'eteint
+selon le relachement propre a TONE. Coupe est eteint par defaut.
 
 ## Notes fantomes et charge processeur (1.12.1)
 

@@ -66,11 +66,11 @@ class SimpleSequenceStrip final : public juce::Component, private juce::Timer {
     int selected = 0;
     bool updating = false;
     juce::TextButton play, original;
-    juce::ToggleButton enabled;
+    juce::ToggleButton enabled, choke;
     SequenceValue tempo, value, velocity;
     juce::Label tempoLabel, selection, valueLabel, velocityLabel, hint;
     std::array<SimpleStepPad, 16> pads;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> playA;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> playA, chokeA;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> tempoA;
     void edit(const std::function<void(anks::simple::Step&)>& fn) {
         if (updating)
@@ -167,6 +167,14 @@ public:
         original.onClick = [this] {
             edit([](auto& s) { s.transpose = 0; });
         };
+        addAndMakeVisible(choke);
+        choke.setButtonText("Coupe");
+        choke.setComponentID("line_choke");
+        choke.setTooltip("Chaque nouveau pas coupe la source de la note precedente (fondu 5 ms) ; "
+                         "reverb, echo et resonance finissent de sonner. Pour une boucle propre, sans "
+                         "superposition. Le clavier et le MIDI d'Ableton restent polyphoniques.");
+        chokeA = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.state, "line_choke",
+                                                                                        choke);
         for (int i = 0; i < 16; ++i) {
             auto& b = pads[size_t(i)];
             addAndMakeVisible(b);
@@ -205,7 +213,8 @@ public:
         velocity.setBounds(521, 4, 105, 24);
         enabled.setBounds(634, 4, 65, 24);
         original.setBounds(707, 4, 122, 24);
-        hint.setBounds(838, 4, 337, 24);
+        choke.setBounds(838, 4, 82, 24);
+        hint.setBounds(926, 4, 249, 24);
         for (int i = 0; i < 16; ++i)
             pads[size_t(i)].setBounds(8 + i * 73, 37, 68, 42);
     }

@@ -92,6 +92,7 @@ ModularProcessor::ModularProcessor()
     }
     loopLevel = state.getRawParameterValue("loop_level");
     synthMute = state.getRawParameterValue("synth_mute");
+    lineChoke = state.getRawParameterValue("line_choke");
     startTimerHz(20);
 }
 void ModularProcessor::prepareToPlay(double sr, int) {
@@ -344,6 +345,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
             add(pre + f.id, "Instance " + juce::String(i) + " " + f.label, f.min, f.max, f.step, f.initial,
                 f.skew);
     }
+    // 1.12.2 : mode Coupe du sequenceur (la note suivante coupe la source de la precedente).
+    toggle("line_choke", "Sequence coupe la note precedente", false);
     return l;
 }
 void ModularProcessor::updateParameters() {
@@ -524,9 +527,11 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
                 ++incoming;
             } else {
                 const auto& e = events[size_t(next++)];
-                if (e.velocity && !synthMuted)
+                if (e.velocity && !synthMuted) {
+                    if (lineChoke->load() > .5f)
+                        engine.chokeLine(16);
                     engine.noteOn(e.note, 16, e.velocity / 127., e.origin);
-                else if (!e.velocity)
+                } else if (!e.velocity)
                     engine.noteOff(e.note, 16, e.origin);
             }
         }
@@ -656,7 +661,7 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
         snapshot.removeChild(perf, nullptr);
     snapshot.addChild(savePerformance(), -1, nullptr);
     snapshot.setProperty("anksSuiteSchema", 14, nullptr);
-    snapshot.setProperty("instrumentVersion", "1.12.1", nullptr);
+    snapshot.setProperty("instrumentVersion", "1.12.2", nullptr);
     {
         const juce::ScopedLock lock(sampleStateLock);
         snapshot.setProperty("sourceName", sourceName, nullptr);

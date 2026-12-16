@@ -97,7 +97,76 @@ static void emptySlotsUnchanged() {
     };
     check(render(false) == render(true), "skipping empty slots changed the sound");
 }
+// 1.12.2 : mode Coupe du sequenceur. Un pad WAV de 4 s joue en entier, une note toutes les 0,25 s.
+static void chokeKeepsLineClean() {
+    static anks::Sample pad;
+    pad.mono.resize(48000 * 4);
+    for (size_t i = 0; i < pad.mono.size(); ++i)
+        pad.mono[i] = float(.3 * std::sin(2 * anks::pi * 220 * double(i) / 48000));
+    auto make = [](bool reverb) {
+        auto e = std::make_unique<anks::Engine>();
+        auto& p = e->parameters;
+        p.rack.enabled = true;
+        p.useSample = true;
+        p.release = .05;
+        p.polyphony = 16;
+        if (reverb) {
+            p.rack.modules[0].type = Module::FxRack;
+            p.rack.modules[0].mix = .8;
+            p.rack.modules[0].fx.on[0] = true;
+            p.rack.modules[0].fx.kind[0] = 7;
+        }
+        e->sample = &pad;
+        e->prepare(48000);
+        if (reverb)
+            e->prepareFx(0);
+        return e;
+    };
+    // Sans Coupe : les pads se superposent (comportement inchange).
+    auto stacked = make(false);
+    for (int k = 0; k < 8; ++k) {
+        stacked->noteOn(60, 16, 1, k + 1);
+        run(*stacked, 12000);
+    }
+    check(stacked->activeVoices() >= 6, "without Coupe the line no longer overlaps (old behaviour changed)");
+    // Avec Coupe : une seule source a la fois, fondu sans saut.
+    auto clean = make(false);
+    double previous = 0, jump = 0;
+    int most = 0;
+    for (int k = 0; k < 8; ++k) {
+        clean->chokeLine(16);
+        clean->noteOn(60, 16, 1, k + 1);
+        for (int n = 0; n < 12000; ++n) {
+            if (n % 128 == 0)
+                clean->beginBlock();
+            double y = clean->next();
+            if (n > 300)
+                jump = std::max(jump, std::abs(y - previous));
+            previous = y;
+            most = std::max(most, clean->activeVoices());
+        }
+    }
+    check(most <= 2, "Coupe leaves pads stacked");
+    check(jump < .05, "Coupe clicks");
+    // Avec Coupe et reverb : la queue de la note coupee continue de sonner.
+    auto tail = make(true);
+    tail->noteOn(60, 16, 1, 1);
+    run(*tail, 24000);
+    tail->chokeLine(16);
+    run(*tail, 2400);
+    check(tail->activeVoices() == 1 && run(*tail, 4800) > 1e-3, "Coupe cut the reverb tail");
+    tail->noteOff(60, 16, 1);
+    run(*tail, 48000 * 4);
+    check(tail->activeVoices() == 0, "choked voice never ends");
+    // Le clavier (origine 0) n'est jamais coupe par la sequence.
+    auto keys = make(false);
+    keys->noteOn(48, 1, 1, 0);
+    keys->chokeLine(1);
+    run(*keys, 4800);
+    check(keys->activeVoices() == 1 && run(*keys, 480) > .05, "Coupe silenced a keyboard note");
+}
 int main() {
+    chokeKeepsLineClean();
     silentVoicesStop();
     echoReturnsAfterSilence();
     emptySlotsUnchanged();
@@ -217,5 +286,5 @@ int main() {
         check(e->activeVoices() == 0, "sustain left stolen notes active");
     }
     std::cout
-        << "PASS: silent voices stop, echoes kept, empty slots skipped, live spectral equivalence, staggered capture/latency, distributed frame schedule, voice budgets, smooth replacement, sustain and panic.\n";
+        << "PASS: Coupe (sequence line), silent voices stop, echoes kept, empty slots skipped, live spectral equivalence, staggered capture/latency, distributed frame schedule, voice budgets, smooth replacement, sustain and panic.\n";
 }
