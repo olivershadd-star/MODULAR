@@ -293,6 +293,12 @@ void checkV17ParameterIndices(ModularProcessor& p) {
     }
     expect("loop_level");
     expect("synth_mute");
+    for (int i = 1; i <= 8; ++i) {
+        auto pre = "m" + juce::String(i) + "_";
+        expect(pre + "life_kind");
+        for (const auto& f : anks::lifeFields)
+            expect(pre + f.id);
+    }
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
@@ -305,6 +311,69 @@ void checkV17ParameterIndices(ModularProcessor& p) {
     }
     auto order = p.state.getParameter("rack_order")->getNormalisableRange();
     check(order.start == 0 && order.end == 719, "old order automation range changed");
+}
+// 1.12 : DERIVE et BANDE se choisissent, se sauvegardent, se rechargent et se pilotent par macro.
+void checkLifeModules() {
+    auto p = std::make_unique<ModularProcessor>();
+    auto q = std::make_unique<ModularProcessor>();
+    p->prepareToPlay(48000, 512);
+    q->prepareToPlay(48000, 512);
+    for (int i = 0; i < 8; ++i)
+        check(p->moduleType(i) != Module::Drift && p->moduleType(i) != Module::Tape,
+              "life module present in a fresh instrument");
+    p->setModuleType(7, Module::Drift);
+    p->setModuleType(6, Module::Tape);
+    check(p->moduleType(7) == Module::Drift && p->moduleType(6) == Module::Tape, "life module selection");
+    set(*p, "m8_dr_amount", .7f);
+    set(*p, "m8_dr_character", 0);
+    set(*p, "m7_tp_wow", .2f);
+    set(*p, "m7_tp_speed", 1);
+    juce::MemoryBlock state;
+    p->getStateInformation(state);
+    q->setStateInformation(state.getData(), int(state.getSize()));
+    check(q->moduleType(7) == Module::Drift && q->moduleType(6) == Module::Tape &&
+              std::abs(get(*q, "m8_dr_amount") - .7f) < .002f && get(*q, "m8_dr_character") == 0 &&
+              std::abs(get(*q, "m7_tp_wow") - .2f) < .002f && get(*q, "m7_tp_speed") == 1,
+          "life modules not restored from project");
+    auto recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                      .getNonexistentChildFile("modular-life", ".anksmod");
+    check(p->saveRecipe(recipe, true, 7) && q->loadRecipe(recipe, true, 2) &&
+              q->moduleType(2) == Module::Drift && std::abs(get(*q, "m3_dr_amount") - .7f) < .002f,
+          "Derive module recipe");
+    check(p->saveRecipe(recipe, false) && q->loadRecipe(recipe, false) && q->moduleType(6) == Module::Tape,
+          "chain recipe with Bande");
+    recipe.deleteFile();
+    // Remplacer un module de vie par un autre type efface bien son type de vie.
+    p->setModuleType(7, Module::Filter);
+    check(p->moduleType(7) == Module::Filter && get(*p, "m8_life_kind") == -1, "life type not cleared");
+    // Macros : les reglages de BANDE sont proposes et pilotables.
+    bool wow = false;
+    for (auto& [index, name] : p->macroTargets(6))
+        if (name == "Wow") {
+            wow = true;
+            anks::RackParameters m;
+            m.type = Module::Tape;
+            anks::performance::apply(m, index, 1);
+            check(std::abs(m.life[anks::tp_wow] - 1) < 1e-4, "macro does not reach Bande wow");
+        }
+    check(wow, "Bande wow missing from macro targets");
+    // Le son passe : une note avec DERIVE et BANDE reste propre.
+    p->setModuleType(7, Module::Drift);
+    set(*p, "rack_on", 1);
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 60, 1.f), 0);
+    double energy = 0;
+    for (int b = 0; b < 40; ++b) {
+        audio.clear();
+        p->processBlock(audio, midi);
+        midi.clear();
+        for (int n = 0; n < 512; ++n) {
+            check(std::isfinite(audio.getSample(0, n)), "life modules produced NaN");
+            energy += std::abs(audio.getSample(0, n));
+        }
+    }
+    check(std::isfinite(energy), "life modules audio");
 }
 void strip18(juce::XmlElement& xml) {
     for (auto* e = xml.getFirstChildElement(); e;) {
@@ -523,7 +592,7 @@ void checkV18State(ModularProcessor& p, ModularProcessor& q) {
     check(p.saveRecipe(recipe, true, 0), "V2 granular recipe save");
     {
         auto saved = juce::XmlDocument::parse(recipe);
-        check(saved && saved->getIntAttribute("schema") == 10, "recipe schema is not 8");
+        check(saved && saved->getIntAttribute("schema") == 11, "recipe schema is not 11");
     }
     check(q.loadRecipe(recipe, true, 7) && q.moduleType(7) == 4 && get(q, "m8_grain_mode") == 3 &&
               get(q, "m8_grain_freeze") == 1 && std::abs(get(q, "m8_grain_scan") + .7f) < .0011,
@@ -1211,6 +1280,7 @@ int runTests() {
     juce::ScopedJuceInitialiser_GUI init;
     auto p = std::make_unique<ModularProcessor>();
     checkV17ParameterIndices(*p);
+    checkLifeModules();
     check(get(*p, "source_stereo") == 1 && get(*p, "m1_dsp_v2") == 1 && get(*p, "m1_grain_mode") == 1 &&
               get(*p, "m8_dsp_v2") == 1 && get(*p, "m8_grain_mode") == 1,
           "fresh instrument lost modern defaults");
@@ -1661,6 +1731,10 @@ int runTests() {
             q->setModuleType(i, 24);
             q->selectFx(i, 0, i == 4 ? 6 : i == 5 ? 5 : i == 6 ? 1 : 3);
             q->selectFx(i, 1, i == 4 ? 5 : i == 5 ? 7 : i == 6 ? 2 : 4);
+        }
+        if (std::getenv("ANKS_UI_LIFE")) {
+            q->setModuleType(6, Module::Tape);
+            q->setModuleType(7, Module::Drift);
         }
         for (int i = 0; i < 8; ++i) {
             auto m = q->macroInfo(i).settings;

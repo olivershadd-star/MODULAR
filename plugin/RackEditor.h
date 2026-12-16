@@ -401,7 +401,7 @@ public:
                 content.addAndMakeVisible(*k);
                 controls.push_back(std::move(k));
             }
-            if (type != Module::EnvelopeFollower)
+            if (type != Module::EnvelopeFollower && type != Module::Drift)
                 for (const auto* id : {"mix", "level"}) {
                     auto k = std::make_unique<ParamKnob>(p);
                     k->bind(prefix + id, juce::String(id) == "mix" ? "Mix" : "Sortie dB");
@@ -430,6 +430,9 @@ public:
                     content.addAndMakeVisible(*control);
                     controls.push_back(std::move(control));
                 }
+            for (const auto& f : anks::lifeFields)
+                if (f.group == type)
+                    addLifeControl(p, prefix, f);
         }
         if (type == Module::FxRack)
             for (int side = 0; side < 2; ++side) {
@@ -450,6 +453,26 @@ public:
         setSize(330, juce::jmin(400, content.getHeight() + 12));
     }
     ~ModuleDetails() override { view.setViewedComponent(nullptr, false); }
+    // Reglages des modules de vie (DERIVE, BANDE) : menus pour les reglages en crans.
+    void addLifeControl(ModularProcessor& p, const juce::String& prefix, const anks::RackField& f) {
+        const juce::String id(f.id);
+        std::unique_ptr<juce::Component> control;
+        if (id == "dr_character")
+            control = std::make_unique<ParamChoice>(p, prefix + id, f.label,
+                                                    juce::StringArray{"Lent", "Cible", "Retour"});
+        else if (id == "tp_speed")
+            control = std::make_unique<ParamChoice>(
+                p, prefix + id, f.label, juce::StringArray{"3,75 po/s", "7,5 po/s", "15 po/s", "30 po/s"});
+        else if (id == "tp_bass")
+            control = std::make_unique<ParamChoice>(p, prefix + id, f.label, juce::StringArray{"Non", "Oui"});
+        else {
+            auto k = std::make_unique<ParamKnob>(p);
+            k->bind(prefix + id, f.label);
+            control = std::move(k);
+        }
+        content.addAndMakeVisible(*control);
+        controls.push_back(std::move(control));
+    }
     void resized() override {
         view.setBounds(getLocalBounds());
         for (size_t i = 0; i < controls.size(); ++i)
@@ -494,7 +517,9 @@ public:
                                            "Texture slew",
                                            "Saturation a memoire",
                                            "Suiveur assignable",
-                                           "FX Rack"},
+                                           "FX Rack",
+                                           "Derive (vie du moteur)",
+                                           "Bande magnetique"},
                          1);
         type.changeItemText(6, "Delay (ancien)");
         type.changeItemText(7, "Chorus (ancien)");
@@ -599,10 +624,13 @@ public:
         selection.setBounds(14, 34, 170, 22);
         fxB.setBounds(202, 34, 170, 22);
         swapFx.setBounds(374, 34, 28, 22);
-        role.setBounds(
-            lastType == Module::LowPassGate || lastType == Module::EnvelopeFollower ? 194 : 14, 34,
-            lastType == Module::LowPassGate || lastType == Module::EnvelopeFollower ? getWidth() - 208 : 350,
-            22);
+        const bool besideMenu = lastType == Module::LowPassGate || lastType == Module::EnvelopeFollower ||
+                                lastType == Module::Drift || lastType == Module::Tape;
+        role.setBounds(besideMenu ? 194 : 14, 34,
+                       lastType == Module::Tape ? getWidth() - 388
+                       : besideMenu             ? getWidth() - 208
+                                                : 350,
+                       22);
         one.setBounds(getWidth() - 184, 32, 88, 25);
         two.setBounds(getWidth() - 96, 32, 88, 25);
         // Eight identical cells; unused cells stay empty instead of enlarging the remaining controls.
@@ -656,18 +684,22 @@ private:
         role.setVisible(t >= Module::Fm && t != Module::FxRack);
         fxB.setVisible(t == Module::FxRack);
         swapFx.setVisible(t == Module::FxRack);
-        role.setText(t >= Module::LowPassGate             ? (t == Module::EnvelopeFollower
-                                                                 ? "MODULATION : signal intact / cibles du module suivant"
-                                                                 : "TRAITEMENT LEGER / reglages avances dans ...")
+        role.setText(t == Module::Drift  ? "VIE : fait flotter la note et tous les modules"
+                     : t == Module::Tape ? "COLORATION : bande, a placer en fin de chaine"
+                     : t >= Module::LowPassGate
+                         ? (t == Module::EnvelopeFollower
+                                ? "MODULATION : signal intact / cibles du module suivant"
+                                : "TRAITEMENT LEGER / reglages avances dans ...")
                      : t >= Module::SurgeWaveshaper       ? "SURGE / ADAPTE — sound design experimental"
                      : processor.moduleHasInput(identity) ? "TRAITEMENT : signal amont -> modulation"
                                                           : "SOURCE : generation sans entree",
                      juce::dontSendNotification);
         selection.setVisible(t == Module::Resonator || t == Module::Filter || t == Module::Saturation ||
                              t == Module::Granular || t == Module::SemiModular || t == Module::LowPassGate ||
-                             t == Module::EnvelopeFollower || t == Module::FxRack);
-        one.setVisible(t == Module::FxRack || t == Module::Resonator || t == Module::Filter ||
-                       t == Module::SpectralFreeze || t == Module::SemiModular ||
+                             t == Module::EnvelopeFollower || t == Module::FxRack || t == Module::Drift ||
+                             t == Module::Tape);
+        one.setVisible(t == Module::Tape || t == Module::FxRack || t == Module::Resonator ||
+                       t == Module::Filter || t == Module::SpectralFreeze || t == Module::SemiModular ||
                        (t == Module::Granular && lastGrainMode > 0));
         two.setVisible(t == Module::FxRack || t == Module::Resonator || t == Module::Filter ||
                        t == Module::SemiModular || (t == Module::Granular && lastGrainMode > 0));
@@ -743,6 +775,12 @@ private:
         if (t == Module::FxRack) {
             rebuildFxRackControls(fields);
         }
+        if (t == Module::Drift) {
+            rebuildDriftControls(fields);
+        }
+        if (t == Module::Tape) {
+            rebuildTapeControls(fields);
+        }
         if (t == Module::LowPassGate) {
             selection.setComponentID(prefix() + "lg_mode");
             selectionAttachment =
@@ -758,7 +796,7 @@ private:
         if (t == Module::SemiModular) {
             rebuildSemiModularControls(fields);
         }
-        if (t != Module::Empty && t != Module::FxRack) {
+        if (t != Module::Empty && t != Module::FxRack && t != Module::Drift) {
             fields.erase(std::remove_if(fields.begin(), fields.end(),
                                         [](const auto& f) { return f.first == "mix" || f.first == "level"; }),
                          fields.end());
@@ -800,6 +838,10 @@ private:
             selection.addItemList(juce::StringArray{"Douce", "Ecretage dur", "Wavefolding"}, 1);
         if (t == Module::LowPassGate)
             selection.addItemList(juce::StringArray{"Frappe", "Tenu"}, 1);
+        if (t == Module::Drift)
+            selection.addItemList(juce::StringArray{"Lent", "Cible", "Retour"}, 1);
+        if (t == Module::Tape)
+            selection.addItemList(juce::StringArray{"3,75 po/s", "7,5 po/s", "15 po/s", "30 po/s"}, 1);
     }
 
     void rebuildResonatorControls(bool& changed, std::vector<std::pair<juce::String, juce::String>>& fields) {
@@ -945,6 +987,30 @@ private:
                         ? juce::String(side ? "B / " : "A / ") + anks::fxLabels[size_t(kind)][size_t(n)]
                         : juce::String{});
         }
+    }
+
+    // DERIVE : caractere dans le menu, six potards, pas de Mix ni de Sortie (le module ne traite pas le son).
+    void rebuildDriftControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        selection.setComponentID(prefix() + "dr_character");
+        selectionAttachment = std::make_unique<State::ComboBoxAttachment>(
+            processor.state, prefix() + "dr_character", selection);
+        selection.setTooltip("Lent : facon temperature. Cible : glisse vers une hauteur au hasard. "
+                             "Retour : hasard doux qui revient toujours au centre.");
+        fields = {{"dr_amount", "Quantite"}, {"dr_speed", "Vitesse"}, {"dr_pitch", "Hauteur"},
+                  {"dr_modules", "Modules"}, {"dr_start", "Depart"},  {"dr_spread", "Ecart voix"}};
+    }
+
+    // BANDE : vitesse de bande dans le menu, Grave intact sur le bouton.
+    void rebuildTapeControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        selection.setComponentID(prefix() + "tp_speed");
+        selectionAttachment =
+            std::make_unique<State::ComboBoxAttachment>(processor.state, prefix() + "tp_speed", selection);
+        selection.setTooltip("Plus la bande est lente, plus les aigus s'arrondissent.");
+        one.setButtonText("Grave intact");
+        one.setComponentID(prefix() + "tp_bass");
+        oneAttachment = std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "tp_bass", one);
+        fields = {{"tp_push", "Pousser"},    {"tp_warmth", "Chaleur"}, {"tp_wow", "Wow"},
+                  {"tp_flutter", "Flutter"}, {"tp_hiss", "Souffle"},   {"tp_worn", "Abime"}};
     }
 
     void rebuildEnvelopeFollowerControls() {
@@ -1424,7 +1490,7 @@ public:
         g.drawText("MODULAR", 84, 20, 150, 30, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xffa59992));
         g.setFont(8);
-        g.drawText("ANKS  /  1.11.4", 86, 50, 142, 14, juce::Justification::centredLeft);
+        g.drawText("ANKS  /  1.12.0", 86, 50, 142, 14, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xffd7b75d));
         g.setFont(12);
         g.drawText(meter > 1e-5 ? juce::String(20 * std::log10(meter), 1) + " dBFS" : "silence", 1780, 20,

@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.11.5
+# ANKS LABS / MODULAR 1.12.0
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,15 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.12.0 : deux modules de vie, DÉRIVE et BANDE
+
+Un moteur numérique est trop parfait : il sonne plat. Ces deux modules remettent de la vie, de façon presque inaudible seule, mais qu'on regrette quand on les coupe.
+
+- **Dérive (vie du moteur)** ne traite pas le son. Placé dans n'importe quel emplacement (le dernier est le plus logique), il fait flotter très légèrement **la hauteur de la note** et **les réglages de tous les autres modules**, chacun avec son propre hasard. Chaque voix a sa propre vie et démarre déjà décalée. Trois caractères : **Lent** (façon température), **Cible** (glisse vers une valeur tirée au hasard), **Retour** (hasard doux qui revient toujours au centre). Réglages : Quantité, Vitesse, Hauteur, Modules, Départ (point de départ de l'onde au hasard, à baisser pour un kick net), Écart entre voix. Les réglages en crans ne bougent jamais, et un réglage posé à zéro reste éteint.
+- **Bande magnétique** colore le son, à placer en fin de chaîne : Pousser, Chaleur (saturation douce), vitesse de bande en 4 crans (3,75 / 7,5 / 15 / 30 po/s : plus lent = aigus plus arrondis), Wow et Flutter très fins en bas de course, Souffle qui suit le volume, **Grave intact** (le sub reste propre), Abîmé (usure, coupé par défaut), Mix et Sortie.
+
+Les anciens projets s'ouvrent à l'identique : aucun module existant ne change de son.
 
 ## Nouveau dans 1.11.5 : code rangé, son inchangé
 
@@ -37,7 +46,7 @@ A → B ou B → A ; chaque effet peut être contourné ou laissé vide. Deux fo
 
 Première sélection issue d’Airwindows, via la bibliothèque de Kick : **PurestDrive, Mackity, Highpass, Lowpass, Chorus, PurestEcho, Reverb et Mojo**. Ce sont des adaptations du code DSP double précision sous licence MIT, avec mémoires réinitialisées sans effacement massif à chaque note. Les crédits et les sources correspondantes sont fournis.
 
-La bibliothèque principale propose **22 types sélectionnables** : Double corps, Filtre/EQ, Saturation, Granulaire, Décalage de fréquence, Freeze spectral, Semi-modulaire, Ring mod, Bitcrusher, Phaser, Peigne, FM, Wavetable, quatre traitements Surge, LPG, Texture slew, Saturation à mémoire, Suiveur assignable et FX Rack. Les deux anciens modules Delay et Chorus restent lisibles pour la compatibilité ; leurs entrées sont désactivées pour les nouvelles sélections. Utiliser désormais le FX Rack pour ces effets.
+La bibliothèque principale propose **24 types sélectionnables** : Double corps, Filtre/EQ, Saturation, Granulaire, Décalage de fréquence, Freeze spectral, Semi-modulaire, Ring mod, Bitcrusher, Phaser, Peigne, FM, Wavetable, quatre traitements Surge, LPG, Texture slew, Saturation à mémoire, Suiveur assignable, FX Rack, Dérive et Bande magnétique. Les deux anciens modules Delay et Chorus restent lisibles pour la compatibilité ; leurs entrées sont désactivées pour les nouvelles sélections. Utiliser désormais le FX Rack pour ces effets.
 
 Les huit emplacements restent libres. **Un ou deux moteurs forts, ou quatre selon la machine, accompagnés de FX Racks** constituent des points de départ, pas une répartition imposée. Huit voix restent le réglage initial conseillé.
 
@@ -63,4 +72,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions de cette branche : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → **1.11.5**, etc.
+Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → **1.12.0**, etc.

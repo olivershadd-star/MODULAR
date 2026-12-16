@@ -144,6 +144,8 @@ private:
     *polyphonyPointer = nullptr, *noSourcePointer = nullptr, *rackOrder8 = nullptr, *stereoPointer = nullptr;
     std::array<std::atomic<float>*, 8> lightKinds{};
     std::array<std::array<std::atomic<float>*, anks::lightFieldCount>, 8> lightPointers{};
+    std::array<std::atomic<float>*, 8> lifeKinds{};
+    std::array<std::array<std::atomic<float>*, anks::lifeFieldCount>, 8> lifePointers{};
     std::array<std::atomic<float>*, 4> sourcePointers{};
     std::array<std::atomic<float>*, anks::rackSlotCount> rackTypes{}, rackKinds{}, surgeKinds{};
     std::array<std::array<std::atomic<float>*, anks::rackFields.size()>, anks::rackSlotCount> rackPointers{};

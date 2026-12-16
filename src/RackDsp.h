@@ -3,6 +3,7 @@
 #include "GranularV2.h"
 #include "LightDsp.h"
 #include "FxRackDsp.h"
+#include "TapeDsp.h"
 #pragma once
 #include "RackTypes.h"
 #include "CreativeDsp.h"
@@ -868,6 +869,7 @@ public:
         surge.prepare(sr);
         granular.prepare(sr);
         light.prepare(sr);
+        tape.prepare(sr);
         fx.prepare(sr);
         slew = 1 - std::exp(-1 / (sr * .01));
     }
@@ -878,6 +880,7 @@ public:
         surge.reset();
         granular.reset();
         light.reset();
+        tape.reset();
         fx.reset();
         grainSleeping = false;
         grainWet = 0;
@@ -891,6 +894,13 @@ public:
         grainV2 = useGrains;
         if (type == Module::FxRack) {
             fx.configure(p);
+            return;
+        }
+        // DERIVE ne traite pas le son : le moteur de la voix lit ses reglages (Engine.h).
+        if (type == Module::Drift)
+            return;
+        if (type == Module::Tape) {
+            tape.configure(p, first || changed);
             return;
         }
         if (isLight(type)) {
@@ -931,6 +941,10 @@ public:
     Stereo next(Stereo x) {
         if (type == Module::FxRack)
             return fx.next(x);
+        if (type == Module::Drift)
+            return x;
+        if (type == Module::Tape)
+            return tape.next(x);
         if (isLight(type))
             return light.next(x);
         if (isSurge(type))
@@ -964,6 +978,7 @@ private:
     SurgeEffects surge;
     GranularV2 granular;
     LightDsp light;
+    TapeDsp tape;
     FxRackDsp fx;
     int type = 0;
     bool grainV2 = false, grainSleeping = false, grainOn = true, gate = true;
@@ -984,6 +999,8 @@ inline double rackTailSeconds(const RackConfig& r) {
                 seconds += 1;
             if (p.type == Module::SurgeCombulator)
                 seconds += 4;
+            if (p.type == Module::Tape)
+                seconds += TapeDsp::centerSeconds * 2;
             if ((p.type == Module::FrequencyShifter || p.type == Module::SpectralFreeze ||
                  p.type == Module::RingMod || p.type == Module::BitCrusher) &&
                 p.color < 18000)

@@ -1,4 +1,4 @@
-# Modular 1.11.5 — Mode d'emploi
+# Modular 1.12.0 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -170,7 +170,7 @@ reglages d'une instance. Charger une chaine ou un module conserve la source.
 Les anciens projets et mappings sont conserves par des identifiants historiques.
 Les nouveaux controles sont ajoutes a leur suite.
 
-Les versions evoluent dans la serie 1.11.x : 1.11.1, 1.11.2, 1.11.3, etc. Le programme
+Les versions evoluent dans la serie 1.12.x : 1.12.0, 1.12.1, etc. Le programme
 reste experimental. Le manuel et les credits accompagnent le ZIP ; les sources
 correspondantes sont accessibles dans le tag de chaque version GitHub.
 
@@ -287,6 +287,54 @@ ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
 
+
+## Modules de vie : Derive et Bande (1.12.0)
+
+Un moteur numerique est trop parfait : il sonne plat. Ces deux modules remettent
+de petites imperfections, si faibles qu'on ne les entend pas une par une, mais
+qu'on regrette quand on les coupe. Leurs reglages par defaut sont discrets.
+
+### Derive (vie du moteur)
+
+Derive ne traite pas le son. Il fait vivre le moteur de l'interieur, ou qu'il
+soit place (le dernier emplacement est le plus logique) :
+
+- **La note** : sa hauteur flotte tres legerement (reglage **Hauteur**, en cents).
+  Chaque note peut aussi demarrer son onde a un endroit different (**Depart**) :
+  deux notes identiques ne sont plus des copies. Baisser Depart pour un kick ou une
+  basse percutante qui doit rester net.
+- **Tous les autres modules** : leurs reglages principaux flottent un peu
+  (reglage **Modules**), chacun avec son propre hasard, pour que rien ne bouge en bloc.
+  Les reglages en crans (type, mode, forme) ne bougent jamais. Les reglages
+  sensibles (retour, resonance, niveaux, accords) bougent moins. Un reglage pose
+  a zero reste eteint : Derive n'allume pas un LFO coupe.
+- **Chaque voix** a sa propre vie et demarre deja decalee. **Ecart entre voix** a 0 :
+  toutes les voix bougent ensemble ; a 1 : chacune a la sienne.
+
+**Quantite** dose l'ensemble, **Vitesse** regle la lenteur du mouvement (de 0,5 a
+30 secondes). Le menu choisit le caractere : **Lent** (triangle tres lent, facon
+temperature), **Cible** (glisse vers une valeur tiree au hasard, puis une autre),
+**Retour** (hasard doux qui revient toujours au centre, par defaut).
+S'il y a deux Derive dans le rack, seul le premier compte. Couper Derive rend le
+son exactement identique a un rack sans Derive.
+
+### Bande magnetique
+
+Bande colore le son qui le traverse ; le placer en fin de chaine pour colorer tout
+le reste. Il retarde le son de 5 ms (son direct et son traite restent alignes).
+
+- **Pousser** : a quel point on entre fort dans la bande ; le niveau de sortie est compense.
+- **Chaleur** : saturation douce facon bande.
+- **Vitesse de bande** (menu) : 3,75 / 7,5 / 15 / 30 po/s. Plus lent = aigus plus arrondis.
+- **Wow** (flottement lent) et **Flutter** (tremblement rapide) : tres fins en bas
+  de course, car meme un tout petit reglage s'entend.
+- **Souffle** : bruit de bande qui suit le volume (silence en entree = silence).
+- **Grave intact** (bouton) : le grave passe a cote de la saturation, le sub reste propre.
+- **Abime** : usure et petits creux de niveau, pour l'indus. Coupe par defaut.
+- **Mix** et **Sortie dB** comme les autres modules.
+
+MODULAR calcule les modules voix par voix : chaque voix a sa propre bande.
+C'est bon pour la vie du son, mais compte un peu dans le calcul avec beaucoup de voix.
 
 ## Bounce du synthe vers une piste de boucles (1.11.4)
 

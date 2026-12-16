@@ -10,6 +10,7 @@
 #include "VoiceSource.h"
 #include "MorphSource.h"
 #include "ModulationTargets.h"
+#include "DriftDsp.h"
 namespace anks {
 constexpr double pi = 3.14159265358979323846;
 inline double midiHz(double n) {
@@ -180,6 +181,10 @@ struct Voice {
             r.reset();
         bend = pitch;
         params = p;
+        driftSlot = findDriftSlot(p);
+        drift = driftSeed(order, n, ch, p.spectralClock);
+        driftSemis = driftPitch();
+        refreshDrift(true);
         legacyPending = p.rack.enabled;
         legacyInitial = p.body;
         legacyNote = note + bend;
@@ -199,8 +204,10 @@ struct Voice {
             if (p.toneSource)
                 external->start(note, velocity, bend, p.tonePreset, p.rack.bpm);
         }
-        const double hz = midiHz(note + bend);
-        morphSource.reset(p.oscMorph, p.oscPhase);
+        const double hz = midiHz(note + bend + driftSemis);
+        const double startPhase =
+            driftSlot >= 0 ? driftStartPhase(p.rack.modules[size_t(driftSlot)].life, drift) : 0;
+        morphSource.reset(p.oscMorph, p.oscPhase + startPhase);
         morphSource.configure(hz * std::exp2(p.oscTune / 12), p.oscMorph);
         fm.reset();
         fm.configure(hz, p.fm, p.attack, p.release, velocity, true);
@@ -208,7 +215,7 @@ struct Voice {
         targets();
         filterCoefficient = filterTarget;
         refresh();
-        oscPhase = 0;
+        oscPhase = startPhase;
         for (size_t i = 0; i < rackSlotCount; ++i) {
             rackModules[i].setSpectralPhase(int((p.spectralClock + uint64_t(spectralPhase) + i * 37) & 255));
             rackModules[i].reset();
@@ -232,18 +239,22 @@ struct Voice {
             } else if (p.toneSource)
                 external->update(p.tonePreset, p.rack.bpm);
         }
+        driftSlot = findDriftSlot(p);
+        if (driftSlot < 0)
+            driftSemis = 0;
         if (p.morphSource)
-            morphSource.configure(midiHz(note + bend + p.oscTune), p.oscMorph);
+            morphSource.configure(midiHz(note + bend + driftSemis + p.oscTune), p.oscMorph);
         bool dirty = !(params.body[0] == p.body[0]) || !(params.body[1] == p.body[1]) ||
                      params.rack.enabled != p.rack.enabled;
         params = p;
+        refreshDrift(false);
         targets();
         if (dirty)
             refresh();
-        const double hz = (p.fm.enabled || p.rack.enabled) ? midiHz(note + bend) : 0;
+        const double hz = (p.fm.enabled || p.rack.enabled) ? midiHz(note + bend + driftSemis) : 0;
         if (p.fm.enabled)
             fm.configure(hz, p.fm, p.attack, p.release, velocity);
-        step = (sample ? sample->rate / rate : 1) * std::exp2((note + bend - params.root) / 12);
+        step = (sample ? sample->rate / rate : 1) * std::exp2((note + bend + driftSemis - params.root) / 12);
         if (p.rack.enabled)
             for (size_t i = 0; i < rackSlotCount; ++i) {
                 rackModules[i].setSpectralPhase(
@@ -253,12 +264,12 @@ struct Voice {
     }
     void pitch(double semitones) {
         if (params.toneSource && external)
-            external->pitch(semitones);
+            external->pitch(semitones + driftSemis);
         bend = semitones;
         if (params.morphSource)
-            morphSource.configure(midiHz(note + bend + params.oscTune), params.oscMorph);
+            morphSource.configure(midiHz(note + bend + driftSemis + params.oscTune), params.oscMorph);
         refresh();
-        const double hz = (params.fm.enabled || params.rack.enabled) ? midiHz(note + bend) : 0;
+        const double hz = (params.fm.enabled || params.rack.enabled) ? midiHz(note + bend + driftSemis) : 0;
         if (params.fm.enabled)
             fm.configure(hz, params.fm, params.attack, params.release, velocity);
         if (params.rack.enabled)
@@ -346,9 +357,11 @@ struct Voice {
                 signal = {source.left * sourceGain * exciterEnvelope,
                           source.right * sourceGain * exciterEnvelope};
             }
+            if (driftSlot >= 0 && (age & 127) == 1)
+                updateDriftPitch();
             for (int id : rackOrders()[size_t(std::clamp(params.rack.order, 0, rackOrderCount - 1))]) {
                 if ((age & 63) == 1 && upstreamFollower[size_t(id)] >= 0)
-                    configureRack(params, size_t(id), midiHz(note + bend), false, false);
+                    configureRack(params, size_t(id), midiHz(note + bend + driftSemis), false, false);
                 rackModules[size_t(id)].setGate(held);
                 rackModules[size_t(id)].setSourceEnvelope(envelope * velocity * input);
                 signal = rackModules[size_t(id)].next(signal);
@@ -398,6 +411,8 @@ private:
         int previous = upstreamFollower[id];
         if (previous >= 0)
             applyFollower(m, p.rack.modules[size_t(previous)], rackModules[size_t(previous)].modulation());
+        if (driftSlot >= 0 && int(id) != driftSlot)
+            applyDrift(m, driftCache[id]);
         const bool modernGrain = m.type == Module::Granular && m.grainMode > 0;
         // A stopped host still supplies the tempo for Sync grains, but its fixed
         // PPQ is not a running clock. Legacy modules keep their historical inputs.
@@ -442,7 +457,7 @@ private:
     }
 
     void refresh() {
-        oscIncrement = std::min(.45, midiHz(note + bend) / rate);
+        oscIncrement = std::min(.45, midiHz(note + bend + driftSemis) / rate);
         if (!params.rack.enabled) {
             if (legacyPending) {
                 for (size_t i = 0; i < 2; ++i)
@@ -452,8 +467,57 @@ private:
             for (size_t i = 0; i < 2; ++i)
                 bodies[i].tune(midiHz(note + bend + params.body[i].detune / 100), params.body[i]);
         }
-        step = (sample ? sample->rate / rate : 1) * std::exp2((note + bend - params.root) / 12);
+        step = (sample ? sample->rate / rate : 1) * std::exp2((note + bend + driftSemis - params.root) / 12);
     }
+    // DERIVE : premier module Derive actif dans l'ordre du rack (-1 = aucun).
+    // Les reglages des modules suivent la derive a chaque bloc audio (apply) ; la hauteur,
+    // plus sensible, est remise a jour tous les 128 echantillons.
+    static int findDriftSlot(const Parameters& p) {
+        if (!p.rack.enabled)
+            return -1;
+        for (int id : rackOrders()[size_t(std::clamp(p.rack.order, 0, rackOrderCount - 1))]) {
+            const auto& m = p.rack.modules[size_t(id)];
+            if (m.on && m.type == Module::Drift)
+                return id;
+        }
+        return -1;
+    }
+    double driftVoiceTime() const { return drift.voiceOffset + double(age) / rate; }
+    double driftGlobalTime() const { return double(drift.startClock + age) / rate; }
+    double driftPitch() const {
+        if (driftSlot < 0)
+            return 0;
+        return driftSemitones(params.rack.modules[size_t(driftSlot)].life, drift, driftVoiceTime(),
+                              driftGlobalTime());
+    }
+    // Ecarts des modules recalcules toutes les 20 ms : le mouvement dure des secondes.
+    void refreshDrift(bool now) {
+        if (driftSlot < 0 || (!now && age < driftStamp + uint64_t(rate * .02)))
+            return;
+        driftStamp = age;
+        const auto& l = params.rack.modules[size_t(driftSlot)].life;
+        for (size_t i = 0; i < rackSlotCount; ++i)
+            driftOffsets(driftCache[i], int(i), l, drift, driftVoiceTime(), driftGlobalTime());
+    }
+    void updateDriftPitch() {
+        const double semis = driftPitch();
+        if (semis == driftSemis)
+            return;
+        driftSemis = semis;
+        refresh();
+        if (params.morphSource)
+            morphSource.configure(midiHz(note + bend + driftSemis + params.oscTune), params.oscMorph);
+        if (params.fm.enabled)
+            fm.configure(midiHz(note + bend + driftSemis), params.fm, params.attack, params.release,
+                         velocity);
+        if (params.toneSource && external)
+            external->pitch(bend + driftSemis);
+    }
+    int driftSlot = -1;
+    DriftState drift;
+    double driftSemis = 0;
+    uint64_t driftStamp = 0;
+    std::array<DriftOffsets, rackSlotCount> driftCache{};
     int spectralPhase = 0;
     std::array<BodyParameters, 2> legacyInitial{};
     bool legacyPending = false;

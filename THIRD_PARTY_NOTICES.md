@@ -50,3 +50,17 @@ parametres lisses, suspension et transitions dans le FX Rack. Pas de copie du
 wrapper AudIO ; seuls le DSP et les initialisations MIT sont adaptes.
 Generation reproductible : tools/generate_airwindows_adapter.py.
 Cette adaptation n'est pas validee par Airwindows.
+
+## Modules de vie Dérive et Bande — Modular 1.12.0
+
+Dérive et Bande magnétique sont des implémentations natives de Modular, écrites
+à partir de descriptions publiques, sans code copié. Principes étudiés : la
+dérive d'oscillateur de Surge XT (hasard qui revient au centre, voix d'unisson
+qui démarrent déjà décalées), la cible aléatoire décrite pour le Behringer
+DeepMind, la variation par voix (« slop ») des polyphoniques analogiques, et la
+chaîne de CHOW Tape de Jatin Chowdhury (pousser, hystérésis, pertes de tête selon
+la vitesse, wow et flutter, souffle, grave réinjecté intact).
+
+Références : https://github.com/surge-synthesizer/surge et
+https://github.com/jatinchowdhury18/AnalogTapeModel .
+Ces auteurs n'ont pas validé ces adaptations indépendantes.

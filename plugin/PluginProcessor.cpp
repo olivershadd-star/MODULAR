@@ -66,6 +66,9 @@ ModularProcessor::ModularProcessor()
         lightKinds[i] = state.getRawParameterValue(pre + "light_kind");
         for (size_t j = 0; j < anks::lightFields.size(); ++j)
             lightPointers[i][j] = state.getRawParameterValue(pre + anks::lightFields[j].id);
+        lifeKinds[i] = state.getRawParameterValue(pre + "life_kind");
+        for (size_t j = 0; j < anks::lifeFields.size(); ++j)
+            lifePointers[i][j] = state.getRawParameterValue(pre + anks::lifeFields[j].id);
     }
     const char* lid[] = {"line_play", "line_bpm"};
     for (size_t i = 0; i < 2; ++i)
@@ -333,6 +336,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
     }
     add("loop_level", "Niveau accompagnement dB", -36, 0, .1f, -12);
     toggle("synth_mute", "Couper le synthe (boucles seules)", false);
+    // 1.12 : modules de vie DERIVE et BANDE, ajoutes en fin de liste.
+    for (int i = 1; i <= 8; ++i) {
+        auto pre = "m" + juce::String(i) + "_";
+        add(pre + "life_kind", "Module de vie (-1 autre)", -1, 26, 1, -1);
+        for (const auto& f : anks::lifeFields)
+            add(pre + f.id, "Instance " + juce::String(i) + " " + f.label, f.min, f.max, f.step, f.initial,
+                f.skew);
+    }
     return l;
 }
 void ModularProcessor::updateParameters() {
@@ -645,7 +656,7 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
         snapshot.removeChild(perf, nullptr);
     snapshot.addChild(savePerformance(), -1, nullptr);
     snapshot.setProperty("anksSuiteSchema", 14, nullptr);
-    snapshot.setProperty("instrumentVersion", "1.11.4", nullptr);
+    snapshot.setProperty("instrumentVersion", "1.12.0", nullptr);
     {
         const juce::ScopedLock lock(sampleStateLock);
         snapshot.setProperty("sourceName", sourceName, nullptr);
@@ -758,6 +769,10 @@ void ModularProcessor::readRack() {
             for (size_t j = 0; j < anks::lightFields.size(); ++j)
                 if (anks::lightFields[j].group == p.type)
                     p.light.v[j] = lightPointers[i][j]->load();
+        if (anks::isLife(p.type))
+            for (size_t j = 0; j < anks::lifeFields.size(); ++j)
+                if (anks::lifeFields[j].group == p.type)
+                    p.life.v[j] = lifePointers[i][j]->load();
         auto v = [&](size_t n) {
             return rackPointers[i][n]->load();
         };
@@ -930,6 +945,7 @@ void ModularProcessor::convertLegacy() {
         put("m" + juce::String(i + 1) + "_kind", -1);
         put("m" + juce::String(i + 1) + "_surge_kind", -1);
         put("m" + juce::String(i + 1) + "_light_kind", -1);
+        put("m" + juce::String(i + 1) + "_life_kind", -1);
     }
     for (int i = 0; i < 8; ++i)
         put("m" + juce::String(i + 1) + "_type", float(i == 0 ? 1 : i == 1 ? 2 : i == 2 ? 3 : 0));
@@ -960,7 +976,7 @@ bool ModularProcessor::saveRecipe(const juce::File& file, bool module, int ident
         return false;
     auto tree = state.copyState();
     juce::XmlElement xml("ANKS_RECIPE");
-    xml.setAttribute("schema", 10);
+    xml.setAttribute("schema", 11);
     xml.setAttribute("kind", module ? "module" : "chain");
     auto prefix = "m" + juce::String(identity + 1) + "_";
     for (int i = 0; i < tree.getNumChildren(); ++i) {
@@ -983,7 +999,7 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
         return false;
     auto xml = juce::XmlDocument::parse(file);
     if (!xml || !xml->hasTagName("ANKS_RECIPE") ||
-        (xml->getIntAttribute("schema") < 1 || xml->getIntAttribute("schema") > 10) ||
+        (xml->getIntAttribute("schema") < 1 || xml->getIntAttribute("schema") > 11) ||
         xml->getStringAttribute("kind") != (module ? "module" : "chain"))
         return false;
     std::vector<std::pair<juce::RangedAudioParameter*, float>> pending;
@@ -1107,7 +1123,20 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
                 }
             }
         }
-    const int per = int(anks::rackFields.size() + 4 + anks::lightFields.size() + 16);
+    if (xml->getIntAttribute("schema") < 11)
+        for (int i = 0; i < (module ? 1 : 8); ++i) {
+            auto pre = module ? prefix : "m" + juce::String(i + 1) + "_";
+            auto append = [&](const char* id, float value) {
+                auto key = module ? juce::String(id) : pre + id;
+                if (!seen.contains(key))
+                    pending.emplace_back(state.getParameter(pre + id), value);
+            };
+            append("life_kind", -1);
+            for (const auto& f : anks::lifeFields)
+                append(f.id, f.initial);
+        }
+    const int per =
+        int(anks::rackFields.size() + 4 + anks::lightFields.size() + 16 + 1 + anks::lifeFields.size());
     const int required = module ? per : 8 * per + 4;
     if (int(pending.size()) != required)
         return false;
@@ -1138,6 +1167,9 @@ int ModularProcessor::rackOrderIndex() const {
                          : juce::jlimit(0, 719, int(rackOrder->load()));
 }
 int ModularProcessor::moduleType(int identity) const {
+    int life = int(lifeKinds[size_t(identity)]->load());
+    if (anks::isLife(life))
+        return life;
     if (fxPointers[size_t(identity)][0]->load() == 24)
         return 24;
     int light = int(lightKinds[size_t(identity)]->load());
@@ -1150,7 +1182,7 @@ int ModularProcessor::moduleType(int identity) const {
     return kind >= Module::Fm ? kind : int(rackTypes[size_t(identity)]->load());
 }
 void ModularProcessor::setModuleType(int identity, int type) {
-    if (identity < 0 || identity >= 8 || type < 0 || type > Module::FxRack)
+    if (identity < 0 || identity >= 8 || type < 0 || type > Module::Last)
         return;
     if (moduleType(identity) != type) {
         const juce::SpinLock::ScopedLockType guard(performanceLock);
@@ -1172,6 +1204,7 @@ void ModularProcessor::setModuleType(int identity, int type) {
     put(prefix + "light_kind",
         float(type >= Module::LowPassGate && type <= Module::EnvelopeFollower ? type : -1));
     put(prefix + "fx_kind", float(type == Module::FxRack ? 24 : -1));
+    put(prefix + "life_kind", float(anks::isLife(type) ? type : -1));
     prepareFxBanks();
     updateLatency();
 }

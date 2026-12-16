@@ -189,6 +189,24 @@ inline std::array<ParameterTarget, 8> mainTargets(RackParameters& p) {
                     D{&p.light[ef_smooth], nullptr, &lightFields[ef_smooth]},
                     D{&p.mix, nullptr, &rackFields[1]},
                     D{&p.light[ef_offset], nullptr, &lightFields[ef_offset]}};
+        case Module::Drift:
+            return {D{&p.life[dr_amount], nullptr, &lifeFields[dr_amount]},
+                    D{&p.life[dr_speed], nullptr, &lifeFields[dr_speed]},
+                    D{&p.life[dr_pitch], nullptr, &lifeFields[dr_pitch]},
+                    D{&p.life[dr_modules], nullptr, &lifeFields[dr_modules]},
+                    D{&p.life[dr_start], nullptr, &lifeFields[dr_start]},
+                    D{&p.life[dr_spread], nullptr, &lifeFields[dr_spread]},
+                    {},
+                    {}};
+        case Module::Tape:
+            return {D{&p.life[tp_push], nullptr, &lifeFields[tp_push]},
+                    D{&p.life[tp_warmth], nullptr, &lifeFields[tp_warmth]},
+                    D{&p.life[tp_wow], nullptr, &lifeFields[tp_wow]},
+                    D{&p.life[tp_flutter], nullptr, &lifeFields[tp_flutter]},
+                    D{&p.life[tp_hiss], nullptr, &lifeFields[tp_hiss]},
+                    D{&p.life[tp_worn], nullptr, &lifeFields[tp_worn]},
+                    D{&p.mix, nullptr, &rackFields[1]},
+                    D{&p.level, nullptr, &rackFields[2]}};
         default:
             return {};
     }

@@ -2,6 +2,7 @@
 #include <array>
 #include "LightSchema.h"
 #include "FxSchema.h"
+#include "LifeSchema.h"
 #include <algorithm>
 #include <vector>
 namespace anks {
@@ -35,7 +36,9 @@ enum class ModuleType : int {
     SlewTexture,
     PowerMemory,
     EnvelopeFollower,
-    FxRack
+    FxRack,
+    Drift,
+    Tape
 };
 
 // Module numbers, stored as int in RackParameters::type and in the plug-in parameters.
@@ -67,7 +70,12 @@ inline constexpr int SlewTexture = int(ModuleType::SlewTexture);
 inline constexpr int PowerMemory = int(ModuleType::PowerMemory);
 inline constexpr int EnvelopeFollower = int(ModuleType::EnvelopeFollower);
 inline constexpr int FxRack = int(ModuleType::FxRack);
+inline constexpr int Drift = int(ModuleType::Drift);
+inline constexpr int Tape = int(ModuleType::Tape);
+// Dernier type de module (a mettre a jour quand un module est ajoute en fin de liste).
+inline constexpr int Last = Tape;
 } // namespace Module
+static_assert(Module::Drift == lifeDriftGroup && Module::Tape == lifeTapeGroup);
 struct RackBody {
     double decay = 1.5, brightness = .8, position = .2, detune = 0, level = 0;
     bool on = true, odd = false;
@@ -75,6 +83,7 @@ struct RackBody {
 struct RackParameters {
     LightParameters light;
     FxSettings fx;
+    LifeParameters life;
     bool modernDsp = false, grainReverse = false, grainFreeze = false;
     int grainMode = 0, grainWindow = 0;
     double grainWidth = .6, grainScan = 1, fmInputGain = 0, fmInputTone = 18000;

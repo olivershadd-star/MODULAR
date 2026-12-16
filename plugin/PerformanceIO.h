@@ -77,6 +77,10 @@ std::vector<std::pair<int, juce::String>> ModularProcessor::macroTargets(int id)
                 add(int(anks::rackFields.size() + anks::lightFields.size() + side * 5 + n),
                     juce::String(side == 0 ? "A / " : "B / ") + anks::fxLabels[size_t(kind)][size_t(n)]);
         }
+    if (anks::isLife(p.type))
+        for (const auto& f : anks::lifeFields)
+            if (f.group == p.type)
+                add(anks::performance::index(&f), f.label);
     return out;
 }
 void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, double beat, int frames) {
@@ -133,6 +137,8 @@ double ModularProcessor::liveModulation(const juce::String& id) const {
             f = &anks::lightFields[size_t(n)];
         else if ((n -= int(anks::lightFields.size())) >= 0 && n < 10)
             f = &anks::fxFields[size_t(n)];
+        else if ((n -= 10) >= 0 && n < int(anks::lifeFields.size()))
+            f = &anks::lifeFields[size_t(n)];
         if (f && id == "m" + juce::String(m.module + 1) + "_" + f->id) {
             double value =
                 f->min + (f->max - f->min) * std::pow(macroOutputs[size_t(i)].load(), 1. / f->skew);
@@ -229,8 +235,9 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
                 return false;
             auto& m = settings[size_t(mi++)];
             m.module = juce::jlimit(-1, 7, int(a.getProperty("module", -1)));
-            m.field = juce::jlimit(0, int(anks::rackFields.size() + anks::lightFields.size() + 9),
-                                   int(a.getProperty("field", 1)));
+            m.field = juce::jlimit(
+                0, int(anks::rackFields.size() + anks::lightFields.size() + 9 + anks::lifeFields.size()),
+                int(a.getProperty("field", 1)));
             m.mode = juce::jlimit(0, 1, int(a.getProperty("mode", 0)));
             m.shape = juce::jlimit(0, 3, int(a.getProperty("shape", 0)));
             m.cc = juce::jlimit(-1, 127, int(a.getProperty("cc", -1)));

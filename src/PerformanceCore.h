@@ -82,6 +82,10 @@ inline ParameterTarget target(RackParameters& p, int index) {
     index -= int(lightFields.size());
     if (index >= 0 && index < 10)
         return {&p.fx.value[size_t(index / 5)][size_t(index % 5)], nullptr, &fxFields[size_t(index)]};
+    // 1.12 : reglages des modules de vie, numerotes apres ceux du FX Rack.
+    index -= 10;
+    if (index >= 0 && index < int(lifeFields.size()))
+        return {&p.life[index], nullptr, &lifeFields[size_t(index)]};
     return {};
 }
 inline int index(const RackField* f) {
@@ -94,6 +98,9 @@ inline int index(const RackField* f) {
     for (size_t i = 0; i < fxFields.size(); ++i)
         if (f == &fxFields[i])
             return int(rackFields.size() + lightFields.size() + i);
+    for (size_t i = 0; i < lifeFields.size(); ++i)
+        if (f == &lifeFields[i])
+            return int(rackFields.size() + lightFields.size() + 10 + i);
     return -1;
 }
 inline void apply(RackParameters& p, int field, double normalized) {
