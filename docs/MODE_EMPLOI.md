@@ -1,4 +1,4 @@
-# Modular 1.12.0 — Mode d'emploi
+# Modular 1.12.1 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -287,6 +287,15 @@ ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
 
+
+## Notes fantomes et charge processeur (1.12.1)
+
+Une note relachee qui reste silencieuse (sous -90 dB) n'est plus calculee, meme si
+la queue prevue de ses modules n'est pas finie. MODULAR attend d'abord le retour
+d'un eventuel echo (Delay, echo du FX Rack, grains relus dans le passe) ; un Freeze
+tenu n'est jamais coupe. Les emplacements vides ne sont plus visites. Le son ne
+change pas. Le compteur « Voix actives » montre maintenant les notes qu'on entend
+vraiment : inutile de baisser la polyphonie pour soulager le processeur.
 
 ## Modules de vie : Derive et Bande (1.12.0)
 

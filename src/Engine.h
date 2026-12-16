@@ -212,6 +212,7 @@ struct Voice {
         fm.reset();
         fm.configure(hz, p.fm, p.attack, p.release, velocity, true);
         tailAge = 0;
+        quietAge = 0;
         targets();
         filterCoefficient = filterTarget;
         refresh();
@@ -360,6 +361,9 @@ struct Voice {
             if (driftSlot >= 0 && (age & 127) == 1)
                 updateDriftPitch();
             for (int id : rackOrders()[size_t(std::clamp(params.rack.order, 0, rackOrderCount - 1))]) {
+                // 1.12.1 : un emplacement vide laisse passer le son tel quel, inutile de le visiter.
+                if (params.rack.modules[size_t(id)].type == Module::Empty)
+                    continue;
                 if ((age & 63) == 1 && upstreamFollower[size_t(id)] >= 0)
                     configureRack(params, size_t(id), midiHz(note + bend + driftSemis), false, false);
                 rackModules[size_t(id)].setGate(held);
@@ -371,6 +375,7 @@ struct Voice {
                 double fade = std::clamp(remaining / (rate * .02), 0., 1.);
                 signal.left *= fade;
                 signal.right *= fade;
+                stopWhenSilent(signal);
             }
             return signal;
         } else if (native)
@@ -433,6 +438,7 @@ private:
         }
         const bool changedRate = targetRate != rate;
         tailSeconds = params.preparedTail >= 0 ? params.preparedTail : rackTailSeconds(params.rack);
+        silenceSeconds = std::min(tailSeconds, rackSilenceGap(params.rack));
         if (params.inputDb != cachedInput)
             inputTarget = dbGain(params.inputDb);
         if (params.driveDb != cachedDrive)
@@ -513,6 +519,17 @@ private:
         if (params.toneSource && external)
             external->pitch(bend + driftSemis);
     }
+    // 1.12.1 : une note relachee dont la sortie reste sous -90 dB plus longtemps que le plus long
+    // silence possible du rack (retour d'echo...) n'est plus calculee. Le son ne change pas.
+    static constexpr double silenceLevel = 3.1622776601683795e-5;
+    void stopWhenSilent(Stereo s) {
+        if (std::max(std::abs(s.left), std::abs(s.right)) >= silenceLevel)
+            quietAge = 0;
+        else if (++quietAge > uint64_t(rate * silenceSeconds))
+            active = false;
+    }
+    uint64_t quietAge = 0;
+    double silenceSeconds = 30;
     int driftSlot = -1;
     DriftState drift;
     double driftSemis = 0;

@@ -1490,7 +1490,7 @@ public:
         g.drawText("MODULAR", 84, 20, 150, 30, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xffa59992));
         g.setFont(8);
-        g.drawText("ANKS  /  1.12.0", 86, 50, 142, 14, juce::Justification::centredLeft);
+        g.drawText("ANKS  /  1.12.1", 86, 50, 142, 14, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xffd7b75d));
         g.setFont(12);
         g.drawText(meter > 1e-5 ? juce::String(20 * std::log10(meter), 1) + " dBFS" : "silence", 1780, 20,

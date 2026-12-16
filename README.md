@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.12.0
+# ANKS LABS / MODULAR 1.12.1
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,15 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.12.1 : plus de notes fantômes, beaucoup moins de calcul
+
+Le son ne change pas : c'est de l'intendance.
+
+- **Les notes devenues inaudibles ne sont plus calculées.** Avant, une note relâchée restait calculée pendant toute la queue prévue de ses modules (jusqu'à 30 secondes, 6 avec la reverb du FX Rack), même quand on ne l'entendait plus. Ces « notes fantômes » remplissaient le compteur de voix et le processeur. Maintenant, une note relâchée qui reste sous −90 dB est arrêtée, après avoir attendu le retour d'un éventuel écho (Delay, écho du FX Rack, grains relus dans le passé ; un Freeze tenu n'est jamais coupé). Mesure : 20 secondes de jeu rythmique (3 coups par seconde, 8 modules dont une reverb) passent de 104 % à 29 % d'un cœur de processeur, et de 14 à 5 voix calculées en moyenne.
+- **Les emplacements vides ne coûtent plus rien.** Une voix avec un rack presque vide coûte environ six fois moins.
+
+Plus besoin de baisser la polyphonie pour soulager le processeur : la laisser à 16 ne coûte plus que les notes qu'on entend.
 
 ## Nouveau dans 1.12.0 : deux modules de vie, DÉRIVE et BANDE
 
@@ -72,4 +81,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → **1.12.0**, etc.
+Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → **1.12.1**, etc.

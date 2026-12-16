@@ -656,7 +656,7 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
         snapshot.removeChild(perf, nullptr);
     snapshot.addChild(savePerformance(), -1, nullptr);
     snapshot.setProperty("anksSuiteSchema", 14, nullptr);
-    snapshot.setProperty("instrumentVersion", "1.12.0", nullptr);
+    snapshot.setProperty("instrumentVersion", "1.12.1", nullptr);
     {
         const juce::ScopedLock lock(sampleStateLock);
         snapshot.setProperty("sourceName", sourceName, nullptr);

@@ -3,11 +3,104 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <vector>
 void check(bool v, const char* m) {
     if (!v)
         throw std::runtime_error(m);
 }
+// 1.12.1 : rack avec queue longue (reverb FX Rack, 6 s prevues) derriere un filtre.
+static std::unique_ptr<anks::Engine> tailRack(int fxKind) {
+    auto e = std::make_unique<anks::Engine>();
+    auto& p = e->parameters;
+    p.rack.enabled = true;
+    p.waveform = 3;
+    p.release = .05;
+    p.polyphony = 16;
+    p.rack.modules[0].type = Module::Filter;
+    p.rack.modules[1].type = Module::FxRack;
+    p.rack.modules[1].mix = .8;
+    p.rack.modules[1].fx.on[0] = true;
+    p.rack.modules[1].fx.kind[0] = fxKind;
+    e->prepare(48000);
+    e->prepareFx(1);
+    return e;
+}
+static double run(anks::Engine& e, int frames) {
+    double top = 0;
+    for (int n = 0; n < frames; ++n) {
+        if (n % 128 == 0)
+            e.beginBlock();
+        top = std::max(top, std::abs(e.next()));
+    }
+    return top;
+}
+// Une note devenue inaudible n'est plus calculee pendant toute sa queue prevue.
+static void silentVoicesStop() {
+    auto e = tailRack(7);
+    e->noteOn(48, 1, 1);
+    run(*e, 4800);
+    e->noteOff(48, 1);
+    run(*e, 48000 * 3);
+    check(e->activeVoices() == 0, "silent released voice still computed");
+    // Jeu rythmique : 3 notes par seconde ne doivent plus remplir les 16 voix.
+    auto r = tailRack(7);
+    int most = 0;
+    for (int hit = 0; hit < 18; ++hit) {
+        r->noteOn(48 + hit % 5, 1, 1);
+        run(*r, 2400);
+        r->noteOff(48 + hit % 5, 1);
+        run(*r, 13600);
+        most = std::max(most, r->activeVoices());
+    }
+    check(most <= 6, "rhythmic playing piles up silent voices");
+}
+// Un echo qui revient apres un silence n'est jamais coupe.
+static void echoReturnsAfterSilence() {
+    auto e = std::make_unique<anks::Engine>();
+    auto& p = e->parameters;
+    p.rack.enabled = true;
+    p.waveform = 3;
+    p.release = .02;
+    p.rack.modules[0].type = Module::Delay;
+    p.rack.modules[0].time = 1.2;
+    p.rack.modules[0].feedback = .5;
+    p.rack.modules[0].mix = .8;
+    e->prepare(48000);
+    e->noteOn(48, 1, 1);
+    run(*e, 2400);
+    e->noteOff(48, 1);
+    run(*e, int(48000 * 1.1));
+    check(e->activeVoices() == 1, "voice cut before its echo returned");
+    check(run(*e, int(48000 * .3)) > 1e-3, "echo lost after silence");
+}
+// Les emplacements vides sont sautes sans changer le son.
+static void emptySlotsUnchanged() {
+    auto render = [](bool sleepingInsteadOfEmpty) {
+        auto e = std::make_unique<anks::Engine>();
+        auto& p = e->parameters;
+        p.rack.enabled = true;
+        p.waveform = 3;
+        for (int i = 0; i < 8; ++i) {
+            p.rack.modules[size_t(i)].type =
+                i == 3 || sleepingInsteadOfEmpty ? Module::Filter : Module::Empty;
+            p.rack.modules[size_t(i)].on = i == 3;
+        }
+        e->prepare(48000);
+        e->noteOn(52, 1, 1);
+        std::vector<double> out;
+        for (int n = 0; n < 9600; ++n) {
+            if (n % 128 == 0)
+                e->beginBlock();
+            out.push_back(e->next());
+        }
+        return out;
+    };
+    check(render(false) == render(true), "skipping empty slots changed the sound");
+}
 int main() {
+    silentVoicesStop();
+    echoReturnsAfterSilence();
+    emptySlotsUnchanged();
     for (int signal = 0; signal < 3; ++signal) {
         anks::SpectralHold now;
         reference::SpectralHold old;
@@ -124,5 +217,5 @@ int main() {
         check(e->activeVoices() == 0, "sustain left stolen notes active");
     }
     std::cout
-        << "PASS: live spectral equivalence, staggered capture/latency, distributed frame schedule, voice budgets, smooth replacement, sustain and panic.\n";
+        << "PASS: silent voices stop, echoes kept, empty slots skipped, live spectral equivalence, staggered capture/latency, distributed frame schedule, voice budgets, smooth replacement, sustain and panic.\n";
 }

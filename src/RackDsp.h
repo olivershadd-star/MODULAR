@@ -1031,4 +1031,26 @@ inline double rackTailSeconds(const RackConfig& r) {
         }
     return std::min(30., seconds);
 }
+// 1.12.1 : plus long silence possible au milieu d'une queue (attente du retour d'un echo, d'un grain
+// relu dans le passe, d'un freeze tenu). Une voix relachee qui reste silencieuse plus longtemps
+// que cela est arretee, meme si sa duree de queue prevue n'est pas finie.
+inline double rackSilenceGap(const RackConfig& r) {
+    double gap = .25;
+    for (auto& p : r.modules) {
+        if (!p.on)
+            continue;
+        if (p.type == Module::Delay)
+            gap = std::max(gap, p.time * (1 + std::abs(p.delaySpread)) + .05);
+        else if (p.type == Module::FxRack && p.mix > 0) {
+            for (int side = 0; side < 2; ++side)
+                if (p.fx.on[side] && p.fx.kind[side] == 6)
+                    gap = std::max(gap, 1.);
+        } else if (p.type == Module::Granular)
+            gap = std::max(gap, p.grainMode > 0 ? GranularV2::maximumTailSeconds(p)
+                                                : p.position + p.grainSize + .05);
+        else if (p.type == Module::SpectralFreeze && p.freezeHold)
+            gap = 30;
+    }
+    return std::min(30., gap);
+}
 } // namespace anks
