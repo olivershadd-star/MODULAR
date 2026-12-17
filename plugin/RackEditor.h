@@ -519,7 +519,8 @@ public:
                                            "Suiveur assignable",
                                            "FX Rack",
                                            "Derive (vie du moteur)",
-                                           "Bande magnetique"},
+                                           "Bande magnetique",
+                                           "Kick (corps de kick)"},
                          1);
         type.changeItemText(6, "Delay (ancien)");
         type.changeItemText(7, "Chorus (ancien)");
@@ -686,6 +687,7 @@ private:
         swapFx.setVisible(t == Module::FxRack);
         role.setText(t == Module::Drift  ? "VIE : fait flotter la note et tous les modules"
                      : t == Module::Tape ? "COLORATION : bande, a placer en fin de chaine"
+                     : t == Module::Kick ? "SOURCE : corps de kick a chaque note, la source se pose dessus"
                      : t >= Module::LowPassGate
                          ? (t == Module::EnvelopeFollower
                                 ? "MODULATION : signal intact / cibles du module suivant"
@@ -780,6 +782,9 @@ private:
         }
         if (t == Module::Tape) {
             rebuildTapeControls(fields);
+        }
+        if (t == Module::Kick) {
+            rebuildKickControls(fields);
         }
         if (t == Module::LowPassGate) {
             selection.setComponentID(prefix() + "lg_mode");
@@ -1011,6 +1016,12 @@ private:
         oneAttachment = std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "tp_bass", one);
         fields = {{"tp_push", "Pousser"},    {"tp_warmth", "Chaleur"}, {"tp_wow", "Wow"},
                   {"tp_flutter", "Flutter"}, {"tp_hiss", "Souffle"},   {"tp_worn", "Abime"}};
+    }
+
+    // KICK : six potards ; Mix au maximum = corps seul, Sortie dB comme les autres modules.
+    void rebuildKickControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        fields = {{"kk_tune", "Accord"},  {"kk_sweep", "Balayage"}, {"kk_time", "Temps"},
+                  {"kk_curve", "Courbe"}, {"kk_decay", "Longueur"}, {"kk_click", "Clic"}};
     }
 
     void rebuildEnvelopeFollowerControls() {
@@ -1490,7 +1501,7 @@ public:
         g.drawText("MODULAR", 84, 20, 150, 30, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xffa59992));
         g.setFont(8);
-        g.drawText("ANKS  /  1.12.2", 86, 50, 142, 14, juce::Justification::centredLeft);
+        g.drawText("ANKS  /  1.12.3", 86, 50, 142, 14, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xffd7b75d));
         g.setFont(12);
         g.drawText(meter > 1e-5 ? juce::String(20 * std::log10(meter), 1) + " dBFS" : "silence", 1780, 20,

@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.12.2
+# ANKS LABS / MODULAR 1.12.3
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,10 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.12.3 : module KICK
+
+Un nouveau module, **Kick (corps de kick)**, en fin de liste des modules. À chaque note, il fabrique son propre corps de kick : une onde grave qui part plus haut et retombe sur sa note en quelques millisecondes, le « poum » d'un vrai kick techno. Six potards : **Accord** (0 = deux octaves sous la note jouée : Do4 donne un corps à 65 Hz), **Balayage** (de combien la note part plus haut, jusqu'à +48 demi-tons), **Temps** (durée de la chute, 5 à 200 ms), **Courbe** (chute ronde ou sèche), **Longueur** (durée du coup), **Clic** (petite attaque). **Mix** au maximum = corps seul ; en le baissant, le son qui arrive (oscillateur, Impact, WAV) se pose par-dessus le corps. Le corps est mono. Saturation, Filtre, Double corps, Dérive et Bande se mettent après lui comme d'habitude. Le moteur ne change pas : les anciens projets sonnent pareil.
 
 ## Nouveau dans 1.12.2 : mode « Coupe » pour le séquenceur
 
@@ -85,4 +89,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → **1.12.2**, etc.
+Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → 1.12.2 → **1.12.3**, etc.

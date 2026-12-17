@@ -38,7 +38,8 @@ enum class ModuleType : int {
     EnvelopeFollower,
     FxRack,
     Drift,
-    Tape
+    Tape,
+    Kick
 };
 
 // Module numbers, stored as int in RackParameters::type and in the plug-in parameters.
@@ -72,10 +73,12 @@ inline constexpr int EnvelopeFollower = int(ModuleType::EnvelopeFollower);
 inline constexpr int FxRack = int(ModuleType::FxRack);
 inline constexpr int Drift = int(ModuleType::Drift);
 inline constexpr int Tape = int(ModuleType::Tape);
+inline constexpr int Kick = int(ModuleType::Kick);
 // Dernier type de module (a mettre a jour quand un module est ajoute en fin de liste).
-inline constexpr int Last = Tape;
+inline constexpr int Last = Kick;
 } // namespace Module
-static_assert(Module::Drift == lifeDriftGroup && Module::Tape == lifeTapeGroup);
+static_assert(Module::Drift == lifeDriftGroup && Module::Tape == lifeTapeGroup &&
+              Module::Kick == lifeKickGroup);
 struct RackBody {
     double decay = 1.5, brightness = .8, position = .2, detune = 0, level = 0;
     bool on = true, odd = false;
@@ -150,6 +153,10 @@ inline const std::vector<std::array<int, 8>>& rackOrders() {
 inline bool isGenerator(int type) {
     return type == Module::Fm || type == Module::Wavetable;
 }
+// Modules qui fabriquent du son sans entree : generateurs et KICK (1.12.3).
+inline bool makesSound(int type) {
+    return isGenerator(type) || type == Module::Kick;
+}
 // Connectivity is structural: silence and a bypassed processor never invent a source.
 struct RackConfig {
     bool enabled = false, clockRunning = true;
@@ -163,7 +170,7 @@ inline bool generatorHasInput(const RackConfig& r, int identity, bool external) 
         if (id == identity)
             return connected;
         const auto& p = r.modules[size_t(id)];
-        if (p.on && isGenerator(p.type))
+        if (p.on && makesSound(p.type))
             connected = true;
     }
     return connected;

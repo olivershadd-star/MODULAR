@@ -55,9 +55,10 @@ Ne livrer une version que lorsque tous les tests passent.
 | `CreativeDsp.h` | Frequency shifter, spectral freeze, semi-modulaire |
 | `SurgeEffects.h` | Modules Surge (waveshaper, Treemonster, rotary, combulator) |
 | `LightDsp.h` | Modules légers (LPG, slew, power memory, envelope follower) |
-| `LifeSchema.h` | Réglages des modules de vie DÉRIVE et BANDE (tableau séparé, numéros de macro après le FX Rack) |
+| `LifeSchema.h` | Réglages des modules de vie DÉRIVE et BANDE, puis du KICK (tableau séparé, numéros de macro après le FX Rack) |
 | `DriftDsp.h` | DÉRIVE : mouvements lents calculés à partir du temps, appliqués par `Engine.h` à la note et aux modules |
 | `TapeDsp.h` | BANDE : saturation douce, pertes d'aigus, wow et flutter, souffle, grave intact, usure |
+| `KickDsp.h` | KICK : corps de kick à chaque note (chute de hauteur, longueur, clic), la source se pose dessus |
 | `FxRackDsp.h`, `AirwindowsDsp.h` | Rack d'effets Airwindows (`AirwindowsDsp.h` est généré : ne pas modifier à la main) |
 | `ModulationTargets.h` | Cibles de modulation de chaque module |
 | `Engine.h`, `VoiceSource.h` | Voix, source sonore, enchaînement des modules |

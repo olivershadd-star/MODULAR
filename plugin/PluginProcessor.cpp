@@ -340,7 +340,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
     // 1.12 : modules de vie DERIVE et BANDE, ajoutes en fin de liste.
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
-        add(pre + "life_kind", "Module de vie (-1 autre)", -1, 26, 1, -1);
+        add(pre + "life_kind", "Module de vie (-1 autre)", -1, 27, 1, -1);
         for (const auto& f : anks::lifeFields)
             add(pre + f.id, "Instance " + juce::String(i) + " " + f.label, f.min, f.max, f.step, f.initial,
                 f.skew);
@@ -661,7 +661,7 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
         snapshot.removeChild(perf, nullptr);
     snapshot.addChild(savePerformance(), -1, nullptr);
     snapshot.setProperty("anksSuiteSchema", 14, nullptr);
-    snapshot.setProperty("instrumentVersion", "1.12.2", nullptr);
+    snapshot.setProperty("instrumentVersion", "1.12.3", nullptr);
     {
         const juce::ScopedLock lock(sampleStateLock);
         snapshot.setProperty("sourceName", sourceName, nullptr);
@@ -981,7 +981,7 @@ bool ModularProcessor::saveRecipe(const juce::File& file, bool module, int ident
         return false;
     auto tree = state.copyState();
     juce::XmlElement xml("ANKS_RECIPE");
-    xml.setAttribute("schema", 11);
+    xml.setAttribute("schema", 12);
     xml.setAttribute("kind", module ? "module" : "chain");
     auto prefix = "m" + juce::String(identity + 1) + "_";
     for (int i = 0; i < tree.getNumChildren(); ++i) {
@@ -1004,7 +1004,7 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
         return false;
     auto xml = juce::XmlDocument::parse(file);
     if (!xml || !xml->hasTagName("ANKS_RECIPE") ||
-        (xml->getIntAttribute("schema") < 1 || xml->getIntAttribute("schema") > 11) ||
+        (xml->getIntAttribute("schema") < 1 || xml->getIntAttribute("schema") > 12) ||
         xml->getStringAttribute("kind") != (module ? "module" : "chain"))
         return false;
     std::vector<std::pair<juce::RangedAudioParameter*, float>> pending;
@@ -1128,7 +1128,8 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
                 }
             }
         }
-    if (xml->getIntAttribute("schema") < 11)
+    // Schema 11 (1.12.0) : modules de vie. Schema 12 (1.12.3) : reglages du KICK en fin de tableau.
+    if (xml->getIntAttribute("schema") < 12)
         for (int i = 0; i < (module ? 1 : 8); ++i) {
             auto pre = module ? prefix : "m" + juce::String(i + 1) + "_";
             auto append = [&](const char* id, float value) {
@@ -1189,6 +1190,7 @@ int ModularProcessor::moduleType(int identity) const {
 void ModularProcessor::setModuleType(int identity, int type) {
     if (identity < 0 || identity >= 8 || type < 0 || type > Module::Last)
         return;
+    const bool newKick = type == Module::Kick && moduleType(identity) != Module::Kick;
     if (moduleType(identity) != type) {
         const juce::SpinLock::ScopedLockType guard(performanceLock);
         for (auto& m : macros)
@@ -1210,6 +1212,9 @@ void ModularProcessor::setModuleType(int identity, int type) {
         float(type >= Module::LowPassGate && type <= Module::EnvelopeFollower ? type : -1));
     put(prefix + "fx_kind", float(type == Module::FxRack ? 24 : -1));
     put(prefix + "life_kind", float(anks::isLife(type) ? type : -1));
+    // KICK choisi : il sonne tout de suite en corps seul (Mix au maximum).
+    if (newKick)
+        put(prefix + "mix", 1);
     prepareFxBanks();
     updateLatency();
 }
@@ -1265,7 +1270,7 @@ bool ModularProcessor::moduleHasInput(int identity) const {
     for (int id : anks::rackOrders()[size_t(rackOrderIndex())]) {
         if (id == identity)
             return connected;
-        if (anks::isGenerator(moduleType(id)) &&
+        if (anks::makesSound(moduleType(id)) &&
             state.getRawParameterValue("m" + juce::String(id + 1) + "_on")->load() > .5f)
             connected = true;
     }

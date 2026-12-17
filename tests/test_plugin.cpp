@@ -376,6 +376,56 @@ void checkLifeModules() {
     }
     check(std::isfinite(energy), "life modules audio");
 }
+// 1.12.3 : KICK se choisit, se sauvegarde, se pilote par macro et sonne sans source.
+void checkKickModule() {
+    auto p = std::make_unique<ModularProcessor>();
+    auto q = std::make_unique<ModularProcessor>();
+    p->prepareToPlay(48000, 512);
+    q->prepareToPlay(48000, 512);
+    set(*p, "m1_mix", 0);
+    p->setModuleType(0, Module::Kick);
+    check(p->moduleType(0) == Module::Kick && get(*p, "m1_life_kind") == Module::Kick, "kick selection");
+    check(get(*p, "m1_mix") == 1, "kick does not start as body only");
+    set(*p, "m1_kk_sweep", 40);
+    auto recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                      .getNonexistentChildFile("modular-kick", ".anksmod");
+    check(p->saveRecipe(recipe, true, 0) && q->loadRecipe(recipe, true, 3) &&
+              q->moduleType(3) == Module::Kick && std::abs(get(*q, "m4_kk_sweep") - 40) < .02f,
+          "kick module recipe");
+    // Une recette 1.12.0 (schema 11) n'a pas les reglages du KICK : ils prennent leur valeur de depart.
+    auto xml = juce::XmlDocument::parse(recipe);
+    xml->setAttribute("schema", 11);
+    for (auto* e = xml->getFirstChildElement(); e;) {
+        auto* next = e->getNextElement();
+        if (e->getStringAttribute("id").startsWith("kk_"))
+            xml->removeChildElement(e, true);
+        e = next;
+    }
+    check(recipe.replaceWithText(xml->toString()) && q->loadRecipe(recipe, true, 2) &&
+              std::abs(get(*q, "m3_kk_sweep") - 30) < .02f,
+          "schema 11 recipe without kick settings");
+    recipe.deleteFile();
+    bool sweep = false;
+    for (auto& [index, name] : p->macroTargets(0))
+        sweep = sweep || name == anks::lifeFields[anks::kk_sweep].label;
+    check(sweep, "kick sweep missing from macro targets");
+    set(*p, "source_none", 1);
+    set(*p, "rack_on", 1);
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 60, 1.f), 0);
+    double energy = 0;
+    for (int b = 0; b < 20; ++b) {
+        audio.clear();
+        p->processBlock(audio, midi);
+        midi.clear();
+        for (int n = 0; n < 512; ++n) {
+            check(std::isfinite(audio.getSample(0, n)), "kick produced NaN");
+            energy += std::abs(audio.getSample(0, n));
+        }
+    }
+    check(energy > 10, "kick silent without a source");
+}
 void strip18(juce::XmlElement& xml) {
     for (auto* e = xml.getFirstChildElement(); e;) {
         auto* next = e->getNextElement();
@@ -593,7 +643,7 @@ void checkV18State(ModularProcessor& p, ModularProcessor& q) {
     check(p.saveRecipe(recipe, true, 0), "V2 granular recipe save");
     {
         auto saved = juce::XmlDocument::parse(recipe);
-        check(saved && saved->getIntAttribute("schema") == 11, "recipe schema is not 11");
+        check(saved && saved->getIntAttribute("schema") == 12, "recipe schema is not 12");
     }
     check(q.loadRecipe(recipe, true, 7) && q.moduleType(7) == 4 && get(q, "m8_grain_mode") == 3 &&
               get(q, "m8_grain_freeze") == 1 && std::abs(get(q, "m8_grain_scan") + .7f) < .0011,
@@ -1282,6 +1332,7 @@ int runTests() {
     auto p = std::make_unique<ModularProcessor>();
     checkV17ParameterIndices(*p);
     checkLifeModules();
+    checkKickModule();
     check(get(*p, "source_stereo") == 1 && get(*p, "m1_dsp_v2") == 1 && get(*p, "m1_grain_mode") == 1 &&
               get(*p, "m8_dsp_v2") == 1 && get(*p, "m8_grain_mode") == 1,
           "fresh instrument lost modern defaults");
@@ -1737,6 +1788,8 @@ int runTests() {
             q->setModuleType(6, Module::Tape);
             q->setModuleType(7, Module::Drift);
         }
+        if (std::getenv("ANKS_UI_KICK"))
+            q->setModuleType(0, Module::Kick);
         for (int i = 0; i < 8; ++i) {
             auto m = q->macroInfo(i).settings;
             m.module = i;

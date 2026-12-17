@@ -207,6 +207,15 @@ inline std::array<ParameterTarget, 8> mainTargets(RackParameters& p) {
                     D{&p.life[tp_worn], nullptr, &lifeFields[tp_worn]},
                     D{&p.mix, nullptr, &rackFields[1]},
                     D{&p.level, nullptr, &rackFields[2]}};
+        case Module::Kick:
+            return {D{&p.life[kk_tune], nullptr, &lifeFields[kk_tune]},
+                    D{&p.life[kk_sweep], nullptr, &lifeFields[kk_sweep]},
+                    D{&p.life[kk_time], nullptr, &lifeFields[kk_time]},
+                    D{&p.life[kk_curve], nullptr, &lifeFields[kk_curve]},
+                    D{&p.life[kk_decay], nullptr, &lifeFields[kk_decay]},
+                    D{&p.life[kk_click], nullptr, &lifeFields[kk_click]},
+                    D{&p.mix, nullptr, &rackFields[1]},
+                    D{&p.level, nullptr, &rackFields[2]}};
         default:
             return {};
     }

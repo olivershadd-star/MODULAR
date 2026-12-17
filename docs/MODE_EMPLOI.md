@@ -1,4 +1,4 @@
-# Modular 1.12.2 — Mode d'emploi
+# Modular 1.12.3 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -287,6 +287,31 @@ ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
 
+
+## Module KICK (1.12.3)
+
+**Kick (corps de kick)**, en fin de liste des modules, fabrique un corps de kick a
+chaque note, comme dans un modulaire : un oscillateur grave, une enveloppe branchee sur
+sa hauteur et un volume court, reunis dans un seul module. La note part plus haut et
+retombe sur sa hauteur : c'est le « poum » d'un kick techno.
+
+- **Accord** : hauteur du corps. A 0, deux octaves sous la note jouee (Do4 donne Do2,
+  65 Hz). Il suit la note : jouer plus haut donne des toms.
+- **Balayage** : de combien la note part plus haut, de 0 a +48 demi-tons (30 au depart).
+- **Temps** : duree de la chute, de 5 a 200 ms (45 ms au depart).
+- **Courbe** : 0 = chute ronde, 1 = chute seche qui claque.
+- **Longueur** : duree du coup, de 50 ms a 2 s (350 ms au depart). Le coup sonne jusqu'au
+  bout, meme si la note du sequenceur est courte.
+- **Clic** : un tout petit coup de bruit au debut, pour l'attaque.
+- **Mix** : au maximum, le corps seul (reglage pose quand on choisit le module). En le
+  baissant, le son qui arrive (oscillateur, Impact, WAV) se pose par-dessus le corps,
+  qui reste entier. **Sortie dB** : le volume.
+
+Le corps est mono, comme tout ce qui est sous 120 Hz. La velocite regle la force du
+coup. Avec **Coupe** dans le sequenceur, le coup suivant coupe proprement le precedent.
+Saturation, Filtre, Double corps, DERIVE et BANDE se placent apres lui. DERIVE fait
+varier tres legerement Balayage, Temps et Longueur : chaque coup differe un peu. Les
+huit reglages se pilotent par les macros et le suiveur. Le moteur ne change pas.
 
 ## Mode Coupe du sequenceur (1.12.2)
 

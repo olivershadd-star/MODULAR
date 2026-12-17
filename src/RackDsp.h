@@ -4,6 +4,7 @@
 #include "LightDsp.h"
 #include "FxRackDsp.h"
 #include "TapeDsp.h"
+#include "KickDsp.h"
 #pragma once
 #include "RackTypes.h"
 #include "CreativeDsp.h"
@@ -870,6 +871,7 @@ public:
         granular.prepare(sr);
         light.prepare(sr);
         tape.prepare(sr);
+        kick.prepare(sr);
         fx.prepare(sr);
         slew = 1 - std::exp(-1 / (sr * .01));
     }
@@ -881,11 +883,13 @@ public:
         granular.reset();
         light.reset();
         tape.reset();
+        kick.reset();
         fx.reset();
         grainSleeping = false;
         grainWet = 0;
     }
     void setSourceEnvelope(double value) { generator.setEnvelope(value); }
+    void setStrike(double value) { kick.setStrike(value); }
     void configure(const RackParameters& p, double hz, double bpm, double ppq, bool first = false,
                    bool clock = true) {
         const bool useGrains = p.type == Module::Granular && p.grainMode > 0;
@@ -901,6 +905,10 @@ public:
             return;
         if (type == Module::Tape) {
             tape.configure(p, first || changed);
+            return;
+        }
+        if (type == Module::Kick) {
+            kick.configure(p, hz, first || changed);
             return;
         }
         if (isLight(type)) {
@@ -945,6 +953,8 @@ public:
             return x;
         if (type == Module::Tape)
             return tape.next(x);
+        if (type == Module::Kick)
+            return kick.next(x);
         if (isLight(type))
             return light.next(x);
         if (isSurge(type))
@@ -979,6 +989,7 @@ private:
     GranularV2 granular;
     LightDsp light;
     TapeDsp tape;
+    KickDsp kick;
     FxRackDsp fx;
     int type = 0;
     bool grainV2 = false, grainSleeping = false, grainOn = true, gate = true;
@@ -1001,6 +1012,8 @@ inline double rackTailSeconds(const RackConfig& r) {
                 seconds += 4;
             if (p.type == Module::Tape)
                 seconds += TapeDsp::centerSeconds * 2;
+            if (p.type == Module::Kick)
+                seconds += KickDsp::tailSeconds(p);
             if ((p.type == Module::FrequencyShifter || p.type == Module::SpectralFreeze ||
                  p.type == Module::RingMod || p.type == Module::BitCrusher) &&
                 p.color < 18000)

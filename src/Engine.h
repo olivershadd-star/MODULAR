@@ -385,6 +385,7 @@ struct Voice {
                     configureRack(params, size_t(id), midiHz(note + bend + driftSemis), false, false);
                 rackModules[size_t(id)].setGate(held);
                 rackModules[size_t(id)].setSourceEnvelope(envelope * chokeGain * velocity * input);
+                rackModules[size_t(id)].setStrike(chokeGain * velocity * input);
                 signal = rackModules[size_t(id)].next(signal);
             }
             if (tailAge) {
@@ -863,7 +864,7 @@ private:
         for (size_t i = 0; i < rackSlotCount; ++i)
             if (a.modules[i].type != b.modules[i].type || a.modules[i].modernDsp != b.modules[i].modernDsp ||
                 a.modules[i].grainMode != b.modules[i].grainMode ||
-                (isGenerator(a.modules[i].type) && a.modules[i].on != b.modules[i].on))
+                (makesSound(a.modules[i].type) && a.modules[i].on != b.modules[i].on))
                 return true;
         return false;
     }
@@ -880,7 +881,7 @@ private:
             p.rack.modules[i].type = currentRack.modules[i].type;
             p.rack.modules[i].modernDsp = currentRack.modules[i].modernDsp;
             p.rack.modules[i].grainMode = currentRack.modules[i].grainMode;
-            if (isGenerator(p.rack.modules[i].type))
+            if (makesSound(p.rack.modules[i].type))
                 p.rack.modules[i].on = currentRack.modules[i].on;
         }
         p.preparedTail = rackTailSeconds(p.rack);

@@ -3,7 +3,7 @@
 #include <array>
 #include <cstddef>
 namespace anks {
-// Reglages des modules de « vie » (1.12) : DERIVE et BANDE.
+// Reglages des modules de « vie » (1.12) : DERIVE et BANDE, puis KICK (1.12.3).
 // Tableau separe des modules legers : les numeros des macros deja enregistres ne bougent pas.
 enum LifeField : int {
     dr_amount,
@@ -21,12 +21,20 @@ enum LifeField : int {
     tp_hiss,
     tp_bass,
     tp_worn,
+    kk_tune,
+    kk_sweep,
+    kk_time,
+    kk_curve,
+    kk_decay,
+    kk_click,
     lifeFieldCount
 };
 // Groupes 25 et 26 = Module::Drift et Module::Tape (voir RackTypes.h ;
 // ce fichier est inclus avant la declaration des noms).
 inline constexpr int lifeDriftGroup = 25;
 inline constexpr int lifeTapeGroup = 26;
+// Groupe 27 = Module::Kick (1.12.3), reglages ajoutes en fin de tableau.
+inline constexpr int lifeKickGroup = 27;
 inline constexpr std::array<RackField, lifeFieldCount> lifeFields{{
     {"dr_amount", "Quantite", 0.0f, 1.0f, 0.001f, 0.3f, lifeDriftGroup, 0.5f},
     {"dr_speed", "Vitesse s", 0.5f, 30.0f, 0.01f, 5.0f, lifeDriftGroup, 0.4f},
@@ -43,6 +51,12 @@ inline constexpr std::array<RackField, lifeFieldCount> lifeFields{{
     {"tp_hiss", "Souffle", 0.0f, 1.0f, 0.001f, 0.05f, lifeTapeGroup, 0.4f},
     {"tp_bass", "Grave intact", 0.0f, 1.0f, 1.0f, 1.0f, lifeTapeGroup, 1.0f},
     {"tp_worn", "Abime", 0.0f, 1.0f, 0.001f, 0.0f, lifeTapeGroup, 0.5f},
+    {"kk_tune", "Accord demi-tons", -24.0f, 24.0f, 0.01f, 0.0f, lifeKickGroup, 1.0f},
+    {"kk_sweep", "Balayage demi-tons", 0.0f, 48.0f, 0.01f, 30.0f, lifeKickGroup, 1.0f},
+    {"kk_time", "Temps de chute ms", 5.0f, 200.0f, 0.1f, 45.0f, lifeKickGroup, 0.5f},
+    {"kk_curve", "Courbe", 0.0f, 1.0f, 0.001f, 0.5f, lifeKickGroup, 1.0f},
+    {"kk_decay", "Longueur ms", 50.0f, 2000.0f, 1.0f, 350.0f, lifeKickGroup, 0.4f},
+    {"kk_click", "Clic", 0.0f, 1.0f, 0.001f, 0.2f, lifeKickGroup, 1.0f},
 }};
 struct LifeParameters {
     std::array<double, lifeFieldCount> v{};
@@ -54,6 +68,6 @@ struct LifeParameters {
     double& operator[](int i) { return v[std::size_t(i)]; }
 };
 inline bool isLife(int t) {
-    return t == lifeDriftGroup || t == lifeTapeGroup;
+    return t == lifeDriftGroup || t == lifeTapeGroup || t == lifeKickGroup;
 }
 } // namespace anks

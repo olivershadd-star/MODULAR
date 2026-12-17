@@ -132,6 +132,8 @@ jobs:
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
+            **Nouveau 1.12.3 :** module **Kick (corps de kick)** en fin de liste : a chaque note, une onde grave qui part plus haut et retombe sur sa note (Balayage, Temps, Courbe), avec Accord, Longueur et Clic. Mix au maximum = corps seul ; en le baissant, la source (oscillateur, Impact, WAV) se pose par-dessus. Le moteur ne change pas, anciens projets inchanges.
+
             **Nouveau 1.12.2 :** bouton **Coupe** dans le sequenceur 16 pas : chaque nouveau pas coupe la source de la note precedente (fondu 5 ms), ses effets (reverb, echo, resonance) finissent de sonner. Une boucle propre, sans superposition, comme sur une groovebox. Le clavier et le MIDI d'Ableton restent polyphoniques. Eteint par defaut.
 
             **Nouveau 1.12.1 :** les notes devenues inaudibles ne sont plus calculees (fini les notes fantomes qui remplissaient les 16 voix), et les emplacements vides ne coutent plus rien. Le son ne change pas. En jeu rythmique avec 8 modules, la charge processeur est divisee par 3 a 4.
