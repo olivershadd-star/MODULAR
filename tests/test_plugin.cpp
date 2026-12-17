@@ -320,6 +320,13 @@ void checkV17ParameterIndices(ModularProcessor& p) {
     // 1.14.0 : reglages du chassis (sources), en fin de liste.
     for (const auto& f : anks::chassisFields)
         expect(f.id);
+    // 1.15.2 : pistes de boucles 7 a 16, puis Play / Stop des 16 pistes.
+    for (int i = 7; i <= 16; ++i) {
+        expect("loop" + juce::String(i) + "_mute");
+        expect("loop" + juce::String(i) + "_solo");
+    }
+    for (int i = 1; i <= 16; ++i)
+        expect("loop" + juce::String(i) + "_play");
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
@@ -495,6 +502,52 @@ juce::File writeSineWav(const juce::File& file, double hz) {
 }
 // 1.15.1 : les fleches font descendre jusqu'a la derniere ligne et remonter jusqu'a la premiere ;
 // les 4 boutons directs du moteur sont sous le logo.
+// 1.15.2 : rack par rangees de 2 modules, 16 pistes de boucles (8 visibles), dessin des macros garde.
+void checkLayoutAndDrawing() {
+    auto p = std::make_unique<ModularProcessor>();
+    auto m = p->macroInfo(2).settings;
+    m.mode = 2;
+    m.drawing.bars = 3;
+    m.drawing.shape = anks::performance::drawPoints;
+    m.drawing.value[5] = .75f;
+    m.drawing.point[5] = true;
+    p->setMacro(2, m);
+    juce::MemoryBlock state;
+    p->getStateInformation(state);
+    auto q = std::make_unique<ModularProcessor>();
+    q->setStateInformation(state.getData(), int(state.getSize()));
+    const auto back = q->macroInfo(2).settings;
+    check(back.mode == 2 && back.drawing.bars == 3 && back.drawing.shape == anks::performance::drawPoints &&
+              std::abs(back.drawing.value[5] - .75f) < 1e-4 && back.drawing.point[5] &&
+              !back.drawing.point[4],
+          "macro drawing not restored from the project");
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
+    editor->setSize(1880, 960);
+    auto* rack = dynamic_cast<RackPage*>(findAny(*editor, "rack_page"));
+    auto* down = dynamic_cast<juce::Button*>(findAny(*editor, "rack_down"));
+    check(rack && down && rack->firstShownRow() == 0, "rack arrows missing");
+    for (int n = 0; n < 5; ++n)
+        down->onClick();
+    check(rack->firstShownRow() == 2, "rack down arrow does not stop on modules 5-10");
+    rack->showSlot(0);
+    check(rack->firstShownRow() == 0, "chain bar does not bring module A back");
+    auto* loops = dynamic_cast<LoopsPanel*>(findAny(*editor, "loops_panel"));
+    check(loops && findAny(*editor, "loop_lane_15"), "16 loop lanes missing");
+    int shown = 0;
+    for (int i = 0; i < ModularProcessor::loopCount; ++i)
+        shown += findAny(*editor, "loop_lane_" + juce::String(i))->isVisible() ? 1 : 0;
+    check(shown == 8, "loops column does not show 8 lanes");
+    loops->showFrom(20);
+    check(loops->firstShown() == 8 && findAny(*editor, "loop_lane_15")->isVisible() &&
+              !findAny(*editor, "loop_lane_7")->isVisible(),
+          "loops arrows do not reach lanes 9-16");
+    check(findAny(*editor, "loop16_play"), "Play button of lane 16 missing");
+    auto* draw = dynamic_cast<juce::Button*>(findAny(*editor, "macro_draw_0"));
+    auto* panel = findAny(*editor, "macro_draw_panel");
+    check(draw && panel && !panel->isVisible(), "macro drawing button missing");
+    draw->onClick();
+    check(panel->isVisible() && p->macroInfo(0).settings.mode == 2, "pencil does not open the drawing");
+}
 void checkScreenScroll() {
     auto p = std::make_unique<ModularProcessor>();
     std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
@@ -505,6 +558,8 @@ void checkScreenScroll() {
         check(findControl(*brand, id) && !findControl(*engine, id), "direct knob not under the logo");
     auto& screen = engine->screen;
     screen.showPage(0);
+    // Un petit ecran (5 lignes) : les autres lignes se cachent et les fleches doivent les montrer.
+    screen.setSize(400, 130);
     const int count = int(screen.visibleRows().size());
     check(count > 5, "Oscillateur B page has hidden rows");
     for (int i = 0; i < count; ++i)
@@ -736,8 +791,9 @@ void checkWindowLayout(ModularProcessor& p, bool extra = false, bool surge = fal
             }
         }
     };
-    for (auto size : {juce::Point<int>{480, 360}, juce::Point<int>{760, 480}, juce::Point<int>{960, 600},
-                      juce::Point<int>{1366, 650}, juce::Point<int>{1920, 980}}) {
+    for (auto size :
+         {juce::Point<int>{480, 360}, juce::Point<int>{760, 480}, juce::Point<int>{960, 600},
+          juce::Point<int>{1366, 650}, juce::Point<int>{1920, 980}, juce::Point<int>{1880, 960}}) {
         editor->setSize(size.x, size.y);
         check(!findAny(*editor, "piano_keyboard") && !findAny(*editor, "sequence_panel"),
               "removed performance widgets still present");
@@ -750,28 +806,32 @@ void checkWindowLayout(ModularProcessor& p, bool extra = false, bool surge = fal
         auto* chain = findAny(*editor, "chain_bar");
         auto* scroll = findAny(*editor, "rack_scroll");
         check(left && right && strip && chain && scroll, "geometric regions missing");
-        // 1.13.0 : plan cote, 4 cases du bandeau alignees sur les 4 colonnes.
+        // 1.15.2 : plan cote 1880 x 960, 4 cases du bandeau alignees sur les 4 colonnes ; les deux ecrans
+        // prennent la hauteur laissee par le rack, le logo et Voix & Master restent petits.
         const char* cases[] = {"brand_case", "files_case", "engine_case", "voice_case"};
         juce::Component* columns[] = {left, page, page, right};
-        const int caseX[] = {10, 320, 865, 1410}, caseW[] = {300, 535, 535, 300};
+        const int caseX[] = {10, 400, 945, 1490}, caseW[] = {380, 535, 535, 380},
+                  caseH[] = {170, 298, 298, 170};
         for (int c = 0; c < 4; ++c) {
             auto* box = findAny(*editor, cases[c]);
-            check(box && box->getBounds() == juce::Rectangle<int>(caseX[c], 10, caseW[c], 170),
+            check(box && box->getBounds() == juce::Rectangle<int>(caseX[c], 10, caseW[c], caseH[c]),
                   "header case off the dimensioned plan");
             check(box->getX() >= columns[c]->getX() && box->getRight() <= columns[c]->getRight(),
                   "header case not above its column");
             checkSiblings(*box);
         }
-        check(left->getBounds() == juce::Rectangle<int>(10, 190, 300, 700) &&
-                  page->getBounds() == juce::Rectangle<int>(320, 190, 1080, 700) &&
-                  right->getBounds() == juce::Rectangle<int>(1410, 190, 300, 700),
+        check(left->getBounds() == juce::Rectangle<int>(10, 190, 380, 760) &&
+                  page->getBounds() == juce::Rectangle<int>(400, 318, 1080, 632) &&
+                  right->getBounds() == juce::Rectangle<int>(1490, 190, 380, 760),
               "main columns off the dimensioned plan");
         auto b = canvas->getLocalArea(strip, strip->getLocalBounds());
-        check(b.getBottom() == 890 && b.getHeight() == 110 && !scroll->isParentOf(strip),
+        check(b.getBottom() == 950 && b.getHeight() == 110 && !scroll->isParentOf(strip),
               "sequence not fixed under the rack");
         check(!scroll->isParentOf(chain), "chain bar scrolls with the rack");
+        // 1.15.2 : la fenetre du rack montre exactement 3 rangees (6 modules entiers).
+        check(scroll->getHeight() == 3 * 156 + 2 * 8, "rack window does not show exactly 6 modules");
         auto* gain = findControl(*editor, "loop_level");
-        check(gain && left->isParentOf(gain), "loop level not in the loops column");
+        check(gain && findAny(*editor, "brand_case")->isParentOf(gain), "loop level not under the logo");
         check(findAny(*editor, "import_wav") && findAny(*editor, "interface_zoom"),
               "header commands missing");
         checkSiblings(*left);
@@ -1577,7 +1637,7 @@ void checkBounce() {
           "bounce/mute state did not survive restore");
     check(a->startBounce(1).isNotEmpty(), "muted synth allowed bounce");
     set(*a, "synth_mute", 0);
-    for (int i = 2; i < 6; ++i)
+    for (int i = 2; i < ModularProcessor::loopCount; ++i)
         check(a->loadLoopBytes(i, backing, "Occupied.wav").isEmpty(), "fill loops fixture");
     check(a->startBounce(1).isNotEmpty(), "full looper allowed bounce overwrite");
     a->removeLoop(5);
@@ -1619,6 +1679,7 @@ int runTests() {
     checkLifeModules();
     checkPitchAndWheel();
     checkScreenScroll();
+    checkLayoutAndDrawing();
     checkKickModule();
     checkTenSlots();
     checkChassisScreens();
@@ -2090,9 +2151,23 @@ int runTests() {
             q->setMacro(i, m);
         }
         std::unique_ptr<juce::AudioProcessorEditor> editor(q->createEditor());
-        editor->setSize(std::getenv("ANKS_UI_MINIMUM") ? 960 : 1720,
-                        std::getenv("ANKS_UI_MINIMUM") ? 600 : 900);
+        editor->setSize(std::getenv("ANKS_UI_MINIMUM") ? 960 : modular_ui::designWidth,
+                        std::getenv("ANKS_UI_MINIMUM") ? 600 : modular_ui::designHeight);
         editor->setVisible(true);
+        // 1.15.2 : apercu de la fenetre de dessin (macro 1, quelques pas et des notes du sequenceur).
+        if (std::getenv("ANKS_UI_DRAW")) {
+            auto m = q->macroInfo(0).settings;
+            for (int k = 0; k < 16; ++k)
+                m.drawing.value[size_t(k)] = float(.5 + .4 * std::sin(k * .6));
+            m.drawing.shape = anks::performance::drawCurve;
+            q->setMacro(0, m);
+            auto pattern = q->sequencePattern();
+            for (int k : {0, 4, 7, 10, 12})
+                pattern.steps[size_t(k)].on = true;
+            q->setSequencePattern(pattern);
+            if (auto* b = dynamic_cast<juce::Button*>(findAny(*editor, "macro_draw_0")))
+                b->onClick();
+        }
         if (const char* page = std::getenv("ANKS_UI_ENGINE_PAGE"))
             if (auto* box = dynamic_cast<modular_screens::ScreenCase*>(findAny(*editor, "engine_case")))
                 box->screen.showPage(juce::String(page).getIntValue());

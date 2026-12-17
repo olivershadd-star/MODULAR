@@ -193,7 +193,7 @@ juce::String ModularProcessor::loadLoop(int id, const juce::File& file) {
     return loadLoopBytes(id, std::move(bytes), file.getFileName());
 }
 juce::String ModularProcessor::loadLoopBytes(int id, juce::MemoryBlock bytes, const juce::String& name) {
-    if (id < 0 || id > 5)
+    if (id < 0 || id >= loopCount)
         return "Position invalide.";
     std::unique_ptr<anks::Sample> s;
     auto error = anks::decodeSample(bytes, s, 60, 32 * 1024 * 1024);
@@ -208,7 +208,7 @@ juce::String ModularProcessor::loadLoopBytes(int id, juce::MemoryBlock bytes, co
     return {};
 }
 void ModularProcessor::removeLoop(int id) {
-    if (id < 0 || id > 5)
+    if (id < 0 || id >= loopCount)
         return;
     const juce::ScopedLock lock(getCallbackLock());
     const juce::ScopedLock fileLock(loopFileLock);
@@ -220,6 +220,35 @@ void ModularProcessor::removeLoop(int id) {
 juce::String ModularProcessor::loopLabel(int id) const {
     const juce::ScopedLock lock(loopFileLock);
     return loopFiles[size_t(id)].name;
+}
+// 1.15.2 : dessin d'une macro : 64 hauteurs, 64 points (0/1), nombre de mesures, forme.
+void ModularProcessor::saveDrawing(juce::ValueTree& a, const anks::performance::Drawing& d) {
+    juce::String values, points;
+    for (size_t i = 0; i < d.value.size(); ++i) {
+        values += juce::String(d.value[i], 4) + ",";
+        points += d.point[i] ? "1" : "0";
+    }
+    a.setProperty("draw", values, nullptr);
+    a.setProperty("drawPoints", points, nullptr);
+    a.setProperty("drawBars", d.bars, nullptr);
+    a.setProperty("drawShape", d.shape, nullptr);
+}
+bool ModularProcessor::restoreDrawing(const juce::ValueTree& a, anks::performance::Drawing& d) {
+    d = {};
+    d.bars = juce::jlimit(1, anks::performance::drawMaxBars, int(a.getProperty("drawBars", 1)));
+    d.shape = juce::jlimit(0, 2, int(a.getProperty("drawShape", 0)));
+    auto values = juce::StringArray::fromTokens(a.getProperty("draw").toString(), ",", "");
+    values.removeEmptyStrings();
+    const auto points = a.getProperty("drawPoints").toString();
+    for (int i = 0; i < juce::jmin(values.size(), anks::performance::drawSteps); ++i) {
+        const double v = values[i].getDoubleValue();
+        if (!std::isfinite(v) || v < 0 || v > 1)
+            return false;
+        d.value[size_t(i)] = float(v);
+    }
+    for (int i = 0; i < juce::jmin(points.length(), anks::performance::drawSteps); ++i)
+        d.point[size_t(i)] = points[i] == '1';
+    return true;
 }
 juce::ValueTree ModularProcessor::savePerformance() const {
     juce::ValueTree t("PERFORMANCE");
@@ -244,6 +273,7 @@ juce::ValueTree ModularProcessor::savePerformance() const {
             for (float v : m.curve)
                 text += juce::String(v, 6) + ",";
             a.setProperty("curve", text, nullptr);
+            saveDrawing(a, m.drawing);
             t.addChild(a, -1, nullptr);
         }
     }
@@ -262,7 +292,7 @@ juce::ValueTree ModularProcessor::savePerformance() const {
     return t;
 }
 bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo) {
-    std::array<LoopFile, 6> loaded;
+    std::array<LoopFile, loopCount> loaded;
     std::array<anks::performance::Macro, 8> settings;
     int mi = 0, li = 0;
     for (int n = 0; n < t.getNumChildren(); ++n) {
@@ -275,7 +305,7 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
             m.field = juce::jlimit(
                 0, int(anks::rackFields.size() + anks::lightFields.size() + 9 + anks::lifeFields.size()),
                 int(a.getProperty("field", 1)));
-            m.mode = juce::jlimit(0, 1, int(a.getProperty("mode", 0)));
+            m.mode = juce::jlimit(0, 2, int(a.getProperty("mode", 0)));
             m.shape = juce::jlimit(0, 3, int(a.getProperty("shape", 0)));
             m.cc = juce::jlimit(-1, 127, int(a.getProperty("cc", -1)));
             m.channel = juce::jlimit(0, 16, int(a.getProperty("channel", 0)));
@@ -299,8 +329,10 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
                     return false;
                 m.curve[size_t(i)] = float(v);
             }
+            if (!restoreDrawing(a, m.drawing))
+                return false;
         } else if (a.hasType("LOOP")) {
-            if (li >= 6)
+            if (li >= loopCount)
                 return false;
             auto& l = loaded[size_t(li++)];
             l.name = a.getProperty("name", "Vide").toString();
@@ -352,7 +384,7 @@ double ModularProcessor::loopSourceBpm(int id) const {
     return l.sample ? l.beats * 60 * l.sample->rate / l.sample->mono.size() : 0;
 }
 void ModularProcessor::setLoopBeats(int id, double beats) {
-    if (id < 0 || id > 5 || !std::isfinite(beats) || beats < .25 || beats > 256)
+    if (id < 0 || id >= loopCount || !std::isfinite(beats) || beats < .25 || beats > 256)
         return;
     const juce::ScopedLock lock(getCallbackLock());
     const juce::ScopedLock fileLock(loopFileLock);

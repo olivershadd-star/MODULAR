@@ -1,7 +1,9 @@
 #pragma once
 #include "Engine.h"
 namespace anks::performance {
-// Fixed-memory, stereo-linked WSOLA. Only the six global accompaniment readers use it.
+// 1.15.2 : 16 pistes de boucles (6 avant).
+inline constexpr int loopLanes = 16;
+// Fixed-memory, stereo-linked WSOLA. Only the global accompaniment readers use it.
 // Grain read speed always follows the source sample rate, preserving pitch.
 class SyncLoop {
     const Sample* source = nullptr;
@@ -160,14 +162,26 @@ inline double inferLoopBeats(const Sample& s, double bpm) {
 struct Loop {
     const Sample* sample = nullptr;
     bool mute = false, solo = false, wasAudible = false;
+    // 1.15.2 : Play / Stop. armed = le bouton ; live = la piste joue. Un Play attend le debut du cycle
+    // suivant de la boucle (son « 1 ») ; un Stop coupe tout de suite (avec le fondu habituel).
+    bool armed = true, live = true;
+    double cycle = 0;
     double gain = 0, beats = 0, offset = 0;
     SyncLoop sync;
 };
 class Loops {
-    std::array<Loop, 6> lanes{};
+    std::array<Loop, loopLanes> lanes{};
     std::vector<double> window;
     double rate = 48000, beat = 0, bpm = 120, pendingBeat = 0, fade = .002;
     bool running = false, previousPlay = false, hasSamples = false, pending = false;
+
+    // Une piste remise sur Play repart au debut du cycle suivant de sa boucle.
+    void waitForCycle(Loop& l) const {
+        const double cycle = std::floor((beat - l.offset) / std::max(.0001, l.beats));
+        if (l.armed && !l.live && cycle != l.cycle)
+            l.live = true;
+        l.cycle = cycle;
+    }
 
 public:
     void prepare(double sr) {
@@ -178,7 +192,7 @@ public:
         for (int n = 0; n < hop; ++n)
             window[size_t(n)] = .5 - .5 * std::cos(3.14159265358979323846 * n / hop);
         for (size_t i = 0; i < lanes.size(); ++i)
-            lanes[i].sync.prepare(sr, window.data(), int(i) * hop / 6);
+            lanes[i].sync.prepare(sr, window.data(), int(i) * hop / loopLanes);
         reset();
     }
     void reset() {
@@ -198,8 +212,14 @@ public:
             pending = true;
         }
     }
-    void set(int id, const Sample* s, bool mute, bool solo, double beats = 0, double offset = 0) {
+    void set(int id, const Sample* s, bool mute, bool solo, double beats = 0, double offset = 0,
+             bool play = true) {
         auto& l = lanes[size_t(id)];
+        if (!play)
+            l.live = false;
+        else if (!l.armed && !running)
+            l.live = true;
+        l.armed = play;
         double count = beats > 0 ? beats : s ? double(s->mono.size()) / s->rate * 2 : 4;
         if (l.sample != s || l.beats != count || l.offset != offset) {
             l.gain = 0;
@@ -219,8 +239,10 @@ public:
         if (play && !previousPlay) {
             beat = pending ? pendingBeat : 0;
             running = true;
-            for (auto& l : lanes)
+            for (auto& l : lanes) {
                 l.sync.reset();
+                l.live = l.armed;
+            }
         }
         if (pending) {
             if (play)
@@ -244,7 +266,8 @@ public:
             any |= l.solo && l.sample;
         Stereo out;
         for (auto& l : lanes) {
-            bool audible = play && l.sample && !l.mute && (!any || l.solo);
+            waitForCycle(l);
+            bool audible = play && l.live && l.sample && !l.mute && (!any || l.solo);
             if (audible && !l.wasAudible && l.gain < 1e-5)
                 l.sync.reset();
             l.wasAudible = audible;

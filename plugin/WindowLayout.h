@@ -2,10 +2,12 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_data_structures/juce_data_structures.h>
 namespace modular_ui {
+// Plan cote de la fenetre (1.15.2) : remplit un ecran 1920 x 1080 (barre des taches et titre deduits).
+inline constexpr int designWidth = 1880, designHeight = 960;
 // Display areas are JUCE logical coordinates, already adjusted for Windows DPI.
 inline juce::Point<int> initialEditorSize(juce::Rectangle<int> work, int zoom = 100) {
-    return {juce::jlimit(1, 1720 * zoom / 100, work.getWidth() - 64),
-            juce::jlimit(1, 900 * zoom / 100, work.getHeight() - 112)};
+    return {juce::jlimit(1, designWidth * zoom / 100, work.getWidth() - 24),
+            juce::jlimit(1, designHeight * zoom / 100, work.getHeight() - 56)};
 }
 // Taille de l'interface (100, 125 ou 150 %), retenue d'une ouverture a l'autre (1.13.0).
 inline juce::PropertiesFile::Options zoomSettings() {

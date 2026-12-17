@@ -30,8 +30,57 @@ void check(bool b, const char* s) {
     if (!b)
         throw std::runtime_error(s);
 }
+// 1.15.2 : Play / Stop d'une piste : Stop coupe ; Play attend le debut du cycle suivant de la boucle.
+static void testLoopPlayStop() {
+    anks::Sample s;
+    s.rate = 48000;
+    s.mono.assign(48000, .25f); // 1 s a 120 BPM = 2 temps
+    anks::performance::Loops loops;
+    loops.prepare(48000);
+    loops.set(15, &s, false, false, 2);
+    for (int n = 0; n < 4800; ++n)
+        loops.next(true);
+    check(loops.next(true).left > .2, "lane 16 plays");
+    loops.set(15, &s, false, false, 2, 0, false);
+    for (int n = 0; n < 4800; ++n)
+        loops.next(true);
+    check(std::abs(loops.next(true).left) < 1e-4, "Stop did not silence the lane");
+    // Play a 0,2 s dans le cycle (0 a 1 s) : silence jusqu'a 1 s, puis la boucle repart sur son 1.
+    loops.set(15, &s, false, false, 2, 0, true);
+    for (int n = 0; n < 24000; ++n)
+        loops.next(true);
+    check(std::abs(loops.next(true).left) < 1e-4, "Play started before the next cycle");
+    for (int n = 0; n < 24000; ++n)
+        loops.next(true);
+    check(loops.next(true).left > .2, "Play did not start on the next cycle");
+}
+// 1.15.2 : dessin d'une macro (escalier, courbe, points) suivi pendant la lecture.
+static void testDrawing() {
+    anks::performance::Macro m;
+    m.mode = 2;
+    auto& d = m.drawing;
+    for (int k = 0; k < 16; ++k)
+        d.value[size_t(k)] = float(k) / 15;
+    check(std::abs(m.evaluate(.3, 1, 0, true) - d.value[4]) < 1e-6, "stairs: beat 1 = step 5");
+    check(std::abs(m.evaluate(.3, 1, 0, false) - .3) < 1e-9, "stopped: drawing replaced the manual value");
+    d.shape = anks::performance::drawCurve;
+    // La courbe passe par le milieu des pas : au milieu du pas 5, la valeur du pas 5.
+    check(std::abs(m.evaluate(0, 1 + .125, 0, true) - d.value[4]) < 1e-9, "curve misses the step middle");
+    const double half = m.evaluate(0, 1.25, 0, true);
+    check(half > d.value[4] && half < d.value[5], "curve not between steps");
+    d.shape = anks::performance::drawPoints;
+    d.point.fill(false);
+    d.value.fill(0);
+    d.point[0] = d.point[8] = true;
+    d.value[8] = 1;
+    check(std::abs(d.at(4. / 16) - .5) < 1e-9 && std::abs(d.at(12. / 16) - .5) < 1e-9, "points not linked");
+    d.bars = 2;
+    check(d.steps() == 32 && std::abs(m.evaluate(0, 4, 0, true) - d.at(.5)) < 1e-9, "two-bar drawing");
+}
 int main() {
     try {
+        testLoopPlayStop();
+        testDrawing();
         anks::performance::Macro m;
         m.module = 0;
         m.mode = 1;

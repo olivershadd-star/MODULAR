@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.15.1
+# ANKS LABS / MODULAR 1.15.2
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,20 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.15.2 : la fenêtre remplit l'écran, 16 boucles, macros dessinées
+
+- **Fenêtre de 1880 × 960** : elle remplit un écran 1920 × 1080 (la 4K de Windows grossie). Les deux écrans du haut sont plus hauts (une dizaine de lignes visibles) ; le logo et Voix & Master restent petits.
+- **Sous le logo, 5 boutons directs** : Sortie, Relâchement, Vie, Transposition et **Niveau boucles**.
+- **Le rack montre 6 modules entiers.** Les flèches ▲ ▼ (à droite de la barre Chaîne) avancent d'une rangée : 1 à 6, 3 à 8, 5 à 10. La molette sur le fond du rack fait pareil. Plus de barre de défilement.
+- **16 pistes de boucles, 8 visibles.** Les flèches ▲ ▼ de la colonne (ou la molette) déplacent la fenêtre d'une piste : 1-8, 2-9 … 9-16. Chaque piste : Charger, **Play / Stop**, Mute, Solo, X. Une piste relancée attend le début de son cycle suivant (son « 1 ») pour repartir. Le bounce va dans la première piste libre des 16.
+- **Macros : mode Dessin.** Le bouton **✎** d'une macro ouvre une fenêtre par-dessus le rack : la ligne de la macro sur 1 à 4 mesures, 16 pas par mesure.
+  - Clic ou glisser : la barre du pas monte jusqu'à la souris (**escalier**).
+  - **Courbe** : l'escalier lissé. **Points** : on pose des points reliés entre eux (clic droit ou Maj+clic pour enlever).
+  - **Tout en bas / au milieu / en haut** : repartir d'une ligne droite.
+  - Les **notes du séquenceur** sont marquées en rose, la tête de lecture avance.
+  - **Dessin actif** éteint : retour au manuel. Le dessin est gardé dans le projet et les presets.
+- Le son du synthé ne change pas ; les anciens projets gardent leurs 6 boucles (pistes 7 à 16 vides).
 
 ## Nouveau dans 1.15.1 : écrans plus clairs
 
@@ -134,4 +148,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → 1.12.3 → 1.13.0 → 1.14.0 → 1.15.0 → **1.15.1**, etc.
+Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → 1.12.3 → 1.13.0 → 1.14.0 → 1.15.0 → 1.15.1 → **1.15.2**, etc.

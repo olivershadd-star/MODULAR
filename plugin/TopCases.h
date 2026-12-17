@@ -9,10 +9,11 @@ public:
         : processor(p), output(p.state, "output", "Sortie"), release(p.state, "release",
                                                                      juce::CharPointer_UTF8("Rel\xc3\xa2"
                                                                                             "chement")),
-          life(p.state, "lr_amount", "Vie"), transpose(p.state, "transpose", "Transposition") {
+          life(p.state, "lr_amount", "Vie"), transpose(p.state, "transpose", "Transposition"),
+          loopLevel(p.state, "loop_level", "Niveau boucles") {
         setComponentID("brand_case");
         // 1.15.1 : les 4 boutons directs du moteur (tout le synthe) vivent sous le logo.
-        for (auto* k : {&output, &release, &life, &transpose})
+        for (auto* k : {&output, &release, &life, &transpose, &loopLevel})
             addAndMakeVisible(*k);
         addAndMakeVisible(zoom);
         zoom.setComponentID("interface_zoom");
@@ -29,9 +30,9 @@ public:
     void resized() override {
         zoom.setBounds(getWidth() - 92, 14, 80, 22);
         midi.setBounds(12, getHeight() - 30, getWidth() - 24, 18);
-        const int w = (getWidth() - 24) / 4;
+        const int w = (getWidth() - 24) / 5;
         int x = 12;
-        for (auto* k : {&output, &release, &life, &transpose}) {
+        for (auto* k : {&output, &release, &life, &transpose, &loopLevel}) {
             k->setBounds(x, 56, w, 44);
             x += w;
         }
@@ -39,7 +40,7 @@ public:
 
 private:
     ModularProcessor& processor;
-    DirectKnob output, release, life, transpose;
+    DirectKnob output, release, life, transpose, loopLevel;
     juce::Label midi;
     void timerCallback() override {
         if (isShowing())

@@ -1269,9 +1269,8 @@ public:
                              r.reduced(4, 0).toNearestInt(), juce::Justification::centredLeft, 1, .8f);
         }
         g.setColour(juce::Colour(0xffa59992));
-        g.drawText(juce::CharPointer_UTF8("10 emplacements \xc2\xb7 d\xc3\xa9"
-                                          "filement"),
-                   getWidth() - 160, 0, 160, getHeight(), juce::Justification::centredRight);
+        g.drawText(juce::CharPointer_UTF8("10 emplacements \xc2\xb7 6 par 6"), getWidth() - 160, 0, 160,
+                   getHeight(), juce::Justification::centredRight);
     }
     void mouseDown(const juce::MouseEvent& e) override {
         for (int i = 0; i < ModularProcessor::slotCount; ++i)
@@ -1301,9 +1300,24 @@ public:
         addAndMakeVisible(view);
         addAndMakeVisible(sequence);
         view.setComponentID("rack_scroll");
-        view.setViewedComponent(&content, false);
-        view.setScrollBarsShown(true, false);
-        view.setScrollBarThickness(8);
+        view.addAndMakeVisible(content);
+        view.onWheel = [this](int direction) {
+            showRow(firstRow + direction);
+        };
+        for (auto* b : {&up, &down})
+            addAndMakeVisible(*b);
+        up.setComponentID("rack_up");
+        down.setComponentID("rack_down");
+        up.setButtonText(juce::CharPointer_UTF8("\xe2\x96\xb2"));
+        down.setButtonText(juce::CharPointer_UTF8("\xe2\x96\xbc"));
+        up.setTooltip("Rangee de modules au-dessus");
+        down.setTooltip("Rangee de modules en dessous");
+        up.onClick = [this] {
+            showRow(firstRow - 1);
+        };
+        down.onClick = [this] {
+            showRow(firstRow + 1);
+        };
         content.setComponentID("rack_content");
         for (int i = 0; i < ModularProcessor::slotCount; ++i) {
             slots[size_t(i)] = std::make_unique<RackSlot>(p, i);
@@ -1319,25 +1333,49 @@ public:
         for (auto& slot : slots)
             slot->screens = {one, two};
     }
+    // 1.15.2 : 6 modules entiers (3 rangees) ; les fleches avancent d'une rangee : 1-6, 3-8, 5-10.
+    static constexpr int shownRows = 3, totalRows = (ModularProcessor::slotCount + 1) / 2;
     void showSlot(int position) {
-        view.setViewPosition(0, juce::jmax(0, (position / 2) * (slotHeight + gap) - gap));
+        const int row = position / 2;
+        if (row < firstRow)
+            showRow(row);
+        else if (row >= firstRow + shownRows)
+            showRow(row - shownRows + 1);
     }
+    void showRow(int row) {
+        firstRow = juce::jlimit(0, totalRows - shownRows, row);
+        content.setTopLeftPosition(0, -firstRow * (slotHeight + gap));
+        up.setEnabled(firstRow > 0);
+        down.setEnabled(firstRow < totalRows - shownRows);
+    }
+    int firstShownRow() const { return firstRow; }
     void resized() override {
-        chainBar.setBounds(0, 0, getWidth(), 22);
-        view.setBounds(0, 30, getWidth(), 550);
-        const int rows = (ModularProcessor::slotCount + 1) / 2;
-        content.setSize(2 * slotWidth + gap, rows * slotHeight + (rows - 1) * gap);
+        chainBar.setBounds(0, 0, getWidth() - 64, 22);
+        up.setBounds(getWidth() - 60, 0, 28, 22);
+        down.setBounds(getWidth() - 30, 0, 28, 22);
+        view.setBounds(0, 30, getWidth(), shownRows * slotHeight + (shownRows - 1) * gap);
+        content.setSize(2 * slotWidth + gap, totalRows * slotHeight + (totalRows - 1) * gap);
         for (int i = 0; i < ModularProcessor::slotCount; ++i)
             slots[size_t(i)]->setBounds((i % 2) * (slotWidth + gap), (i / 2) * (slotHeight + gap), slotWidth,
                                         slotHeight);
+        showRow(firstRow);
         sequence.setBounds(0, getHeight() - 110, getWidth(), 110);
     }
 
 private:
     ModularProcessor& processor;
     ChainBar chainBar;
-    juce::Viewport view;
+    // Fenetre du rack : montre 3 rangees ; la molette sur le fond change de rangee.
+    struct RackWindow final : juce::Component {
+        std::function<void(int)> onWheel;
+        void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& w) override {
+            if (onWheel && w.deltaY != 0)
+                onWheel(w.deltaY < 0 ? 1 : -1);
+        }
+    } view;
     juce::Component content;
+    juce::TextButton up, down;
+    int firstRow = 0;
     SimpleSequenceStrip sequence;
     std::array<std::unique_ptr<RackSlot>, anks::rackSlotCount> slots;
     std::array<int, anks::rackSlotCount> order{};
@@ -1363,10 +1401,11 @@ class RackEditor final : public juce::AudioProcessorEditor,
                          public juce::DragAndDropContainer,
                          private juce::Timer {
 public:
-    static constexpr int designWidth = 1720, designHeight = 900;
+    // 1.15.2 : plan cote 1880 x 960 (ecran 1920 x 1080, barre des taches et titre deduits).
+    static constexpr int designWidth = modular_ui::designWidth, designHeight = modular_ui::designHeight;
     RackEditor(ModularProcessor& p)
         : AudioProcessorEditor(p), processor(p), brand(p), files(p), engineScreen(p), voice(p), rack(p),
-          loops(p), macros(p) {
+          loops(p), macros(p), drawPanel(p) {
         setResizable(true, true);
         setLookAndFeel(&theme);
         zoom = modular_ui::savedZoom();
@@ -1377,6 +1416,9 @@ public:
         for (auto* c :
              std::array<juce::Component*, 7>{{&brand, &files, &engineScreen, &voice, &rack, &loops, &macros}})
             canvas.addAndMakeVisible(*c);
+        // 1.15.2 : fenetre de dessin des macros, cachee, posee par-dessus le rack quand on l'ouvre.
+        canvas.addChildComponent(drawPanel);
+        macros.setDrawCallback([this](int macro) { drawPanel.open(macro); });
         // 1.14.0 : les deux ecrans sont lies ; les modules Controle suivent chacun leur ecran.
         modular_screens::ScreenCase::link(files, engineScreen);
         rack.setScreens(&files.screen, &engineScreen.screen);
@@ -1398,13 +1440,16 @@ public:
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff111114)); }
     void resized() override {
         canvas.setBounds(0, 0, designWidth, designHeight);
-        brand.setBounds(10, 10, 300, 170);
-        files.setBounds(320, 10, 535, 170);
-        engineScreen.setBounds(865, 10, 535, 170);
-        voice.setBounds(1410, 10, 300, 170);
-        loops.setBounds(10, 190, 300, 700);
-        rack.setBounds(320, 190, 1080, 700);
-        macros.setBounds(1410, 190, 300, 700);
+        // Colonnes : boucles 380 | ecrans puis rack 1080 | macros 380. Les ecrans prennent la hauteur
+        // laissee par le rack (6 modules + sequenceur) ; le logo et Voix & Master restent petits.
+        brand.setBounds(10, 10, 380, 170);
+        files.setBounds(400, 10, 535, 298);
+        engineScreen.setBounds(945, 10, 535, 298);
+        voice.setBounds(1490, 10, 380, 170);
+        loops.setBounds(10, 190, 380, 760);
+        rack.setBounds(400, 318, 1080, 632);
+        macros.setBounds(1490, 190, 380, 760);
+        drawPanel.setBounds(400, 318, 1080, 632);
         float scale = std::min({zoom / 100.f, float(juce::jmax(1, getWidth())) / designWidth,
                                 float(juce::jmax(1, getHeight())) / designHeight});
         float x = (getWidth() - designWidth * scale) * .5f, y = (getHeight() - designHeight * scale) * .5f;
@@ -1423,6 +1468,7 @@ private:
     RackPage rack;
     LoopsPanel loops;
     MacrosPanel macros;
+    MacroDrawPanel drawPanel;
     int zoom = 100;
     juce::Component::SafePointer<juce::DocumentWindow> configuredFrame;
     juce::Rectangle<int> lastWorkArea;

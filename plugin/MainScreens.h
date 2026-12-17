@@ -6,7 +6,7 @@
 namespace modular_screens {
 inline const juce::Colour screenBack{0xff14100a}, screenEdge{0xff3a2c14}, amber{0xffffb347},
     amberLight{0xffffd08a}, panelBack{0xff17161a}, panelEdge{0xff3d3036}, red{0xffe33d49};
-inline constexpr const char* version = "1.15.1";
+inline constexpr const char* version = "1.15.2";
 inline juce::Font monoFont(float size) {
     return juce::Font{juce::FontOptions{juce::Font::getDefaultMonospacedFontName(), size, juce::Font::plain}};
 }
@@ -198,7 +198,10 @@ private:
     bool borrowed = false;
     int page = 0, row = 0, first = 0, dragAnchor = 0, changes = 0;
     float wheel = 0;
-    static constexpr int tabHeight = 18, visible = 5;
+    // 1.15.2 : autant de lignes que la hauteur de l'ecran en permet (5 au minimum, 18 points par ligne).
+    static constexpr int tabHeight = 18, lineHeight = 18;
+    int visible = 5;
+    void resized() override { visible = juce::jmax(5, (getHeight() - tabHeight - 10) / lineHeight); }
     void changed() {
         ++changes;
         repaint();

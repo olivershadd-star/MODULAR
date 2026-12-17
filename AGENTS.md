@@ -76,8 +76,8 @@ Ne livrer une version que lorsque tous les tests passent.
 | Fichier | Contenu |
 |---|---|
 | `PluginProcessor.h`, `PluginProcessor.cpp` | Paramètres du plug-in, lecture du rack, presets, sauvegarde, traitement audio |
-| `RackEditor.h` | Fenêtre (plan coté 1720 × 900) : potards, emplacements de modules (`RackSlot`, une fonction `rebuild…Controls` par module), détails d'un module, barre Chaîne, rack de 10 emplacements qui défile |
-| `PerformancePanels.h` | Panneaux Macros et Boucles |
+| `RackEditor.h` | Fenêtre (plan coté 1880 × 960 depuis 1.15.2) : potards, emplacements de modules (`RackSlot`, une fonction `rebuild…Controls` par module), détails d'un module, barre Chaîne, rack de 10 emplacements qui défile |
+| `PerformancePanels.h` | Panneaux Macros (et fenêtre de dessin, 1.15.2) et Boucles (16 pistes) |
 | `PerformanceIO.h`, `BounceIO.h` | Macros, boucles et bounce côté plug-in (fichiers, synchronisation) |
 | `SimpleSequenceStrip.h` | Bandeau du séquenceur 16 pas |
 | `ToneSource.h` | Source TONE (RMC7) |

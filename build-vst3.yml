@@ -132,7 +132,7 @@ jobs:
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
-            **Nouveau 1.15.1 :** ecrans plus clairs. Les 4 boutons du moteur (Sortie, Relachement, Vie, Transposition) passent sous le logo ; les fleches des ecrans font defiler les lignes (descendre et remonter) ; titres Oscillateur A / Oscillateur B ; numero de version a jour. Son inchange.
+            **Nouveau 1.15.2 :** la fenetre remplit l'ecran (1880 x 960), ecrans plus hauts ; Niveau boucles sous le logo ; rack 6 modules entiers avec fleches (1-6, 3-8, 5-10) ; 16 pistes de boucles, 8 visibles, Play / Stop au debut du cycle suivant ; macros dessinees (escalier, courbe, points, notes du sequenceur). Son inchange.
 
             **Nouveau 1.13.0 :** nouvelle disposition. Bandeau en 4 cases avec deux ecrans (Fichiers, Moteur) et la case Voix & Master ; rack de 10 emplacements (A a J) qui defile, barre Chaine pour voir l'ordre, sequenceur fixe en bas ; taille de l'interface 100 / 125 / 150 %. Le son ne change pas ; anciens projets ouverts avec I et J vides.
 

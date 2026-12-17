@@ -1,4 +1,4 @@
-# Modular 1.15.1 — Mode d'emploi
+# Modular 1.15.2 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -287,6 +287,36 @@ ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
 
+
+## Fenetre pleine, 16 boucles, macros dessinees (1.15.2)
+
+**La fenetre** mesure 1880 x 960 et remplit un ecran 1920 x 1080. Les deux ecrans
+du haut montrent une dizaine de lignes. Sous le logo : Sortie, Relachement, Vie,
+Transposition et Niveau boucles.
+
+**Le rack** montre 6 modules entiers. Les fleches ▲ ▼ a droite de la barre Chaine
+avancent d'une rangee de 2 modules : 1 a 6, 3 a 8, 5 a 10. La molette sur le fond
+du rack fait pareil. Un clic dans la barre Chaine amene le module a l'ecran.
+
+**Les boucles** : 16 pistes, 8 visibles. Les fleches ▲ ▼ en haut de la colonne, ou
+la molette, deplacent la fenetre d'une piste (1-8, 2-9 ... 9-16). Chaque piste a
+Charger, Play / Stop, Mute, Solo et X (vider). **Stop** coupe la piste tout de
+suite. **Play** la relance au debut de son cycle suivant : une boucle de 4 mesures
+repart toujours sur son 1. Le bounce va dans la premiere piste libre.
+
+**Dessiner une macro.** Le bouton ✎ d'une macro ouvre la fenetre de dessin,
+par-dessus le rack (bouton Fermer pour la quitter).
+- La grille : 16 pas par mesure, de 1 a 4 mesures (menu).
+- **Escalier** : un clic ou un glisser fait monter la barre du pas jusqu'a la souris.
+- **Courbe** : le meme dessin, lisse ; la courbe passe par le milieu de chaque pas.
+- **Points** : un clic pose (ou deplace) le point d'un pas ; les points sont relies.
+  Clic droit ou Maj+clic : enlever le point.
+- **Tout en bas / Tout au milieu / Tout en haut** : repartir d'une ligne droite.
+- Les traits roses en haut sont les notes du sequenceur 16 pas, repetees a chaque
+  mesure ; le trait blanc est la tete de lecture.
+- **Dessin actif** : allume, la macro suit le dessin pendant la lecture (a l'arret,
+  elle reprend son bouton) ; eteint, retour au manuel. Ouvrir le dessin l'allume.
+- Le dessin suit les bornes Min / Max de la macro et sa cible, comme le geste.
 
 ## Ecrans plus clairs (1.15.1)
 

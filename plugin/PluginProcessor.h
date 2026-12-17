@@ -41,6 +41,7 @@ public:
     std::array<juce::String, 8> modulationTargetLabels(int identity) const;
     bool moduleHasInput(int identity) const;
     static constexpr int slotCount = int(anks::rackSlotCount);
+    static constexpr int loopCount = anks::performance::loopLanes;
     // 1.14.0 : pre-ecoute de la bibliotheque (jouee a cote du synthe, jamais enregistree dans le bounce).
     juce::String previewFile(const juce::File&);
     void stopPreview();
@@ -91,6 +92,8 @@ public:
     anks::simple::Pattern sequencePattern() const;
     void setSequencePattern(const anks::simple::Pattern&);
     std::atomic<int> lineCursor{-1};
+    // 1.15.2 : position du sequenceur en temps (-1 a l'arret), pour la fenetre de dessin des macros.
+    std::atomic<float> linePosition{-1};
     juce::AudioProcessorValueTreeState state;
     std::atomic<float> currentBpm{120};
     std::atomic<int> activeVoiceCount{0};
@@ -130,14 +133,16 @@ private:
         juce::String name = "Vide";
         double beats = 4, offset = 0;
     };
-    std::array<LoopFile, 6> loopFiles;
+    std::array<LoopFile, loopCount> loopFiles;
     mutable juce::CriticalSection loopFileLock;
     anks::performance::Loops loopPlayer;
-    std::array<std::atomic<float>*, 6> loopMute{}, loopSolo{};
+    std::array<std::atomic<float>*, loopCount> loopMute{}, loopSolo{}, loopPlay{};
     std::atomic<float>* loopLevel = nullptr;
     double controlSeconds = 0, loopGain = .25;
     void prepareFxBanks();
     void processMacros(const juce::MidiBuffer&, bool, double, int);
+    static void saveDrawing(juce::ValueTree&, const anks::performance::Drawing&);
+    static bool restoreDrawing(const juce::ValueTree&, anks::performance::Drawing&);
     void applyMacro(int module, int field, double output);
     // 1.15.0 : molette de modulation (CC 1), 0 a 1.
     double modWheel = 0;

@@ -89,10 +89,11 @@ ModularProcessor::ModularProcessor()
         for (int j = 0; j < 16; ++j)
             fxPointers[i][j] = state.getRawParameterValue("m" + n + "_" + keys[j]);
     }
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < loopCount; ++i) {
         auto pre = "loop" + juce::String(i + 1);
-        loopMute[i] = state.getRawParameterValue(pre + "_mute");
-        loopSolo[i] = state.getRawParameterValue(pre + "_solo");
+        loopMute[size_t(i)] = state.getRawParameterValue(pre + "_mute");
+        loopSolo[size_t(i)] = state.getRawParameterValue(pre + "_solo");
+        loopPlay[size_t(i)] = state.getRawParameterValue(pre + "_play");
     }
     loopLevel = state.getRawParameterValue("loop_level");
     synthMute = state.getRawParameterValue("synth_mute");
@@ -357,6 +358,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
     // 1.14.0 : sources du chassis (oscillateur B, bruit, sous-oscillateur, wave, enveloppe, pre-ecoute).
     for (const auto& f : anks::chassisFields)
         add(f.id, f.label, f.min, f.max, f.step, f.initial, f.skew);
+    // 1.15.2 : pistes de boucles 7 a 16, puis Play / Stop des 16 pistes (allume au depart).
+    for (int i = 6; i < loopCount; ++i) {
+        auto pre = "loop" + juce::String(i + 1);
+        toggle(pre + "_mute", "Boucle muette", false);
+        toggle(pre + "_solo", "Boucle solo", false);
+    }
+    for (int i = 0; i < loopCount; ++i)
+        toggle("loop" + juce::String(i + 1) + "_play", "Boucle " + juce::String(i + 1) + " lecture", true);
     return l;
 }
 // Tous les reglages d'un emplacement ajoute en 1.13.0 (I, J), memes noms et plages que A a H.
@@ -537,9 +546,11 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
     engine.parameters.rack.bpm = bpm;
     engine.parameters.rack.ppq = ppq;
     processMacros(midi, linePlay, linePlayer.playPosition(), out.getNumSamples());
-    for (int i = 0; i < 6; ++i)
-        loopPlayer.set(i, loopFiles[i].sample.get(), loopMute[i]->load() > .5f, loopSolo[i]->load() > .5f,
-                       loopFiles[i].beats, loopFiles[i].offset);
+    linePosition.store(linePlay ? float(linePlayer.playPosition()) : -1.f);
+    for (size_t i = 0; i < size_t(loopCount); ++i)
+        loopPlayer.set(int(i), loopFiles[i].sample.get(), loopMute[i]->load() > .5f,
+                       loopSolo[i]->load() > .5f, loopFiles[i].beats, loopFiles[i].offset,
+                       loopPlay[i]->load() > .5f);
     loopPlayer.clock(bpm, linePlayer.playPosition());
     loopGain = std::pow(10., loopLevel->load() / 20.);
     freePpq += double(out.getNumSamples()) * bpm / (60 * audioRate);
