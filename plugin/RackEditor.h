@@ -206,8 +206,11 @@ public:
         }
     }
     void resized() override {
-        label.setBounds(0, 0, knobWidth, 17);
-        slider.setBounds(1, 16, knobWidth - 2, knobHeight - 16);
+        // 1.13.0 : la cellule suit la taille donnee (modules du rack : 64 x 82).
+        const int top = getHeight() >= knobHeight ? 17 : 14;
+        label.setBounds(0, 0, getWidth(), top);
+        slider.setBounds(1, top - 1, getWidth() - 2, getHeight() - top + 1);
+        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, juce::jmin(64, getWidth()), 17);
     }
     juce::Slider slider;
 
@@ -305,6 +308,8 @@ public:
     }
 };
 #include "PerformancePanels.h"
+#include "MainScreens.h"
+#include "TopCases.h"
 class ModuleDetails final : public juce::Component {
 public:
     ModuleDetails(ModularProcessor& p, int identity, int type) {
@@ -493,35 +498,7 @@ public:
         addAndMakeVisible(role);
         role.setFont(11.f);
         addAndMakeVisible(type);
-        type.addItemList(juce::StringArray{"Vide",
-                                           "Double corps",
-                                           "Filtre / EQ",
-                                           "Disto / Saturation",
-                                           "Granulaire",
-                                           "Delay",
-                                           "Chorus",
-                                           "Decalage de frequence",
-                                           "Freeze spectral",
-                                           "Semi-modulaire",
-                                           "Ring mod",
-                                           "Bitcrusher",
-                                           "Phaser",
-                                           "Peigne / Comb",
-                                           "FM",
-                                           "Wavetable",
-                                           "Surge Waveshaper",
-                                           "Surge Treemonster",
-                                           "Surge Rotary",
-                                           "Surge Combulator",
-                                           "LPG / Low-pass gate",
-                                           "Texture slew",
-                                           "Saturation a memoire",
-                                           "Suiveur assignable",
-                                           "FX Rack",
-                                           "Derive (vie du moteur)",
-                                           "Bande magnetique",
-                                           "Kick (corps de kick)"},
-                         1);
+        type.addItemList(modular_screens::moduleNames(), 1);
         type.changeItemText(6, "Delay (ancien)");
         type.changeItemText(7, "Chorus (ancien)");
         type.setItemEnabled(6, false);
@@ -601,45 +578,55 @@ public:
     }
     int instance() const { return identity; }
     void paint(juce::Graphics& g) override {
+        auto r = getLocalBounds().toFloat().reduced(.5f);
         g.setColour(juce::Colour(0xff1b191e));
-        g.fillRect(getLocalBounds());
-        g.setColour(juce::Colour(0xff413238));
-        g.drawRect(getLocalBounds(), 1);
-        g.setColour(juce::Colour(0xffe33d49));
-        g.fillRect(0, 0, 2, getHeight());
-        g.setColour(juce::Colour(0xffe33d49));
-        g.setFont(15);
-        g.drawText(juce::String::charToString(juce::juce_wchar('A' + slot)) + " / " +
-                       juce::String(identity + 1) + " ::",
-                   9, 5, 77, 25, juce::Justification::centredLeft);
+        g.fillRoundedRectangle(r, 6);
         if (lastType == Module::Empty) {
+            juce::Path edge, dashed;
+            edge.addRoundedRectangle(r, 6);
+            const float dashes[] = {5, 4};
+            juce::PathStrokeType(1.f).createDashedStroke(dashed, edge, dashes, 2);
+            g.setColour(juce::Colour(0xff6a5a60));
+            g.fillPath(dashed);
             g.setColour(juce::Colour(0xffa59992));
             g.setFont(13);
-            g.drawText("Emplacement vide", 15, 45, getWidth() - 30, 40, juce::Justification::centred);
+            g.drawText("Emplacement libre pour le sound design", 12, 60, getWidth() - 24, 40,
+                       juce::Justification::centred);
+        } else {
+            g.setColour(juce::Colour(0xff413238));
+            g.drawRoundedRectangle(r, 6, 1);
         }
+        g.setColour(juce::Colour(0xffe33d49));
+        g.setFont(13);
+        g.drawText(juce::String::charToString(juce::juce_wchar('A' + slot)) + " / " +
+                       juce::String(identity + 1),
+                   12, 10, 40, 24, juce::Justification::centredLeft);
     }
     void resized() override {
-        type.setBounds(84, 5, getWidth() - 176, 25);
-        on.setBounds(getWidth() - 87, 5, 54, 25);
-        details.setBounds(getWidth() - 33, 5, 28, 25);
-        selection.setBounds(14, 34, 170, 22);
-        fxB.setBounds(202, 34, 170, 22);
-        swapFx.setBounds(374, 34, 28, 22);
+        // 1.13.0 : en-tete 24 px, ligne d'options 22 px, 8 potards de 64 x 82 sur toute la largeur.
+        type.setBounds(56, 10, getWidth() - 56 - 12 - 92, 24);
+        on.setBounds(getWidth() - 100, 10, 56, 24);
+        details.setBounds(getWidth() - 40, 10, 28, 24);
+        selection.setBounds(12, 38, lastType == Module::FxRack ? 140 : 170, 22);
+        fxB.setBounds(156, 38, 140, 22);
+        swapFx.setBounds(298, 38, 32, 22);
         const bool besideMenu = lastType == Module::LowPassGate || lastType == Module::EnvelopeFollower ||
                                 lastType == Module::Drift || lastType == Module::Tape;
-        role.setBounds(besideMenu ? 194 : 14, 34,
+        role.setBounds(besideMenu ? 194 : 12, 38,
                        lastType == Module::Tape ? getWidth() - 388
                        : besideMenu             ? getWidth() - 208
                                                 : 350,
                        22);
-        one.setBounds(getWidth() - 184, 32, 88, 25);
-        two.setBounds(getWidth() - 96, 32, 88, 25);
+        one.setBounds(getWidth() - 192, 37, 88, 24);
+        two.setBounds(getWidth() - 100, 37, 88, 24);
         // Eight identical cells; unused cells stay empty instead of enlarging the remaining controls.
         for (int i = 0; i < count; ++i)
-            knobs[size_t(i)]->setBounds(14 + i * knobWidth, 62, knobWidth, knobHeight);
+            knobs[size_t(i)]->setBounds(slotKnobX(i), 64, slotKnobWidth, slotKnobHeight);
     }
+    static constexpr int slotKnobWidth = 64, slotKnobHeight = 82;
+    static int slotKnobX(int i) { return 10 + i * slotKnobWidth; }
     void mouseDrag(const juce::MouseEvent& e) override {
-        if (e.getMouseDownY() < 30 && e.getDistanceFromDragStart() > 6)
+        if (e.getMouseDownY() < 36 && e.getDistanceFromDragStart() > 6)
             if (auto* c = juce::DragAndDropContainer::findParentDragContainerFor(this))
                 c->startDragging("anks-slot-" + juce::String(slot), this);
     }
@@ -1174,284 +1161,132 @@ public:
             g.drawVerticalLine(x, 38.f, float(getHeight() - 12));
     }
 };
-class RackPage final : public juce::Component, private juce::Timer {
-    using State = juce::AudioProcessorValueTreeState;
-
+// Barre Chaine (1.13.0) : les 10 emplacements dans l'ordre ; un clic fait defiler le rack jusqu'au module.
+class ChainBar final : public juce::Component, private juce::Timer {
 public:
-    RackPage(ModularProcessor& p) : processor(p), budget(p), sequence(p), loopGain(p) {
-        setComponentID("rack_page");
-        for (int i = 0; i < 8; ++i) {
-            slots[size_t(i)] = std::make_unique<RackSlot>(p, i);
-            addAndMakeVisible(*slots[size_t(i)]);
-        }
-        addAndMakeVisible(budget);
-        addAndMakeVisible(sequence);
-        addAndMakeVisible(source);
-        source.setFont(juce::Font{juce::FontOptions{11.f}});
-        addAndMakeVisible(import);
-        import.setButtonText("Importer WAV");
-        import.onClick = [this] {
-            choose(true, false);
-        };
-        addAndMakeVisible(category);
-        category.addItemList(juce::StringArray{"Creation complete", "Chaine", "Module A", "Module B",
-                                               "Module C", "Module D", "Module E", "Module F", "Module G",
-                                               "Module H"},
-                             1);
-        category.setSelectedId(1);
-        addAndMakeVisible(load);
-        load.setButtonText("Charger preset");
-        load.onClick = [this] {
-            choose(false, false);
-        };
-        addAndMakeVisible(save);
-        save.setButtonText("Sauver");
-        save.onClick = [this] {
-            choose(false, true);
-        };
-        addAndMakeVisible(sourceChoice);
-        sourceChoice.setComponentID("source_choice");
-        sourceChoice.addItem("WAV importe", 1);
-        sourceChoice.addItem("Oscillateur a morphing", 2);
-        sourceChoice.setTextWhenNothingSelected("Ancienne source : choisir une entree");
-        sourceChoice.onChange = [this] {
-            if (sourceRebinding)
-                return;
-            auto* parameter = processor.state.getParameter("source_mode");
-            parameter->beginChangeGesture();
-            parameter->setValueNotifyingHost(
-                parameter->convertTo0to1(float(sourceChoice.getSelectedId() - 1)));
-            parameter->endChangeGesture();
-        };
-        morph = std::make_unique<ParamKnob>(p);
-        morph->bind("osc_morph", "Balayage");
-        addAndMakeVisible(*morph);
-        addAndMakeVisible(oscLabel);
-        oscLabel.setFont(juce::Font{juce::FontOptions{13.f}});
-        addAndMakeVisible(oscDetails);
-        oscDetails.setButtonText("...");
-        oscDetails.setTooltip("Accord et phase de depart de l'oscillateur");
-        oscDetails.onClick = [this] {
-            auto* editor = findParentComponentOfClass<juce::AudioProcessorEditor>();
-            auto box = std::make_unique<OscDetailsPanel>(processor);
-            auto anchor = editor ? editor->getLocalArea(&oscDetails, oscDetails.getLocalBounds())
-                                 : oscDetails.getScreenBounds();
-            juce::CallOutBox::launchAsynchronously(sameControlScale(std::move(box), oscDetails), anchor,
-                                                   editor);
-        };
-        addAndMakeVisible(stereo);
-        stereo.setButtonText("Stereo WAV");
-        stereo.setComponentID("source_stereo");
-        stereoAttachment = std::make_unique<State::ButtonAttachment>(p.state, "source_stereo", stereo);
-        addAndMakeVisible(loop);
-        loop.setButtonText("Boucle WAV");
-        loop.setComponentID("loop");
-        loopAttachment = std::make_unique<State::ButtonAttachment>(p.state, "loop", loop);
-
-        const char* ids[] = {"input", "output", "attack", "release", "root"};
-        const char* labels[] = {"Entree dB", "Sortie dB", "Attaque", "Relachement", "Racine"};
-        for (size_t i = 0; i < globals.size(); ++i) {
-            globals[i] = std::make_unique<ParamKnob>(p);
-            addAndMakeVisible(*globals[i]);
-            globals[i]->bind(ids[i], labels[i]);
-        }
-        loopGain.bind("loop_level", "Niveau boucles");
-        header.setComponentID("main_controls_header");
-        for (auto* c : std::array<juce::Component*, 14>{{&budget, &source, &import, &sourceChoice, &category,
-                                                         &load, &save, &loop, &stereo, morph.get(), &oscLabel,
-                                                         &oscDetails, &loopGain, globals[0].get()}})
-            header.addAndMakeVisible(*c);
-        for (size_t i = 1; i < globals.size(); ++i)
-            header.addAndMakeVisible(*globals[i]);
-        bounceButton.setComponentID("bounce_to_loop");
-        bounceLength.setComponentID("bounce_measures");
-        muteSynth.setComponentID("synth_mute");
-        bounceStatus.setComponentID("bounce_status");
-        for (auto* c :
-             std::array<juce::Component*, 4>{{&bounceButton, &bounceLength, &muteSynth, &bounceStatus}})
-            header.addAndMakeVisible(*c);
-        bounceLength.addItemList(juce::StringArray{"1 mesure", "2 mesures", "4 mesures", "8 mesures"}, 1);
-        bounceLength.setSelectedId(1);
-        bounceLength.setTooltip(
-            "Capture stereo du synthe seul. Depart prochaine mesure ; maximum 60 s / 32 Mo.");
-        bounceButton.setTooltip(
-            "Enregistrer la sortie des modules et macros dans la premiere piste vide. L'accompagnement est exclu. Cliquer a nouveau pour annuler.");
-        bounceButton.onClick = [this] {
-            if (processor.bounceBusy())
-                processor.cancelBounce();
-            else {
-                int bars = 1 << (juce::jlimit(1, 4, bounceLength.getSelectedId()) - 1);
-                auto error = processor.startBounce(bars);
-                if (error.isNotEmpty())
-                    juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon, "Bounce", error);
-            }
-        };
-        muteSynth.setButtonText("Couper synthe");
-        muteSynth.setTooltip(
-            "Laisse jouer les boucles et le sequenceur, libere le calcul des voix du synthe. Les nouvelles notes sont ignorees jusqu'a reactivation.");
-        muteSynthAttachment = std::make_unique<State::ButtonAttachment>(p.state, "synth_mute", muteSynth);
-        bounceStatus.setFont(juce::Font{juce::FontOptions{10.f}});
-        startTimerHz(15);
-        timerCallback();
+    explicit ChainBar(ModularProcessor& p) : processor(p) {
+        setComponentID("chain_bar");
+        startTimerHz(6);
     }
-    juce::Component& headerComponent() { return header; }
-    void layoutHeader() {
-        import.setBounds(228, 12, 120, 25);
-        sourceChoice.setBounds(356, 12, 210, 25);
-        category.setBounds(584, 12, 170, 25);
-        load.setBounds(762, 12, 155, 25);
-        save.setBounds(925, 12, 82, 25);
-        bounceButton.setBounds(584, 48, 174, 25);
-        bounceLength.setBounds(766, 48, 100, 25);
-        muteSynth.setBounds(874, 48, 126, 25);
-        bounceStatus.setBounds(584, 78, 416, 18);
-        loop.setBounds(228, 48, 128, 25);
-        stereo.setBounds(368, 48, 144, 25);
-        morph->setBounds(228, 40, knobWidth, knobHeight);
-        oscLabel.setBounds(306, 50, 200, 25);
-        oscDetails.setBounds(516, 48, 42, 25);
-        source.setBounds(lastSourceMode == 1 ? 306 : 228, 98, lastSourceMode == 1 ? 700 : 760, 22);
-        for (int i = 0; i < 5; ++i)
-            globals[size_t(i)]->setBounds(1016 + i * knobWidth, 40, knobWidth, knobHeight);
-        loopGain.setBounds(1390, 40, knobWidth, knobHeight);
-        budget.setBounds(1480, 52, 392, 74);
+    std::function<void(int)> onSelect;
+    void paint(juce::Graphics& g) override {
+        g.setColour(juce::Colour(0xffe33d49));
+        g.setFont(juce::Font{juce::FontOptions{11.f, juce::Font::bold}});
+        g.drawText("RACK", 0, 0, 44, getHeight(), juce::Justification::centredLeft);
+        auto chain = processor.rackChain();
+        g.setFont(10);
+        for (int i = 0; i < ModularProcessor::slotCount; ++i) {
+            const int type = processor.moduleType(chain[size_t(i)]);
+            auto r = labelArea(i).toFloat().reduced(.5f);
+            g.setColour(juce::Colour(type == Module::Empty ? 0xff55494e : 0xffe33d49));
+            g.drawRoundedRectangle(r, 3, 1);
+            g.setColour(juce::Colour(type == Module::Empty ? 0xff8a7f82 : 0xffded6c7));
+            auto name = type == Module::Empty ? juce::String("libre") : modular_screens::moduleNames()[type];
+            g.drawFittedText(juce::String::charToString(juce::juce_wchar('A' + i)) + " " + name,
+                             r.reduced(4, 0).toNearestInt(), juce::Justification::centredLeft, 1, .8f);
+        }
+        g.setColour(juce::Colour(0xffa59992));
+        g.drawText(juce::CharPointer_UTF8("10 emplacements \xc2\xb7 d\xc3\xa9"
+                                          "filement"),
+                   getWidth() - 160, 0, 160, getHeight(), juce::Justification::centredRight);
     }
-    void resized() override {
-        for (int i = 0; i < 8; ++i)
-            slots[size_t(i)]->setBounds(8 + (i % 2) * 596, (i / 2) * 168, 588, 160);
-        sequence.setBounds(8, 676, 1184, 96);
-        layoutHeader();
+    void mouseDown(const juce::MouseEvent& e) override {
+        for (int i = 0; i < ModularProcessor::slotCount; ++i)
+            if (labelArea(i).contains(e.getPosition()) && onSelect)
+                onSelect(i);
     }
 
 private:
     ModularProcessor& processor;
-    VoiceBudgetStrip budget;
-    SimpleSequenceStrip sequence;
-    ParamKnob loopGain;
-    ControlsHeader header;
-    std::array<std::unique_ptr<RackSlot>, 8> slots;
-    std::array<std::unique_ptr<ParamKnob>, 5> globals;
-    juce::Label source;
-    juce::ComboBox category, sourceChoice, bounceLength;
-    juce::TextButton bounceButton;
-    juce::ToggleButton muteSynth;
-    juce::Label bounceStatus;
-    std::unique_ptr<State::ButtonAttachment> muteSynthAttachment;
-    bool sourceRebinding = false;
-    juce::TextButton import, load, save, oscDetails;
-    juce::Label oscLabel;
-    std::unique_ptr<ParamKnob> morph;
-    int lastSourceMode = -99;
-    juce::ToggleButton sample, loop, fm, stereo;
-    std::unique_ptr<State::ButtonAttachment> sampleAttachment, loopAttachment, fmAttachment, stereoAttachment;
-    std::unique_ptr<juce::FileChooser> chooser;
-    int order = -1;
-    void timerCallback() override {
-        bounceButton.setButtonText(processor.bounceBusy() ? "Annuler bounce" : "Bounce -> piste vide");
-        bounceLength.setEnabled(!processor.bounceBusy());
-        bounceStatus.setText(processor.bounceMessage(), juce::dontSendNotification);
-        bounceStatus.setTooltip(processor.bounceMessage());
-        sourceRebinding = true;
-        const int mode = int(processor.state.getRawParameterValue("source_mode")->load());
-        sourceChoice.setSelectedId(mode >= 0 ? mode + 1 : 0, juce::dontSendNotification);
-        morph->setVisible(mode == 1);
-        oscLabel.setVisible(mode == 1);
-        oscDetails.setVisible(mode == 1);
-        loop.setVisible(mode != 1);
-        stereo.setVisible(mode != 1);
-        const double position = processor.state.getRawParameterValue("osc_morph")->load() * 3;
-        const char* names[] = {"Sinus", "Triangle", "Dent de scie", "Carre"};
-        const int frame = juce::jlimit(0, 2, int(position));
-        oscLabel.setText(juce::String(names[frame]) + "  <->  " + names[frame + 1] + " / " +
-                             juce::String((position - frame) * 100, 0) + " %",
-                         juce::dontSendNotification);
-        source.setText(
-            mode == 1 ? "Oscillateur unique : balayage continu / hauteur commandee par les notes"
-            : mode < 0
-                ? "Ancien preset : source conservee en compatibilite. Choisir WAV ou oscillateur pour changer."
-                : processor.sampleLabel(),
-            juce::dontSendNotification);
-        for (int i = 2; i < 5; ++i)
-            globals[size_t(i)]->setEnabled(
-                !(mode < 0 && processor.state.getRawParameterValue("tone_source")->load() > .5f));
-        sourceRebinding = false;
-        if (lastSourceMode != mode) {
-            lastSourceMode = mode;
-            resized();
-        }
-        int next = processor.rackOrderIndex();
-        if (next != order) {
-            order = next;
-            auto ids = anks::rackOrders()[size_t(order)];
-            for (size_t i = 0; i < 8; ++i)
-                slots[i]->bind(ids[i]);
-        }
+    juce::Rectangle<int> labelArea(int i) const {
+        const int width = (getWidth() - 44 - 168) / ModularProcessor::slotCount;
+        return {44 + i * width, 1, width - 4, getHeight() - 2};
     }
-
-    void choose(bool audio, bool saving) {
-        int kind = category.getSelectedId(), pos = juce::jlimit(0, 7, kind - 3);
-        int identity = anks::rackOrders()[size_t(processor.rackOrderIndex())][size_t(pos)];
-        juce::String ext = audio       ? "*.wav;*.aif;*.aiff"
-                           : kind == 1 ? "*.anksres"
-                           : kind == 2 ? "*.ankschain"
-                                       : "*.anksmod";
-        chooser = std::make_unique<juce::FileChooser>(audio    ? "Importer un son"
-                                                      : saving ? "Sauver le preset"
-                                                               : "Charger le preset",
-                                                      juce::File{}, ext);
-        juce::Component::SafePointer<RackPage> safe(this);
-        int flags = (saving ? juce::FileBrowserComponent::saveMode : juce::FileBrowserComponent::openMode) |
-                    juce::FileBrowserComponent::canSelectFiles;
-        if (saving)
-            flags |= juce::FileBrowserComponent::warnAboutOverwriting;
-        chooser->launchAsync(flags, [safe, audio, saving, kind, identity](const juce::FileChooser& c) {
-            if (!safe || c.getResult() == juce::File{})
-                return;
-            auto f = c.getResult();
-            juce::String suffix = kind == 1 ? "anksres" : kind == 2 ? "ankschain" : "anksmod";
-            if (saving && !f.hasFileExtension(suffix)) {
-                juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon, "Preset",
-                                                       "Ajouter ." + suffix + " au nom du fichier.");
-                return;
-            }
-            bool ok;
-            if (audio)
-                ok = safe->processor.loadSample(f).isEmpty();
-            else if (kind == 1)
-                ok = saving ? safe->processor.savePreset(f) : safe->processor.loadPreset(f);
-            else
-                ok = saving ? safe->processor.saveRecipe(f, kind >= 3, identity)
-                            : safe->processor.loadRecipe(f, kind >= 3, identity);
-            if (!ok)
-                juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon, "Fichier",
-                                                       "Lecture ou ecriture impossible.");
-        });
+    void timerCallback() override {
+        if (isShowing())
+            repaint();
     }
 };
+// Zone principale du rack (1.13.0) : barre Chaine, 10 emplacements qui defilent (5 rangees de 2),
+// sequenceur fixe en bas.
+class RackPage final : public juce::Component, private juce::Timer {
+public:
+    static constexpr int slotWidth = 532, slotHeight = 156, gap = 8;
+    RackPage(ModularProcessor& p) : processor(p), chainBar(p), sequence(p) {
+        setComponentID("rack_page");
+        addAndMakeVisible(chainBar);
+        addAndMakeVisible(view);
+        addAndMakeVisible(sequence);
+        view.setComponentID("rack_scroll");
+        view.setViewedComponent(&content, false);
+        view.setScrollBarsShown(true, false);
+        view.setScrollBarThickness(8);
+        content.setComponentID("rack_content");
+        for (int i = 0; i < ModularProcessor::slotCount; ++i) {
+            slots[size_t(i)] = std::make_unique<RackSlot>(p, i);
+            content.addAndMakeVisible(*slots[size_t(i)]);
+        }
+        chainBar.onSelect = [this](int position) {
+            showSlot(position);
+        };
+        startTimerHz(15);
+        timerCallback();
+    }
+    void showSlot(int position) {
+        view.setViewPosition(0, juce::jmax(0, (position / 2) * (slotHeight + gap) - gap));
+    }
+    void resized() override {
+        chainBar.setBounds(0, 0, getWidth(), 22);
+        view.setBounds(0, 30, getWidth(), 550);
+        const int rows = (ModularProcessor::slotCount + 1) / 2;
+        content.setSize(2 * slotWidth + gap, rows * slotHeight + (rows - 1) * gap);
+        for (int i = 0; i < ModularProcessor::slotCount; ++i)
+            slots[size_t(i)]->setBounds((i % 2) * (slotWidth + gap), (i / 2) * (slotHeight + gap), slotWidth,
+                                        slotHeight);
+        sequence.setBounds(0, getHeight() - 110, getWidth(), 110);
+    }
+
+private:
+    ModularProcessor& processor;
+    ChainBar chainBar;
+    juce::Viewport view;
+    juce::Component content;
+    SimpleSequenceStrip sequence;
+    std::array<std::unique_ptr<RackSlot>, anks::rackSlotCount> slots;
+    std::array<int, anks::rackSlotCount> order{};
+    bool bound = false;
+    void timerCallback() override {
+        auto next = processor.rackChain();
+        if (bound && next == order)
+            return;
+        order = next;
+        bound = true;
+        for (size_t i = 0; i < slots.size(); ++i)
+            slots[i]->bind(order[i]);
+    }
+};
+// Fenetre principale (1.13.0) : plan cote de reference 1720 x 900, mis a l'echelle de la fenetre.
 class RackEditor final : public juce::AudioProcessorEditor,
                          public juce::DragAndDropContainer,
                          private juce::Timer {
 public:
-    RackEditor(ModularProcessor& p) : AudioProcessorEditor(p), processor(p), rack(p), loops(p), macros(p) {
+    static constexpr int designWidth = 1720, designHeight = 900;
+    RackEditor(ModularProcessor& p)
+        : AudioProcessorEditor(p), processor(p), brand(p), files(p), engineScreen(p), voice(p), rack(p),
+          loops(p), macros(p) {
         setResizable(true, true);
         setLookAndFeel(&theme);
-        auto initial = modular_ui::initialEditorSize(displayWorkArea());
+        zoom = modular_ui::savedZoom();
+        auto initial = modular_ui::initialEditorSize(displayWorkArea(), zoom);
         setResizeLimits(juce::jmin(480, initial.x), juce::jmin(360, initial.y), 10000, 10000);
         addAndMakeVisible(canvas);
         canvas.setComponentID("rack_canvas");
-        canvas.addAndMakeVisible(rack);
-        canvas.addAndMakeVisible(rack.headerComponent());
-        canvas.addAndMakeVisible(loops);
-        canvas.addAndMakeVisible(macros);
-        rack.headerComponent().addAndMakeVisible(performance);
-        performance.setFont(juce::Font{juce::FontOptions{11.f}});
-        performance.setTooltip(
-            "Temps de calcul du bloc par rapport au temps disponible. Pic conserve depuis la preparation audio. Retards = blocs au-dessus du budget, pas un compteur de pertes du pilote.");
-        rack.headerComponent().addAndMakeVisible(convert);
-        convert.setButtonText("Migrer ce preset vers le rack");
-        convert.setTooltip("Remplace les huit instances par les reglages du moteur classique.");
-        convert.onClick = [this] {
-            processor.convertLegacy();
+        for (auto* c :
+             std::array<juce::Component*, 7>{{&brand, &files, &engineScreen, &voice, &rack, &loops, &macros}})
+            canvas.addAndMakeVisible(*c);
+        brand.zoom.setSelectedId(zoom >= 150 ? 3 : zoom >= 125 ? 2 : 1, juce::dontSendNotification);
+        brand.zoom.onChange = [this] {
+            applyZoom(brand.zoom.getSelectedId() == 3 ? 150 : brand.zoom.getSelectedId() == 2 ? 125 : 100);
         };
         setSize(initial.x, initial.y);
         timerCallback();
@@ -1464,65 +1299,19 @@ public:
                 return p->getParameterIndex();
         return -1;
     }
-    void paint(juce::Graphics& g) override {
-        g.fillAll(juce::Colour(0xff111114));
-        juce::Graphics::ScopedSaveState state(g);
-        g.addTransform(canvas.getTransform());
-        // Static etched traces: no animation and no audio-thread work.
-        for (int i = 0; i < 16; ++i) {
-            float x = float(260 + i * 47), y = float(8 + (i % 4) * 8);
-            juce::Path trace;
-            trace.startNewSubPath(x, 0);
-            trace.lineTo(x, y);
-            trace.lineTo(x + 12, y + 12);
-            trace.lineTo(x + 47, y + 12);
-            g.setColour(juce::Colour(0xffe33d49).withAlpha(.07f));
-            g.strokePath(trace, juce::PathStrokeType(.7f));
-            g.drawEllipse(x + 45, y + 10, 4, 4, .7f);
-        }
-        juce::Path mark;
-        mark.startNewSubPath(14, 38);
-        mark.lineTo(29, 6);
-        mark.lineTo(36, 6);
-        mark.lineTo(23, 38);
-        mark.closeSubPath();
-        mark.startNewSubPath(32, 38);
-        mark.lineTo(44, 12);
-        mark.lineTo(58, 38);
-        mark.lineTo(49, 38);
-        mark.lineTo(44, 27);
-        mark.lineTo(40, 38);
-        mark.closeSubPath();
-        g.setColour(juce::Colour(0xffe33d49));
-        mark.applyTransform(juce::AffineTransform::translation(14, 18));
-        g.fillPath(mark);
-        g.setColour(juce::Colour(0xffded6c7));
-        g.setFont(juce::Font{juce::FontOptions{25.f, juce::Font::bold}});
-        g.drawText("MODULAR", 84, 20, 150, 30, juce::Justification::centredLeft);
-        g.setColour(juce::Colour(0xffa59992));
-        g.setFont(8);
-        g.drawText("ANKS  /  1.12.3", 86, 50, 142, 14, juce::Justification::centredLeft);
-        g.setColour(juce::Colour(0xffd7b75d));
-        g.setFont(12);
-        g.drawText(meter > 1e-5 ? juce::String(20 * std::log10(meter), 1) + " dBFS" : "silence", 1780, 20,
-                   112, 28, juce::Justification::centredRight);
-        g.setColour(juce::Colour(0xff433137));
-    }
+    void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff111114)); }
     void resized() override {
-        constexpr int designWidth = 1920, designHeight = 968;
         canvas.setBounds(0, 0, designWidth, designHeight);
-        rack.setBounds(360, 172, 1200, 772);
-        rack.headerComponent().setBounds(12, 12, 1896, 148);
-        rack.layoutHeader();
-        loops.setBounds(12, 172, 344, 772);
-        macros.setBounds(1564, 172, 344, 772);
-        performance.setBounds(1188, 10, 540, 28);
-        convert.setBounds(1188, 10, 360, 25);
-        float availableHeight = float(juce::jmax(1, getHeight()));
-        float scale =
-            std::min({1.f, float(juce::jmax(1, getWidth())) / designWidth, availableHeight / designHeight});
-        float x = (getWidth() - designWidth * scale) * .5f,
-              y = (availableHeight - designHeight * scale) * .5f;
+        brand.setBounds(10, 10, 300, 170);
+        files.setBounds(320, 10, 535, 170);
+        engineScreen.setBounds(865, 10, 535, 170);
+        voice.setBounds(1410, 10, 300, 170);
+        loops.setBounds(10, 190, 300, 700);
+        rack.setBounds(320, 190, 1080, 700);
+        macros.setBounds(1410, 190, 300, 700);
+        float scale = std::min({zoom / 100.f, float(juce::jmax(1, getWidth())) / designWidth,
+                                float(juce::jmax(1, getHeight())) / designHeight});
+        float x = (getWidth() - designWidth * scale) * .5f, y = (getHeight() - designHeight * scale) * .5f;
         canvas.setTransform(juce::AffineTransform::scale(scale).translated(x, y));
         repaint();
     }
@@ -1531,14 +1320,24 @@ private:
     KnobLook theme;
     ModularProcessor& processor;
     juce::Component canvas;
+    modular_screens::BrandCase brand;
+    modular_screens::FilesCase files;
+    modular_screens::EngineCase engineScreen;
+    modular_screens::VoiceCase voice;
     RackPage rack;
     LoopsPanel loops;
     MacrosPanel macros;
-    juce::TextButton convert;
-    juce::Label performance;
-    float meter = 0;
+    int zoom = 100;
     juce::Component::SafePointer<juce::DocumentWindow> configuredFrame;
     juce::Rectangle<int> lastWorkArea;
+    void applyZoom(int next) {
+        zoom = next;
+        modular_ui::saveZoom(zoom);
+        auto size =
+            modular_ui::initialEditorSize(lastWorkArea.isEmpty() ? displayWorkArea() : lastWorkArea, zoom);
+        setSize(size.x, size.y);
+        resized();
+    }
     static juce::Rectangle<int> displayWorkArea() {
         if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
             return d->userArea;
@@ -1558,7 +1357,7 @@ private:
         auto area = d ? d->userArea : displayWorkArea();
         if (area != lastWorkArea) {
             lastWorkArea = area;
-            auto initial = modular_ui::initialEditorSize(area);
+            auto initial = modular_ui::initialEditorSize(area, zoom);
             setResizeLimits(juce::jmin(480, initial.x), juce::jmin(360, initial.y), 10000, 10000);
         }
         if (!window->isFullScreen() && !window->isMinimised() &&
@@ -1568,16 +1367,5 @@ private:
                 window->setBoundsConstrained(fitted);
         }
     }
-    void timerCallback() override {
-        fitStandalone();
-        bool active = processor.state.getRawParameterValue("rack_on")->load() > .5f;
-        convert.setVisible(!active);
-        performance.setVisible(active);
-        performance.setText("Audio " + juce::String(processor.audioLoad.load() * 100, 0) + " % | pic " +
-                                juce::String(processor.audioLoadPeak.load() * 100, 0) + " % | retards " +
-                                juce::String(juce::int64(processor.lateCallbacks.load())),
-                            juce::dontSendNotification);
-        meter = std::max(processor.meterPeak.exchange(0), meter * .85f);
-        repaint(getLocalArea(&canvas, juce::Rectangle<int>(12, 12, 1896, 40)));
-    }
+    void timerCallback() override { fitStandalone(); }
 };

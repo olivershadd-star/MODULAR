@@ -300,6 +300,23 @@ void checkV17ParameterIndices(ModularProcessor& p) {
             expect(pre + f.id);
     }
     expect("line_choke");
+    // 1.13.0 : emplacements I et J, tous leurs reglages en fin de liste.
+    for (int i = 9; i <= 10; ++i) {
+        auto pre = "m" + juce::String(i) + "_";
+        expect(pre + "type");
+        for (const auto& f : anks::rackFields)
+            expect(pre + f.id);
+        for (auto id : {"kind", "surge_kind", "light_kind"})
+            expect(pre + id);
+        for (const auto& f : anks::lightFields)
+            expect(pre + f.id);
+        for (auto id : {"fx_kind", "aw_a_kind", "aw_b_kind", "aw_a_on", "aw_b_on", "aw_reverse", "aw_a1",
+                        "aw_a2", "aw_a3", "aw_a4", "aw_a5", "aw_b1", "aw_b2", "aw_b3", "aw_b4", "aw_b5"})
+            expect(pre + id);
+        expect(pre + "life_kind");
+        for (const auto& f : anks::lifeFields)
+            expect(pre + f.id);
+    }
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
@@ -376,6 +393,44 @@ void checkLifeModules() {
     }
     check(std::isfinite(energy), "life modules audio");
 }
+// 1.13.0 : 10 emplacements ; I et J se deplacent, l'ordre est garde par le projet et les recettes.
+void checkTenSlots() {
+    auto p = std::make_unique<ModularProcessor>();
+    auto q = std::make_unique<ModularProcessor>();
+    check(ModularProcessor::slotCount == 10 && p->rackChain()[8] == 8 && p->rackChain()[9] == 9,
+          "I and J missing from the rack order");
+    p->setModuleType(9, Module::Kick);
+    check(p->moduleType(9) == Module::Kick, "slot J cannot hold a module");
+    p->swapRackSlots(0, 9);
+    check(p->rackChain()[0] == 9 && p->rackChain()[9] == 0, "J did not move to the front");
+    juce::MemoryBlock state;
+    p->getStateInformation(state);
+    q->setStateInformation(state.getData(), int(state.getSize()));
+    check(q->rackChain() == p->rackChain() && q->moduleType(9) == Module::Kick, "10-slot order not restored");
+    auto recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                      .getNonexistentChildFile("modular-ten", ".ankschain");
+    auto r = std::make_unique<ModularProcessor>();
+    check(p->saveRecipe(recipe, false) && r->loadRecipe(recipe, false) && r->rackChain() == p->rackChain() &&
+              r->moduleType(9) == Module::Kick,
+          "10-slot chain recipe");
+    // Une chaine 1.12 (schema 12, sans I ni J ni ordre) se charge avec I et J vides en fin de chaine.
+    auto xml = juce::XmlDocument::parse(recipe);
+    xml->setAttribute("schema", 12);
+    xml->removeAttribute("chain");
+    for (auto* e = xml->getFirstChildElement(); e;) {
+        auto* next = e->getNextElement();
+        auto id = e->getStringAttribute("id");
+        if (id.startsWith("m9_") || id.startsWith("m10_"))
+            xml->removeChildElement(e, true);
+        e = next;
+    }
+    check(recipe.replaceWithText(xml->toString()) && r->loadRecipe(recipe, false) &&
+              r->moduleType(9) == Module::Empty && r->rackChain()[9] == 9,
+          "old chain recipe without I and J");
+    recipe.deleteFile();
+    p->setRackOrder(0);
+    check(p->rackChain()[0] == 0 && p->rackChain()[9] == 9, "old order did not reset the 10-slot chain");
+}
 // 1.12.3 : KICK se choisit, se sauvegarde, se pilote par macro et sonne sans source.
 void checkKickModule() {
     auto p = std::make_unique<ModularProcessor>();
@@ -439,6 +494,20 @@ void strip18(juce::XmlElement& xml) {
         e = next;
     }
 }
+// 1.13.0 : un reglage range dans une page d'ecran du bandeau (ex. « Stereo WAV » dans Fichiers).
+bool screenRow(juce::Component& editor, const juce::String& box, const juce::String& name) {
+    auto* screen = dynamic_cast<modular_screens::ScreenCase*>(findAny(editor, box));
+    if (!screen)
+        return false;
+    const int start = screen->screen.currentPage();
+    for (int n = 0; n < 8; ++n) {
+        screen->screen.showPage(start + n);
+        for (auto& row : screen->screen.current().rows)
+            if (row.name == name)
+                return true;
+    }
+    return false;
+}
 void checkWindowLayout(ModularProcessor& p, bool extra = false, bool surge = false) {
     for (auto area : {juce::Rectangle<int>{0, 0, 1366, 728}, juce::Rectangle<int>{0, 0, 1920, 1040},
                       juce::Rectangle<int>{-1280, 100, 1280, 680}, juce::Rectangle<int>{1920, 0, 1024, 560},
@@ -483,52 +552,55 @@ void checkWindowLayout(ModularProcessor& p, bool extra = false, bool surge = fal
         check(canvas && page, "single-page controls missing");
         auto* left = findAny(*editor, "loops_panel");
         auto* right = findAny(*editor, "macros_panel");
-        auto* header = findAny(*editor, "main_controls_header");
         auto* strip = findAny(*editor, "simple_sequence_strip");
-        auto* first = findAny(*editor, "module_slot_0");
-        check(left && right && header && strip && first, "geometric regions missing");
-        auto a = canvas->getLocalArea(first, first->getLocalBounds()),
-             b = canvas->getLocalArea(strip, strip->getLocalBounds());
-        check(left->getY() == a.getY() && right->getY() == a.getY() && left->getBottom() == b.getBottom() &&
-                  right->getBottom() == b.getBottom(),
-              "side panels not aligned to modules and sequence");
-        check(header->getX() == left->getX() && header->getRight() == right->getRight() &&
-                  header->getBottom() < a.getY(),
-              "global header not aligned");
+        auto* chain = findAny(*editor, "chain_bar");
+        auto* scroll = findAny(*editor, "rack_scroll");
+        check(left && right && strip && chain && scroll, "geometric regions missing");
+        // 1.13.0 : plan cote, 4 cases du bandeau alignees sur les 4 colonnes.
+        const char* cases[] = {"brand_case", "files_case", "engine_case", "voice_case"};
+        juce::Component* columns[] = {left, page, page, right};
+        const int caseX[] = {10, 320, 865, 1410}, caseW[] = {300, 535, 535, 300};
+        for (int c = 0; c < 4; ++c) {
+            auto* box = findAny(*editor, cases[c]);
+            check(box && box->getBounds() == juce::Rectangle<int>(caseX[c], 10, caseW[c], 170),
+                  "header case off the dimensioned plan");
+            check(box->getX() >= columns[c]->getX() && box->getRight() <= columns[c]->getRight(),
+                  "header case not above its column");
+            checkSiblings(*box);
+        }
+        check(left->getBounds() == juce::Rectangle<int>(10, 190, 300, 700) &&
+                  page->getBounds() == juce::Rectangle<int>(320, 190, 1080, 700) &&
+                  right->getBounds() == juce::Rectangle<int>(1410, 190, 300, 700),
+              "main columns off the dimensioned plan");
+        auto b = canvas->getLocalArea(strip, strip->getLocalBounds());
+        check(b.getBottom() == 890 && b.getHeight() == 110 && !scroll->isParentOf(strip),
+              "sequence not fixed under the rack");
+        check(!scroll->isParentOf(chain), "chain bar scrolls with the rack");
         auto* gain = findControl(*editor, "loop_level");
-        check(gain && header->isParentOf(gain), "loop level not in global header");
-        check(findAny(*header, "bounce_to_loop") && findAny(*header, "bounce_measures") &&
-                  findAny(*header, "synth_mute"),
-              "bounce controls missing");
-        checkSiblings(*header);
+        check(gain && left->isParentOf(gain), "loop level not in the loops column");
+        check(findAny(*editor, "import_wav") && findAny(*editor, "interface_zoom"),
+              "header commands missing");
         checkSiblings(*left);
         checkSiblings(*right);
+        checkSiblings(*page);
         for (int c = 0; c < right->getNumChildComponents(); ++c)
             if (auto* card = dynamic_cast<MacroCard*>(right->getChildComponent(c)))
                 checkSiblings(*card);
-        check(!findAny(*editor, "workspace_scroll"), "workspace still scrolls");
         auto canvasArea = editor->getLocalArea(canvas, canvas->getLocalBounds().toFloat());
         check(juce::Rectangle<float>(0, 0, float(size.x), float(size.y)).expanded(.01f).contains(canvasArea),
               "single page outside window");
         juce::Rectangle<int> reference;
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < ModularProcessor::slotCount; ++i) {
             auto* slot = findAny(*editor, "module_slot_" + juce::String(i));
             check(slot, "module missing");
             if (i == 0)
                 reference = slot->getLocalBounds();
             else
                 check(slot->getLocalBounds() == reference, "module frames differ in size");
-            check(editor->getLocalBounds().toFloat().contains(
-                      editor->getLocalArea(slot, slot->getLocalBounds().toFloat())),
-                  "module clipped");
+            check(slot->getParentComponent()->getLocalBounds().contains(slot->getBounds()), "module clipped");
             checkSiblings(*slot);
         }
-        auto* budget = findAny(*editor, "voice_budget_strip");
-        check(budget && editor->getLocalBounds().toFloat().contains(
-                            editor->getLocalArea(budget, budget->getLocalBounds().toFloat())),
-              "voice budget clipped");
-        checkSiblings(*page);
-        checkSiblings(*budget);
+        check(reference.getWidth() == 532 && reference.getHeight() == 156, "module size off the plan");
         for (int i = 1; i <= 8; ++i) {
             auto prefix = "m" + juce::String(i) + "_";
             auto* mix = findControl(*editor, prefix + "mix");
@@ -536,7 +608,7 @@ void checkWindowLayout(ModularProcessor& p, bool extra = false, bool surge = fal
             check(mix && level, "common mix/output missing");
             auto* mixKnob = mix->getParentComponent();
             auto* levelKnob = level->getParentComponent();
-            check(mixKnob->getX() == 14 + 6 * knobWidth && levelKnob->getX() == 14 + 7 * knobWidth,
+            check(mixKnob->getX() == RackSlot::slotKnobX(6) && levelKnob->getX() == RackSlot::slotKnobX(7),
                   "mix/output positions not uniform");
             if (int(get(p, (prefix + "type").toRawUTF8())) == 13) {
                 auto* frequency = dynamic_cast<juce::Slider*>(findControl(*editor, prefix + "fx_frequency"));
@@ -547,8 +619,10 @@ void checkWindowLayout(ModularProcessor& p, bool extra = false, bool surge = fal
             for (int i = 0; i < parent.getNumChildComponents(); ++i) {
                 auto* c = parent.getChildComponent(i);
                 if (auto* k = dynamic_cast<ParamKnob*>(c)) {
+                    const bool rack = dynamic_cast<RackSlot*>(&parent) != nullptr;
                     if (k->isVisible())
-                        check(k->getWidth() == knobWidth && k->getHeight() == knobHeight,
+                        check(k->getWidth() == (rack ? RackSlot::slotKnobWidth : knobWidth) &&
+                                  k->getHeight() == (rack ? RackSlot::slotKnobHeight : knobHeight),
                               "rotary controls differ in size");
                 } else
                     checkKnobs(*c);
@@ -643,7 +717,7 @@ void checkV18State(ModularProcessor& p, ModularProcessor& q) {
     check(p.saveRecipe(recipe, true, 0), "V2 granular recipe save");
     {
         auto saved = juce::XmlDocument::parse(recipe);
-        check(saved && saved->getIntAttribute("schema") == 12, "recipe schema is not 12");
+        check(saved && saved->getIntAttribute("schema") == 13, "recipe schema is not 13");
     }
     check(q.loadRecipe(recipe, true, 7) && q.moduleType(7) == 4 && get(q, "m8_grain_mode") == 3 &&
               get(q, "m8_grain_freeze") == 1 && std::abs(get(q, "m8_grain_scan") + .7f) < .0011,
@@ -787,7 +861,7 @@ void checkV18Editor(ModularProcessor& p) {
         auto* modeChoice = dynamic_cast<juce::ComboBox*>(findAny(*editor, "m1_grain_mode"));
         check(modeChoice && modeChoice->getNumItems() == 4 && modeChoice->getSelectedId() == mode + 1,
               "granular mode selector missing or unbound");
-        check(findAny(*editor, "source_stereo"), "WAV stereo source command missing");
+        check(screenRow(*editor, "files_case", "Stereo WAV"), "WAV stereo source command missing");
         for (auto id : {"grain_size", "density", "position", "scatter", "pitch", "mix", "level"})
             check(findControl(*editor, "m1_" + juce::String(id)), "granular main command missing");
         check(findControl(*editor, mode == 0 ? "m1_grain_softness" : "m1_grain_width"),
@@ -843,11 +917,15 @@ void checkNewCatalog(ModularProcessor& p, ModularProcessor& q) {
     set(p, "m4_ef_target", 0);
     {
         std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-        auto* source = dynamic_cast<juce::ComboBox*>(findAny(*editor, "source_choice"));
-        check(source && source->getNumItems() == 2 && source->getSelectedId() == 2,
+        // 1.13.0 : la source se choisit dans l'ecran Fichiers (page Importer) ; l'oscillateur a sa page.
+        auto* files = dynamic_cast<modular_screens::FilesCase*>(findAny(*editor, "files_case"));
+        check(files != nullptr, "files screen missing");
+        files->screen.showPage(0);
+        check(files->screen.current().rows[2].value() == "Oscillateur",
               "source is not the exclusive WAV/morph pair");
-        auto* morph = findControl(*editor, "osc_morph");
-        check(morph && morph->isShowing() == editor->isShowing(), "morph command missing");
+        files->screen.showPage(1);
+        check(files->screen.current().tab == "Oscill" && files->screen.current().rows[0].name == "Forme",
+              "morph command missing");
         for (int i = 0; i < 4; ++i) {
             auto* slot = findAny(*editor, "module_slot_" + juce::String(i));
             check(slot, "new module panel missing");
@@ -856,7 +934,8 @@ void checkNewCatalog(ModularProcessor& p, ModularProcessor& q) {
                 if (auto* k = dynamic_cast<ParamKnob*>(slot->getChildComponent(n)))
                     if (k->isVisible()) {
                         ++visible;
-                        check(k->getWidth() == knobWidth && k->getHeight() == knobHeight,
+                        check(k->getWidth() == RackSlot::slotKnobWidth &&
+                                  k->getHeight() == RackSlot::slotKnobHeight,
                               "new knobs have inconsistent size");
                     }
             check(visible == 8, "new module lacks eight main controls");
@@ -1070,11 +1149,13 @@ void checkTone(ModularProcessor& p, ModularProcessor& q) {
           "TONE state audio/budget failed");
     {
         std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-        auto* source = dynamic_cast<juce::ComboBox*>(findAny(*editor, "source_choice"));
-        check(source && source->getNumItems() == 2 && source->getSelectedId() == 0 &&
-                  !findAny(*editor, "tone_preset"),
+        auto* files = dynamic_cast<modular_screens::FilesCase*>(findAny(*editor, "files_case"));
+        check(files != nullptr, "files screen missing");
+        files->screen.showPage(0);
+        files->screen.selectRow(2);
+        check(files->screen.current().rows[2].value() == "Ancienne" && !findAny(*editor, "tone_preset"),
               "legacy source exposed as a third new source");
-        source->setSelectedId(1, juce::sendNotificationSync);
+        files->screen.ok();
         check(get(p, "source_mode") == 0, "WAV source choice failed");
     }
 
@@ -1157,7 +1238,7 @@ void checkPerformanceWorkspace(ModularProcessor& p, ModularProcessor& q) {
         auto* strip = findAny(*editor, "simple_sequence_strip");
         auto* canvas = findAny(*editor, "rack_canvas");
         auto rect = canvas->getLocalArea(strip, strip->getLocalBounds());
-        check(rect.getBottom() <= canvas->getHeight() - 20, "sequence lacks bottom margin");
+        check(rect.getBottom() <= canvas->getHeight() - 10, "sequence lacks bottom margin");
         MacroSettingsPanel macroSettings(p, 0);
         auto* cycle = dynamic_cast<juce::Slider*>(findControl(macroSettings, "macro_setting_3"));
         check(cycle && std::abs(cycle->getValue() - 1) < 1e-8,
@@ -1333,6 +1414,7 @@ int runTests() {
     checkV17ParameterIndices(*p);
     checkLifeModules();
     checkKickModule();
+    checkTenSlots();
     check(get(*p, "source_stereo") == 1 && get(*p, "m1_dsp_v2") == 1 && get(*p, "m1_grain_mode") == 1 &&
               get(*p, "m8_dsp_v2") == 1 && get(*p, "m8_grain_mode") == 1,
           "fresh instrument lost modern defaults");

@@ -38,7 +38,7 @@ public:
     MacroSettingsPanel(ModularProcessor& p, int i) : processor(p), index(i) {
         auto m = p.macroInfo(i).settings;
         module.addItem("Non assignee", 1);
-        for (int n = 0; n < 8; ++n)
+        for (int n = 0; n < ModularProcessor::slotCount; ++n)
             module.addItem("Instance " + juce::String(n + 1), n + 2);
         module.setSelectedId(m.module + 2);
         mode.addItemList(juce::StringArray{"Manuel / geste en boucle", "LFO"}, 1);
@@ -161,11 +161,11 @@ public:
         startTimerHz(15);
     }
     void resized() override {
-        knob.setBounds(8, 8, knobWidth, knobHeight);
-        details.setBounds(getWidth() - 32, 4, 24, 20);
-        record.setBounds(88, 28, getWidth() - 96, 22);
-        clear.setBounds(88, 54, getWidth() - 96, 22);
-        learn.setBounds(88, 80, getWidth() - 96, 22);
+        knob.setBounds(4, 8, knobWidth, knobHeight);
+        details.setBounds(getWidth() - 30, 4, 24, 20);
+        record.setBounds(78, 28, getWidth() - 84, 22);
+        clear.setBounds(78, 54, getWidth() - 84, 22);
+        learn.setBounds(78, 80, getWidth() - 84, 22);
         status.setBounds(6, 110, getWidth() - 12, 24);
     }
     void paint(juce::Graphics& g) override {
@@ -212,8 +212,10 @@ class MacrosPanel final : public juce::Component {
 
 public:
     void paint(juce::Graphics& g) override {
-        g.setColour(juce::Colour(0xff44353a));
-        g.drawRect(getLocalBounds());
+        g.setColour(juce::Colour(0xff17161a));
+        g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 8);
+        g.setColour(juce::Colour(0xff3d3036));
+        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 8, 1);
     }
     MacrosPanel(ModularProcessor& p) {
         setComponentID("macros_panel");
@@ -242,10 +244,15 @@ class LoopsPanel final : public juce::Component, private juce::Timer {
     std::array<juce::ComboBox, 6> measures;
     std::array<juce::Label, 6> measureLabels, bpms;
     bool updating = false;
+    ParamKnob gain;
+    static constexpr int top = 100;
 
 public:
-    LoopsPanel(ModularProcessor& p) : processor(p) {
+    LoopsPanel(ModularProcessor& p) : processor(p), gain(p) {
         setComponentID("loops_panel");
+        // 1.13.0 : Niveau boucles sous le titre de la colonne.
+        addAndMakeVisible(gain);
+        gain.bind("loop_level", "Niveau boucles");
         addAndMakeVisible(title);
         title.setText("BOUCLES / ACCOMPAGNEMENT", juce::dontSendNotification);
         addAndMakeVisible(hint);
@@ -304,21 +311,26 @@ public:
         startTimerHz(4);
     }
     void paint(juce::Graphics& g) override {
+        g.setColour(juce::Colour(0xff17161a));
+        g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 8);
+        g.setColour(juce::Colour(0xff3d3036));
+        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 8, 1);
         g.setColour(juce::Colour(0xff44353a));
-        g.drawRect(getLocalBounds());
-        int h = (getHeight() - 130) / 6;
+        int h = (getHeight() - top - 4) / 6 - 8;
         for (int i = 0; i < 6; ++i)
-            g.drawRect(4, 74 + i * (h + 8), getWidth() - 8, h);
+            g.drawRect(4, top + i * (h + 8), getWidth() - 8, h);
     }
     void resized() override {
-        title.setBounds(8, 6, getWidth() - 16, 28);
-        hint.setBounds(8, 36, getWidth() - 16, 28);
-        int h = (getHeight() - 130) / 6;
+        title.setBounds(8, 6, getWidth() - 96, 28);
+        hint.setBounds(8, 36, getWidth() - 96, 40);
+        hint.setJustificationType(juce::Justification::topLeft);
+        gain.setBounds(getWidth() - knobWidth - 8, 4, knobWidth, knobHeight);
+        int h = (getHeight() - top - 4) / 6 - 8;
         for (int i = 0; i < 6; ++i) {
-            int y = 78 + i * (h + 8);
-            load[i].setBounds(8, y + 8, 96, 24);
-            mute[i].setBounds(112, y + 8, 80, 24);
-            solo[i].setBounds(200, y + 8, 80, 24);
+            int y = top + i * (h + 8) - 4;
+            load[i].setBounds(8, y + 8, 88, 24);
+            mute[i].setBounds(102, y + 8, 72, 24);
+            solo[i].setBounds(178, y + 8, 72, 24);
             remove[i].setBounds(getWidth() - 40, y + 8, 24, 24);
             names[i].setBounds(8, y + 38, getWidth() - 16, 22);
             measureLabels[i].setBounds(8, y + 66, 70, 24);

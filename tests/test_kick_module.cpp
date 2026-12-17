@@ -139,12 +139,30 @@ static void testEngine() {
     check(peak(out, 14400, 19200) > 1e-3, "kick cut by a short gate");
     check(peak(out, 43200, 48000) < 1e-3, "kick voice rings forever");
 }
+// 1.13.0 : un module place dans l'emplacement J (le dixieme) sonne bien.
+static void testSlotJ() {
+    auto e = std::make_unique<anks::Engine>();
+    auto& p = e->parameters;
+    p.rack.enabled = true;
+    p.noSource = true;
+    p.rack.modules[9] = kick();
+    e->prepare(48000);
+    e->noteOn(60, 1, 1);
+    std::vector<double> out;
+    for (int n = 0; n < 4800; ++n) {
+        if (n % 128 == 0)
+            e->beginBlock();
+        out.push_back(e->next());
+    }
+    check(anks::rackSlotCount == 10 && peak(out, 0, 2400) > .2, "slot J does not play");
+}
 int main() {
     try {
         testPitchFalls();
         testLengthAndCurve();
         testBypassAndMix();
         testEngine();
+        testSlotJ();
         std::cout << "PASS: KICK (chute de hauteur, accord, longueur, courbe, OFF exact, Mix, moteur, "
                      "sans allocation).\n";
         return 0;

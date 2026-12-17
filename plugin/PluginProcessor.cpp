@@ -49,7 +49,7 @@ ModularProcessor::ModularProcessor()
     noSourcePointer = state.getRawParameterValue("source_none");
     rackOrder8 = state.getRawParameterValue("rack_order8");
     stereoPointer = state.getRawParameterValue("source_stereo");
-    for (size_t i = 0; i < 8; ++i) {
+    for (size_t i = 0; i < anks::rackSlotCount; ++i) {
         auto prefix = "m" + juce::String(int(i + 1)) + "_";
         rackTypes[i] = state.getRawParameterValue(prefix + "type");
         rackKinds[i] = state.getRawParameterValue(prefix + "kind");
@@ -61,7 +61,7 @@ ModularProcessor::ModularProcessor()
     const char* sourceIds[] = {"source_mode", "osc_morph", "osc_tune", "osc_phase"};
     for (size_t i = 0; i < 4; ++i)
         sourcePointers[i] = state.getRawParameterValue(sourceIds[i]);
-    for (size_t i = 0; i < 8; ++i) {
+    for (size_t i = 0; i < anks::rackSlotCount; ++i) {
         auto pre = "m" + juce::String(int(i + 1)) + "_";
         lightKinds[i] = state.getRawParameterValue(pre + "light_kind");
         for (size_t j = 0; j < anks::lightFields.size(); ++j)
@@ -76,9 +76,10 @@ ModularProcessor::ModularProcessor()
     toneEnabled = state.getRawParameterValue("tone_source");
     tonePresetPointer = state.getRawParameterValue("tone_preset");
     engine.setVoiceSources(toneBank.pointers());
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 8; ++i)
+        macroPointers[size_t(i)] = state.getRawParameterValue("macro" + juce::String(i + 1));
+    for (int i = 0; i < slotCount; ++i) {
         auto n = juce::String(i + 1);
-        macroPointers[i] = state.getRawParameterValue("macro" + n);
         const char* keys[] = {"fx_kind", "aw_a_kind", "aw_b_kind", "aw_a_on", "aw_b_on", "aw_reverse",
                               "aw_a1",   "aw_a2",     "aw_a3",     "aw_a4",   "aw_a5",   "aw_b1",
                               "aw_b2",   "aw_b3",     "aw_b4",     "aw_b5"};
@@ -116,7 +117,7 @@ void ModularProcessor::prepareToPlay(double sr, int) {
     updateLatency();
     toneBank.prepare(sr);
     engine.prepare(sr);
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < slotCount; ++i)
         if (moduleType(i) == Module::FxRack)
             fxPrepared[i] = true;
 }
@@ -347,7 +348,46 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
     }
     // 1.12.2 : mode Coupe du sequenceur (la note suivante coupe la source de la precedente).
     toggle("line_choke", "Sequence coupe la note precedente", false);
+    // 1.13.0 : emplacements I et J, tous leurs reglages en fin de liste.
+    for (int i = 8; i < slotCount; ++i)
+        addSlotParameters(l, i);
     return l;
+}
+// Tous les reglages d'un emplacement ajoute en 1.13.0 (I, J), memes noms et plages que A a H.
+void ModularProcessor::addSlotParameters(juce::AudioProcessorValueTreeState::ParameterLayout& l, int i) {
+    auto add = [&](const juce::String& id, const juce::String& name, float a, float b, float step, float def,
+                   float skew = 1) {
+        l.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{id, 1}, name, juce::NormalisableRange<float>(a, b, step, skew), def));
+    };
+    auto toggle = [&](const juce::String& id, const juce::String& name, bool def) {
+        l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id, 1}, name, def));
+    };
+    auto pre = "m" + juce::String(i + 1) + "_", title = "Instance " + juce::String(i + 1) + " ";
+    l.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{pre + "type", 1}, title + "module",
+        juce::StringArray{"Vide", "Double corps", "Filtre / EQ", "Saturation", "Granulaire", "Delay",
+                          "Chorus", "Decalage de frequence", "Freeze spectral", "Semi-modulaire", "Ring mod",
+                          "Bitcrusher", "Phaser", "Peigne / Comb"},
+        0));
+    for (const auto& f : anks::rackFields)
+        add(pre + f.id, title + f.label, f.min, f.max, f.step, f.initial, f.skew);
+    add(pre + "kind", title + "type etendu (-1 ancien)", -1, 15, 1, -1);
+    add(pre + "surge_kind", "Type Surge (-1 autre)", -1, 19, 1, -1);
+    add(pre + "light_kind", "Module leger (-1 autre)", -1, 23, 1, -1);
+    for (const auto& f : anks::lightFields)
+        add(pre + f.id, title + f.label, f.min, f.max, f.step, f.initial, f.skew);
+    add(pre + "fx_kind", "FX rack (-1 autre)", -1, 24, 1, -1);
+    add(pre + "aw_a_kind", "Effet A", 0, 8, 1, 0);
+    add(pre + "aw_b_kind", "Effet B", 0, 8, 1, 0);
+    toggle(pre + "aw_a_on", "A actif", true);
+    toggle(pre + "aw_b_on", "B actif", true);
+    toggle(pre + "aw_reverse", "Ordre B A", false);
+    for (const auto& f : anks::fxFields)
+        add(pre + f.id, pre + f.label, f.min, f.max, f.step, f.initial);
+    add(pre + "life_kind", "Module de vie (-1 autre)", -1, 27, 1, -1);
+    for (const auto& f : anks::lifeFields)
+        add(pre + f.id, title + f.label, f.min, f.max, f.step, f.initial, f.skew);
 }
 void ModularProcessor::updateParameters() {
     readRack();
@@ -661,7 +701,13 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
         snapshot.removeChild(perf, nullptr);
     snapshot.addChild(savePerformance(), -1, nullptr);
     snapshot.setProperty("anksSuiteSchema", 14, nullptr);
-    snapshot.setProperty("instrumentVersion", "1.12.3", nullptr);
+    snapshot.setProperty("instrumentVersion", "1.13.0", nullptr);
+    {
+        juce::StringArray ids;
+        for (int id : rackChain())
+            ids.add(juce::String(id));
+        snapshot.setProperty("rackChain", ids.joinIntoString(","), nullptr);
+    }
     {
         const juce::ScopedLock lock(sampleStateLock);
         snapshot.setProperty("sourceName", sourceName, nullptr);
@@ -730,7 +776,10 @@ bool ModularProcessor::restoreState(const void* data, int size) {
     sourceName = tree.getProperty("sourceName", "Importer un WAV pour commencer").toString();
     tree.removeProperty("audioBase64", nullptr);
     tree.removeProperty("sourceName", nullptr);
+    const auto savedChain = tree.getProperty("rackChain").toString();
+    tree.removeProperty("rackChain", nullptr);
     state.replaceState(tree);
+    restoreChain(savedChain);
     restoreLine(simple);
     linePlayer.reset();
     prepareFxBanks();
@@ -757,8 +806,10 @@ void ModularProcessor::readRack() {
     auto& r = engine.parameters.rack;
     r.enabled = rackEnabled->load() > .5f;
     r.order = rackOrderIndex();
+    r.customChain = true;
+    r.chain = rackChain();
     engine.parameters.waveform = int(wavePointer->load());
-    for (size_t i = 0; i < 8; ++i) {
+    for (size_t i = 0; i < anks::rackSlotCount; ++i) {
         auto& p = r.modules[i];
         p.type = moduleType(int(i));
         if (p.type == Module::FxRack) {
@@ -926,15 +977,58 @@ void ModularProcessor::readRack() {
 }
 
 void ModularProcessor::swapRackSlots(int from, int to) {
-    if (from < 0 || to < 0 || from > 7 || to > 7 || from == to)
+    if (from < 0 || to < 0 || from >= slotCount || to >= slotCount || from == to)
         return;
-    auto order = anks::rackOrders()[size_t(rackOrderIndex())];
-    std::swap(order[size_t(from)], order[size_t(to)]);
-    for (size_t i = 0; i < anks::rackOrderCount; ++i)
-        if (anks::rackOrders()[i] == order) {
-            setRackOrder(int(i));
+    auto chain = rackChain();
+    std::swap(chain[size_t(from)], chain[size_t(to)]);
+    setRackChain(chain);
+}
+// L'ordre suit rack_order / rack_order8 tant que ces reglages ne bougent pas (anciens projets, recettes).
+void ModularProcessor::syncChain() const {
+    const int index = rackOrderIndex();
+    int previous = chainLegacy.load();
+    if (index == previous || !chainLegacy.compare_exchange_strong(previous, index))
+        return;
+    auto legacy = anks::legacyChain(index);
+    for (size_t i = 0; i < legacy.size(); ++i)
+        chainIds[i].store(legacy[i]);
+}
+std::array<int, anks::rackSlotCount> ModularProcessor::rackChain() const {
+    syncChain();
+    std::array<int, anks::rackSlotCount> chain{};
+    for (size_t i = 0; i < chain.size(); ++i)
+        chain[i] = chainIds[i].load();
+    return chain;
+}
+void ModularProcessor::setRackChain(const std::array<int, anks::rackSlotCount>& chain) {
+    std::array<bool, anks::rackSlotCount> used{};
+    for (int id : chain) {
+        if (id < 0 || id >= slotCount || used[size_t(id)])
             return;
-        }
+        used[size_t(id)] = true;
+    }
+    std::array<int, 8> first{
+        {chain[0], chain[1], chain[2], chain[3], chain[4], chain[5], chain[6], chain[7]}};
+    if (chain[8] == 8 && chain[9] == 9)
+        for (size_t i = 0; i < anks::rackOrderCount; ++i)
+            if (anks::rackOrders()[i] == first) {
+                setRackOrder(int(i));
+                return;
+            }
+    syncChain();
+    for (size_t i = 0; i < chain.size(); ++i)
+        chainIds[i].store(chain[i]);
+}
+void ModularProcessor::restoreChain(const juce::String& text) {
+    chainLegacy.store(-1);
+    syncChain();
+    auto parts = juce::StringArray::fromTokens(text, ",", "");
+    if (parts.size() != slotCount)
+        return;
+    std::array<int, anks::rackSlotCount> chain{};
+    for (int i = 0; i < slotCount; ++i)
+        chain[size_t(i)] = parts[i].getIntValue();
+    setRackChain(chain);
 }
 void ModularProcessor::convertLegacy() {
     auto put = [&](juce::String id, float v) {
@@ -943,16 +1037,16 @@ void ModularProcessor::convertLegacy() {
         p->setValueNotifyingHost(p->convertTo0to1(v));
         p->endChangeGesture();
     };
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < slotCount; ++i)
         for (auto& f : anks::rackFields)
             put("m" + juce::String(i + 1) + "_" + f.id, f.initial);
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < slotCount; ++i) {
         put("m" + juce::String(i + 1) + "_kind", -1);
         put("m" + juce::String(i + 1) + "_surge_kind", -1);
         put("m" + juce::String(i + 1) + "_light_kind", -1);
         put("m" + juce::String(i + 1) + "_life_kind", -1);
     }
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < slotCount; ++i)
         put("m" + juce::String(i + 1) + "_type", float(i == 0 ? 1 : i == 1 ? 2 : i == 2 ? 3 : 0));
     const char* fields[] = {"decay", "brightness", "position", "detune", "level", "on", "odd"};
     for (int b = 0; b < 2; ++b)
@@ -976,22 +1070,31 @@ void ModularProcessor::convertLegacy() {
             setRackOrder(int(i));
     put("rack_on", 1);
 }
+// Reglages enregistres dans une recette de chaine : les 10 emplacements, l'ordre, l'entree et la sortie.
+bool ModularProcessor::chainParameter(const juce::String& id) {
+    for (int i = 1; i <= slotCount; ++i)
+        if (id.startsWith("m" + juce::String(i) + "_"))
+            return true;
+    return id == "rack_order8" || id == "rack_order" || id == "input" || id == "output";
+}
 bool ModularProcessor::saveRecipe(const juce::File& file, bool module, int identity) {
-    if (identity < 0 || identity > 7)
+    if (identity < 0 || identity >= slotCount)
         return false;
     auto tree = state.copyState();
     juce::XmlElement xml("ANKS_RECIPE");
-    xml.setAttribute("schema", 12);
+    xml.setAttribute("schema", 13);
     xml.setAttribute("kind", module ? "module" : "chain");
+    if (!module) {
+        juce::StringArray ids;
+        for (int id : rackChain())
+            ids.add(juce::String(id));
+        xml.setAttribute("chain", ids.joinIntoString(","));
+    }
     auto prefix = "m" + juce::String(identity + 1) + "_";
     for (int i = 0; i < tree.getNumChildren(); ++i) {
         auto c = tree.getChild(i);
         auto id = c.getProperty("id").toString();
-        if ((module && id.startsWith(prefix)) ||
-            (!module &&
-             (id.startsWith("m1_") || id.startsWith("m2_") || id.startsWith("m3_") || id.startsWith("m4_") ||
-              id.startsWith("m5_") || id.startsWith("m6_") || id.startsWith("m7_") || id.startsWith("m8_") ||
-              id == "rack_order8" || id == "rack_order" || id == "input" || id == "output"))) {
+        if ((module && id.startsWith(prefix)) || (!module && chainParameter(id))) {
             auto* e = xml.createNewChildElement("PARAM");
             e->setAttribute("id", module ? id.substring(prefix.length()) : id);
             e->setAttribute("value", double(c.getProperty("value")));
@@ -1000,11 +1103,11 @@ bool ModularProcessor::saveRecipe(const juce::File& file, bool module, int ident
     return file.replaceWithText(xml.toString());
 }
 bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int identity) {
-    if (identity < 0 || identity > 7 || file.getSize() > 1024 * 1024)
+    if (identity < 0 || identity >= slotCount || file.getSize() > 1024 * 1024)
         return false;
     auto xml = juce::XmlDocument::parse(file);
     if (!xml || !xml->hasTagName("ANKS_RECIPE") ||
-        (xml->getIntAttribute("schema") < 1 || xml->getIntAttribute("schema") > 12) ||
+        (xml->getIntAttribute("schema") < 1 || xml->getIntAttribute("schema") > 13) ||
         xml->getStringAttribute("kind") != (module ? "module" : "chain"))
         return false;
     std::vector<std::pair<juce::RangedAudioParameter*, float>> pending;
@@ -1016,11 +1119,7 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
             return false;
         seen.add(key);
         auto id = module ? prefix + key : key;
-        bool allowed = module ? id.startsWith(prefix)
-                              : (id.startsWith("m1_") || id.startsWith("m2_") || id.startsWith("m3_") ||
-                                 id.startsWith("m4_") || id.startsWith("m5_") || id.startsWith("m6_") ||
-                                 id.startsWith("m7_") || id.startsWith("m8_") || id == "rack_order8" ||
-                                 id == "rack_order" || id == "input" || id == "output");
+        bool allowed = module ? id.startsWith(prefix) : chainParameter(id);
         auto* p = state.getParameter(id);
         double v = e->getDoubleAttribute("value", std::numeric_limits<double>::quiet_NaN());
         if (!allowed || !p || !std::isfinite(v) || v < p->getNormalisableRange().start ||
@@ -1141,14 +1240,21 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
             for (const auto& f : anks::lifeFields)
                 append(f.id, f.initial);
         }
+    // Schema 13 (1.13.0) : une chaine ancienne n'a pas I et J ; ils arrivent vides.
+    if (!module && xml->getIntAttribute("schema") < 13)
+        for (auto* param : getParameters())
+            if (auto* r = dynamic_cast<juce::RangedAudioParameter*>(param))
+                if ((r->paramID.startsWith("m9_") || r->paramID.startsWith("m10_")) &&
+                    !seen.contains(r->paramID))
+                    pending.emplace_back(r, r->convertFrom0to1(r->getDefaultValue()));
     const int per =
         int(anks::rackFields.size() + 4 + anks::lightFields.size() + 16 + 1 + anks::lifeFields.size());
-    const int required = module ? per : 8 * per + 4;
+    const int required = module ? per : slotCount * per + 4;
     if (int(pending.size()) != required)
         return false;
-    std::array<int, 8> previousTypes;
-    for (int i = 0; i < 8; ++i)
-        previousTypes[i] = moduleType(i);
+    std::array<int, anks::rackSlotCount> previousTypes;
+    for (int i = 0; i < slotCount; ++i)
+        previousTypes[size_t(i)] = moduleType(i);
     const juce::ScopedLock lock(getCallbackLock());
     engine.panic();
     for (auto& entry : pending) {
@@ -1157,6 +1263,8 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
         entry.first->endChangeGesture();
     }
     state.getParameter("rack_on")->setValueNotifyingHost(1);
+    if (!module)
+        restoreChain(xml->getStringAttribute("chain"));
     {
         const juce::SpinLock::ScopedLockType guard(performanceLock);
         for (auto& m : macros)
@@ -1188,7 +1296,7 @@ int ModularProcessor::moduleType(int identity) const {
     return kind >= Module::Fm ? kind : int(rackTypes[size_t(identity)]->load());
 }
 void ModularProcessor::setModuleType(int identity, int type) {
-    if (identity < 0 || identity >= 8 || type < 0 || type > Module::Last)
+    if (identity < 0 || identity >= slotCount || type < 0 || type > Module::Last)
         return;
     const bool newKick = type == Module::Kick && moduleType(identity) != Module::Kick;
     if (moduleType(identity) != type) {
@@ -1230,13 +1338,15 @@ void ModularProcessor::setRackOrder(int order) {
         put("rack_order8", -1);
     } else
         put("rack_order8", float(order));
+    chainLegacy.store(-1);
+    syncChain();
 }
 
 std::array<juce::String, 8> ModularProcessor::modulationTargetLabels(int identity) const {
     std::array<juce::String, 8> labels;
     int next = -1;
     bool seen = false;
-    for (int id : anks::rackOrders()[size_t(rackOrderIndex())]) {
+    for (int id : rackChain()) {
         if (seen) {
             next = id;
             break;
@@ -1267,7 +1377,7 @@ bool ModularProcessor::moduleHasInput(int identity) const {
                                              : state.getRawParameterValue("tone_source")->load() > .5f ||
                                                    state.getRawParameterValue("source_none")->load() < .5f ||
                                                    state.getRawParameterValue("fm_on")->load() > .5f);
-    for (int id : anks::rackOrders()[size_t(rackOrderIndex())]) {
+    for (int id : rackChain()) {
         if (id == identity)
             return connected;
         if (anks::makesSound(moduleType(id)) &&
@@ -1279,7 +1389,7 @@ bool ModularProcessor::moduleHasInput(int identity) const {
 
 void ModularProcessor::updateLatency() {
     int latency = 0;
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < slotCount; ++i)
         if (moduleHasInput(i)) {
             int type = moduleType(i);
             latency += anks::surgeLatency(type);

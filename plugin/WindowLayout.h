@@ -1,9 +1,30 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_data_structures/juce_data_structures.h>
 namespace modular_ui {
 // Display areas are JUCE logical coordinates, already adjusted for Windows DPI.
-inline juce::Point<int> initialEditorSize(juce::Rectangle<int> work) {
-    return {juce::jlimit(1, 1720, work.getWidth() - 64), juce::jlimit(1, 900, work.getHeight() - 112)};
+inline juce::Point<int> initialEditorSize(juce::Rectangle<int> work, int zoom = 100) {
+    return {juce::jlimit(1, 1720 * zoom / 100, work.getWidth() - 64),
+            juce::jlimit(1, 900 * zoom / 100, work.getHeight() - 112)};
+}
+// Taille de l'interface (100, 125 ou 150 %), retenue d'une ouverture a l'autre (1.13.0).
+inline juce::PropertiesFile::Options zoomSettings() {
+    juce::PropertiesFile::Options o;
+    o.applicationName = "MODULAR";
+    o.folderName = "ANKS Labs";
+    o.filenameSuffix = "settings";
+    o.osxLibrarySubFolder = "Application Support";
+    return o;
+}
+inline int savedZoom() {
+    juce::PropertiesFile file(zoomSettings());
+    const int zoom = file.getIntValue("interfaceZoom", 100);
+    return zoom == 125 || zoom == 150 ? zoom : 100;
+}
+inline void saveZoom(int zoom) {
+    juce::PropertiesFile file(zoomSettings());
+    file.setValue("interfaceZoom", zoom);
+    file.saveIfNeeded();
 }
 inline juce::Rectangle<int> fittedWindow(juce::Rectangle<int> bounds, juce::Rectangle<int> work) {
     auto safe = work.reduced(12);

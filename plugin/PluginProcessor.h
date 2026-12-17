@@ -40,7 +40,10 @@ public:
     bool loadRecipe(const juce::File&, bool module, int identity = 0);
     std::array<juce::String, 8> modulationTargetLabels(int identity) const;
     bool moduleHasInput(int identity) const;
+    static constexpr int slotCount = int(anks::rackSlotCount);
     int rackOrderIndex() const;
+    std::array<int, anks::rackSlotCount> rackChain() const;
+    void setRackChain(const std::array<int, anks::rackSlotCount>&);
     int moduleType(int identity) const;
     void setModuleType(int identity, int type);
     void setRackOrder(int order);
@@ -111,8 +114,8 @@ private:
     std::array<std::atomic<bool>, 8> midiPending{};
     std::array<std::atomic<uint64_t>, 8> midiVersion{}, midiApplied{};
     std::atomic<int> midiLearn{-1};
-    std::array<std::array<std::atomic<float>*, 16>, 8> fxPointers{};
-    std::array<bool, 8> fxPrepared{};
+    std::array<std::array<std::atomic<float>*, 16>, anks::rackSlotCount> fxPointers{};
+    std::array<bool, anks::rackSlotCount> fxPrepared{};
     struct LoopFile {
         std::unique_ptr<anks::Sample> sample;
         juce::MemoryBlock bytes;
@@ -143,15 +146,23 @@ private:
     std::array<std::atomic<float>*, 11> fmPointers{};
     std::atomic<float>*rackEnabled = nullptr, *rackOrder = nullptr, *wavePointer = nullptr,
     *polyphonyPointer = nullptr, *noSourcePointer = nullptr, *rackOrder8 = nullptr, *stereoPointer = nullptr;
-    std::array<std::atomic<float>*, 8> lightKinds{};
-    std::array<std::array<std::atomic<float>*, anks::lightFieldCount>, 8> lightPointers{};
-    std::array<std::atomic<float>*, 8> lifeKinds{};
-    std::array<std::array<std::atomic<float>*, anks::lifeFieldCount>, 8> lifePointers{};
+    std::array<std::atomic<float>*, anks::rackSlotCount> lightKinds{};
+    std::array<std::array<std::atomic<float>*, anks::lightFieldCount>, anks::rackSlotCount> lightPointers{};
+    std::array<std::atomic<float>*, anks::rackSlotCount> lifeKinds{};
+    std::array<std::array<std::atomic<float>*, anks::lifeFieldCount>, anks::rackSlotCount> lifePointers{};
+    // 1.13.0 : ordre des 10 emplacements. Il suit l'ancien ordre a 8 (rack_order) tant qu'on ne deplace
+    // pas I ou J ; il est enregistre dans le projet et dans les recettes de chaine.
+    mutable std::array<std::atomic<int>, anks::rackSlotCount> chainIds{};
+    mutable std::atomic<int> chainLegacy{-1};
+    void syncChain() const;
     std::array<std::atomic<float>*, 4> sourcePointers{};
     std::array<std::atomic<float>*, anks::rackSlotCount> rackTypes{}, rackKinds{}, surgeKinds{};
     std::array<std::array<std::atomic<float>*, anks::rackFields.size()>, anks::rackSlotCount> rackPointers{};
     double freePpq = 0, audioRate = 48000;
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
+    static void addSlotParameters(juce::AudioProcessorValueTreeState::ParameterLayout&, int);
+    void restoreChain(const juce::String&);
+    static bool chainParameter(const juce::String&);
     float value(const char* id) const { return state.getRawParameterValue(id)->load(); }
     void updateParameters();
     void handle(const juce::MidiMessage&);

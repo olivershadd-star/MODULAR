@@ -377,7 +377,7 @@ struct Voice {
             }
             if (driftSlot >= 0 && (age & 127) == 1)
                 updateDriftPitch();
-            for (int id : rackOrders()[size_t(std::clamp(params.rack.order, 0, rackOrderCount - 1))]) {
+            for (int id : rackSequence(params.rack)) {
                 // 1.12.1 : un emplacement vide laisse passer le son tel quel, inutile de le visiter.
                 if (params.rack.modules[size_t(id)].type == Module::Empty)
                     continue;
@@ -448,7 +448,7 @@ private:
     void targets() {
         upstreamFollower.fill(-1);
         int previous = -1;
-        for (int id : rackOrders()[size_t(std::clamp(params.rack.order, 0, rackOrderCount - 1))]) {
+        for (int id : rackSequence(params.rack)) {
             if (previous >= 0 && params.rack.modules[size_t(previous)].type == Module::EnvelopeFollower &&
                 params.rack.modules[size_t(previous)].on)
                 upstreamFollower[size_t(id)] = previous;
@@ -499,7 +499,7 @@ private:
     static int findDriftSlot(const Parameters& p) {
         if (!p.rack.enabled)
             return -1;
-        for (int id : rackOrders()[size_t(std::clamp(p.rack.order, 0, rackOrderCount - 1))]) {
+        for (int id : rackSequence(p.rack)) {
             const auto& m = p.rack.modules[size_t(id)];
             if (m.on && m.type == Module::Drift)
                 return id;
@@ -859,7 +859,7 @@ private:
     static bool topologyDiff(const RackConfig& a, const RackConfig& b) {
         if (!a.enabled && !b.enabled)
             return false;
-        if (a.enabled != b.enabled || a.order != b.order)
+        if (a.enabled != b.enabled || rackSequence(a) != rackSequence(b))
             return true;
         for (size_t i = 0; i < rackSlotCount; ++i)
             if (a.modules[i].type != b.modules[i].type || a.modules[i].modernDsp != b.modules[i].modernDsp ||
@@ -877,6 +877,8 @@ private:
         p.route = currentRoute;
         p.rack.enabled = currentRack.enabled;
         p.rack.order = currentRack.order;
+        p.rack.customChain = currentRack.customChain;
+        p.rack.chain = currentRack.chain;
         for (size_t i = 0; i < rackSlotCount; ++i) {
             p.rack.modules[i].type = currentRack.modules[i].type;
             p.rack.modules[i].modernDsp = currentRack.modules[i].modernDsp;

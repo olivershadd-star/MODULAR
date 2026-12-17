@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.12.3
+# ANKS LABS / MODULAR 1.13.0
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,19 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.13.0 : nouvelle disposition et rack de 10 emplacements
+
+La fenêtre est réorganisée ; le son ne change pas.
+
+- **Bandeau du haut en 4 cases** : logo et charge du processeur ; **écran Fichiers** (importer, oscillateur, boucle du WAV, bounce, presets) ; **écran Moteur** (niveaux, enveloppe, note d'origine, avec les boutons directs Sortie et Relâchement) ; **Voix & Master** (polyphonie, voix actives, niveau de sortie).
+- **Les écrans** : des onglets et 5 lignes « nom … valeur ». ◀ ▶ changent de page, la molette ou un glisser change la valeur de la ligne, OK (ou double-clic) lance l'action de la ligne (importer, charger, sauver, bounce…).
+- **Rack de 10 emplacements, A à J**, qui défile : on en voit 6 à la fois. La **barre Chaîne** au-dessus montre les 10 emplacements dans l'ordre ; un clic sur une étiquette amène au module.
+- **Séquenceur fixe** en bas, **Niveau boucles** en haut de la colonne Boucles.
+- **Taille de l'interface** 100 / 125 / 150 %, en haut de la case du logo, retenue d'une ouverture à l'autre.
+- La note d'origine (l'ancienne « Racine ») s'affiche par son nom : Do 3, La 2…
+- Les anciens projets et recettes s'ouvrent avec I et J vides. L'ordre des 10 emplacements est gardé dans le projet et dans les recettes de chaîne.
+- Prochaines étapes : la vie du moteur (DÉRIVE dans l'écran Moteur), la transposition, puis la bibliothèque.
 
 ## Nouveau dans 1.12.3 : module KICK
 
@@ -89,4 +102,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → 1.12.2 → **1.12.3**, etc.
+Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → 1.12.2 → 1.12.3 → **1.13.0**, etc.

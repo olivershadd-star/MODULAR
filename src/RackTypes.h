@@ -123,7 +123,8 @@ struct RackParameters {
     std::array<RackBody, 2> body{};
     std::array<double, 4> eqFrequency{{150, 650, 2500, 8000}}, eqGain{}, eqQ{{.707, .707, .707, .707}};
 };
-inline constexpr size_t rackSlotCount = 8;
+// 1.13.0 : 10 emplacements, A a J (I et J ajoutes en fin).
+inline constexpr size_t rackSlotCount = 10;
 inline constexpr int rackOrderCount = 40320;
 // First 720 indices are the unchanged six-slot orders, extended by G/H.
 inline const std::vector<std::array<int, 8>>& rackOrders() {
@@ -159,14 +160,24 @@ inline bool makesSound(int type) {
 }
 // Connectivity is structural: silence and a bypassed processor never invent a source.
 struct RackConfig {
-    bool enabled = false, clockRunning = true;
+    bool enabled = false, clockRunning = true, customChain = false;
     int order = 0;
+    // 1.13.0 : ordre des 10 emplacements ; sans customChain, l'ancien ordre a 8 suivi de I et J.
+    std::array<int, rackSlotCount> chain{{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}};
     double bpm = 120, ppq = 0;
     std::array<RackParameters, rackSlotCount> modules{};
 };
+// Ancien ordre a 8 emplacements (index de rackOrders), suivi de I et J.
+inline std::array<int, rackSlotCount> legacyChain(int order) {
+    const auto& o = rackOrders()[size_t(std::clamp(order, 0, rackOrderCount - 1))];
+    return {{o[0], o[1], o[2], o[3], o[4], o[5], o[6], o[7], 8, 9}};
+}
+inline std::array<int, rackSlotCount> rackSequence(const RackConfig& r) {
+    return r.customChain ? r.chain : legacyChain(r.order);
+}
 inline bool generatorHasInput(const RackConfig& r, int identity, bool external) {
     bool connected = external;
-    for (int id : rackOrders()[size_t(std::clamp(r.order, 0, rackOrderCount - 1))]) {
+    for (int id : rackSequence(r)) {
         if (id == identity)
             return connected;
         const auto& p = r.modules[size_t(id)];

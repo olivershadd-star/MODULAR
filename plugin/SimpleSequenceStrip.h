@@ -214,8 +214,10 @@ public:
         enabled.setBounds(634, 4, 65, 24);
         original.setBounds(707, 4, 122, 24);
         choke.setBounds(838, 4, 82, 24);
-        hint.setBounds(926, 4, 249, 24);
+        hint.setBounds(926, 4, getWidth() - 934, 24);
+        // 1.13.0 : 16 pas sur toute la largeur du bandeau (1080 px).
+        const int pad = (getWidth() - 16) / 16;
         for (int i = 0; i < 16; ++i)
-            pads[size_t(i)].setBounds(8 + i * 73, 37, 68, 42);
+            pads[size_t(i)].setBounds(8 + i * pad, 40, pad - 5, getHeight() - 48);
     }
 };

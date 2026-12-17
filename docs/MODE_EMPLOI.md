@@ -1,4 +1,4 @@
-# Modular 1.12.3 — Mode d'emploi
+# Modular 1.13.0 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -287,6 +287,48 @@ ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
 
+
+## Nouvelle disposition (1.13.0)
+
+La fenetre suit un plan fixe de 1720 x 900, mis a l'echelle de l'ecran. Le son ne
+change pas : seuls la place et l'acces des reglages changent. Aucune fonction n'est
+retiree.
+
+**Le bandeau du haut**, en 4 cases au-dessus des 4 colonnes :
+
+- **Case 1** : logo, version, taille de l'interface (100, 125 ou 150 %, retenue d'une
+  ouverture a l'autre), charge du processeur avec sa barre, etat MIDI.
+- **Ecran 1 - Fichiers** : pages Importer (importer un WAV, nom du WAV, source WAV ou
+  oscillateur), Oscill (forme, accord et phase de depart de l'oscillateur), Boucle
+  (Boucle WAV, Stereo WAV), Biblio (la bibliotheque, prochaine etape), Bounce (lancer
+  ou annuler, longueur 1 a 8 mesures, Couper synthe, etat), Presets (type : creation
+  complete, chaine ou module A a J ; Charger ; Sauver ; Migrer vers le rack). Le bouton
+  **Importer** reste en acces direct.
+- **Ecran 2 - Moteur** : pages Niveaux (Entree, Sortie synthe), Enveloppe (Attaque,
+  Relachement), Origine (la note d'origine, ancienne « Racine », affichee par son nom :
+  60 = Do 3 ; elle sert au clavier MIDI et au piano roll). Les pages Hauteur et Vie
+  arrivent avec l'etape suivante. Quatre boutons directs : Sortie, Accord, Vie,
+  Relachement (Accord et Vie sont grises jusqu'a l'etape suivante).
+- **Voix & Master** : page Voix (Polyphonie, Voix actives) et niveau de sortie sous
+  l'ecran. Les pages Bande, Chorus, Comp, Lim et le bouton Mixage arrivent en 1.14.0.
+
+**Se servir d'un ecran** : cliquer un onglet ou utiliser les fleches pour changer de
+page ; cliquer une ligne pour la choisir ; la molette ou un glisser vertical change sa
+valeur (Maj pour un pas plus fin) ; OK ou un double-clic lance l'action de la ligne.
+Les reglages ranges dans les ecrans restent automatisables dans Ableton.
+
+**Le rack** : 10 emplacements, A a J, en 5 rangees de 2. La zone defile a la molette ;
+on voit environ 6 modules a la fois. La barre **Chaine** au-dessus montre les 10
+emplacements dans l'ordre du son (contour rouge : occupe, gris : libre) ; un clic sur
+une etiquette amene au module. On change l'ordre en glissant l'en-tete d'un module sur
+un autre, comme avant. Un emplacement libre est dessine en pointilles.
+
+**En bas**, le sequenceur 16 pas reste fixe. **A gauche**, Niveau boucles est en haut de
+la colonne Boucles.
+
+Les anciens projets et recettes s'ouvrent avec I et J vides. L'ordre des 10
+emplacements est enregistre dans le projet et dans les recettes de chaine ; il n'est
+pas automatisable dans Ableton quand I ou J ont ete deplaces.
 
 ## Module KICK (1.12.3)
 

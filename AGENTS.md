@@ -73,12 +73,14 @@ Ne livrer une version que lorsque tous les tests passent.
 | Fichier | Contenu |
 |---|---|
 | `PluginProcessor.h`, `PluginProcessor.cpp` | Paramètres du plug-in, lecture du rack, presets, sauvegarde, traitement audio |
-| `RackEditor.h` | Fenêtre : potards, emplacements de modules (`RackSlot`, une fonction `rebuild…Controls` par module), détails d'un module, page rack |
+| `RackEditor.h` | Fenêtre (plan coté 1720 × 900) : potards, emplacements de modules (`RackSlot`, une fonction `rebuild…Controls` par module), détails d'un module, barre Chaîne, rack de 10 emplacements qui défile |
 | `PerformancePanels.h` | Panneaux Macros et Boucles |
 | `PerformanceIO.h`, `BounceIO.h` | Macros, boucles et bounce côté plug-in (fichiers, synchronisation) |
 | `SimpleSequenceStrip.h` | Bandeau du séquenceur 16 pas |
 | `ToneSource.h` | Source TONE (RMC7) |
-| `WindowLayout.h` | Taille et disposition de la fenêtre |
+| `WindowLayout.h` | Taille de la fenêtre, taille de l'interface (100 / 125 / 150 %) retenue |
+| `MainScreens.h` | Écrans du bandeau (onglets, 5 lignes, ◀ OK ▶), petits boutons directs, noms des modules |
+| `TopCases.h` | Les 4 cases du bandeau : logo et processeur, écran Fichiers, écran Moteur, Voix & Master |
 
 ### Tests
 

@@ -27,7 +27,7 @@ void ModularProcessor::learnMacro(int i) {
     midiLearn.store(midiLearn.load() == i ? -1 : i);
 }
 void ModularProcessor::prepareFxBanks() {
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < slotCount; ++i)
         if (moduleType(i) == Module::FxRack && !fxPrepared[size_t(i)]) {
             const juce::ScopedLock lock(getCallbackLock());
             engine.prepareFx(size_t(i));
@@ -35,7 +35,7 @@ void ModularProcessor::prepareFxBanks() {
         }
 }
 void ModularProcessor::selectFx(int id, int side, int kind) {
-    if (id < 0 || id > 7 || side < 0 || side > 1 || kind < 0 || kind > 8)
+    if (id < 0 || id >= slotCount || side < 0 || side > 1 || kind < 0 || kind > 8)
         return;
     auto pre = "m" + juce::String(id + 1) + "_aw_" + (side == 0 ? "a" : "b");
     auto put = [&](juce::String key, float v) {
@@ -87,7 +87,7 @@ void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, do
     const juce::SpinLock::ScopedTryLockType guard(performanceLock);
     if (!guard.isLocked()) {
         for (const auto& c : macroCache)
-            if (c.module >= 0 && c.module < 8)
+            if (c.module >= 0 && c.module < slotCount)
                 anks::performance::apply(engine.parameters.rack.modules[size_t(c.module)], c.field, c.output);
         controlSeconds += frames / audioRate;
         return;
@@ -116,7 +116,7 @@ void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, do
         double output = m.evaluate(value, beat, controlSeconds, play);
         macroOutputs[size_t(i)].store(float(output));
         macroCache[size_t(i)] = {m.module, m.field, output};
-        if (m.module >= 0 && m.module < 8)
+        if (m.module >= 0 && m.module < slotCount)
             anks::performance::apply(engine.parameters.rack.modules[size_t(m.module)], m.field, output);
     }
     controlSeconds += frames / audioRate;
@@ -127,7 +127,7 @@ double ModularProcessor::liveModulation(const juce::String& id) const {
         return std::numeric_limits<double>::quiet_NaN();
     for (int i = 7; i >= 0; --i) {
         const auto& m = macros[size_t(i)];
-        if (m.module < 0 || m.module > 7)
+        if (m.module < 0 || m.module >= slotCount)
             continue;
         const anks::RackField* f = nullptr;
         int n = m.field;
@@ -234,7 +234,7 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
             if (mi >= 8)
                 return false;
             auto& m = settings[size_t(mi++)];
-            m.module = juce::jlimit(-1, 7, int(a.getProperty("module", -1)));
+            m.module = juce::jlimit(-1, slotCount - 1, int(a.getProperty("module", -1)));
             m.field = juce::jlimit(
                 0, int(anks::rackFields.size() + anks::lightFields.size() + 9 + anks::lifeFields.size()),
                 int(a.getProperty("field", 1)));
