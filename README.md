@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.14.0
+# ANKS LABS / MODULAR 1.15.0
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,19 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.15.0 : la Vie du châssis
+
+Le synthé respire ; les anciens projets sans DÉRIVE sonnent exactement pareil (la Vie part éteinte).
+
+- **Page Vie** (écran 2, qui s'étend sur l'écran 1) avec un interrupteur **Vie**, éteint au départ.
+  - **Écran 1, vie de la source** : les oscillateurs A, B et le sous-oscillateur dérivent lentement de quelques centièmes, chacun à sa façon ; départ au hasard de la phase à chaque note ; légères variations de l'enveloppe et du niveau d'une note à l'autre.
+  - **Écran 2, vie du rack** : c'est la DÉRIVE, sortie du rack, avec ses 7 réglages (Caractère Lent / Cible / Retour, Quantité, Vitesse, Hauteur, Modules, Départ au hasard, Écart entre voix). Elle agit sur les 10 emplacements.
+- Le bouton direct **Vie** règle la Quantité de la vie du rack. Le bouton **Transposition** est actif : −24 à +24 demi-tons, sur toutes les sources.
+- **Page Hauteur** : Transposition, **plage du bend** (±2 au départ, jusqu'à ±24), **molette de modulation** à envoyer où l'on veut (Vie, dérive des oscillateurs, niveau B, bruit, glissé, ou une des 8 macros). À zéro, la molette ne change rien ; à fond, le réglage atteint son maximum.
+- **Macros** : nouvelle cible **Moteur** (Vie, transposition, plage du bend, oscillateurs, mélange, enveloppe, wave).
+- **Anciens projets avec DÉRIVE** : elle passe dans la page Vie avec ses réglages (même son), l'emplacement se libère, les macros qui la visaient visent la page Vie. « Dérive » est grisé dans le menu des modules.
+- Bus synthé préparé après le mélange des notes (vide : il recevra BANDE en 1.16).
 
 ## Nouveau dans 1.14.0 : les sources du châssis
 
@@ -18,7 +31,7 @@ Le synthé s'enrichit à la source ; les anciens projets sonnent exactement pare
 - **Page Wave** : début, fin, boucle, envers, stéréo, fondus, gain, accord, accord fin, **racine détectée toute seule** au chargement.
 - **Enveloppe complète** : Attaque, Decay, Sustain, Relâchement (Sustain à 100 % au départ).
 - **Modules Contrôle 1 et Contrôle 2** : 8 potards qui suivent la page de leur écran ; ils ne touchent pas au son.
-- Le petit bouton direct « Accord » de l'écran Moteur s'appelle maintenant **Transposition** (actif en 1.15).
+- Le petit bouton direct « Accord » de l'écran Moteur s'appelle maintenant **Transposition**.
 
 ## Nouveau dans 1.13.0 : nouvelle disposition et rack de 10 emplacements
 
@@ -114,4 +127,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → 1.12.3 → 1.13.0 → **1.14.0**, etc.
+Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → 1.12.3 → 1.13.0 → 1.14.0 → **1.15.0**, etc.

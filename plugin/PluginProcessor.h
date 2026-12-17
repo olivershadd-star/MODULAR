@@ -54,6 +54,8 @@ public:
     void setRackOrder(int order);
     void swapRackSlots(int, int);
     void convertLegacy();
+    // 1.15.0 : DERIVE d'un emplacement -> page Vie du chassis.
+    void convertDrift();
     bool savePreset(const juce::File&);
     bool loadPreset(const juce::File&);
     juce::String loadSampleBytes(juce::MemoryBlock, const juce::String&);
@@ -136,6 +138,11 @@ private:
     double controlSeconds = 0, loopGain = .25;
     void prepareFxBanks();
     void processMacros(const juce::MidiBuffer&, bool, double, int);
+    void applyMacro(int module, int field, double output);
+    // 1.15.0 : molette de modulation (CC 1), 0 a 1.
+    double modWheel = 0;
+    void readWheel(const juce::MidiMessage&);
+    void applyWheel();
     juce::ValueTree savePerformance() const;
     bool restorePerformance(const juce::ValueTree&, double tempo = 120);
     mutable juce::SpinLock lineLock;

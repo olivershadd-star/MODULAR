@@ -49,6 +49,13 @@ void ModularProcessor::selectFx(int id, int side, int kind) {
     put(pre + "_kind", float(kind));
 }
 std::vector<std::pair<int, juce::String>> ModularProcessor::macroTargets(int id) const {
+    if (id == anks::performance::engineTarget) {
+        std::vector<std::pair<int, juce::String>> engineList;
+        for (int n = 0; n < int(anks::chassisFieldCount); ++n)
+            if (anks::performance::engineField(n))
+                engineList.emplace_back(n, anks::chassisFields[size_t(n)].label);
+        return engineList;
+    }
     anks::RackParameters p;
     p.type = moduleType(id);
     auto pre = "m" + juce::String(id + 1) + "_";
@@ -87,8 +94,8 @@ void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, do
     const juce::SpinLock::ScopedTryLockType guard(performanceLock);
     if (!guard.isLocked()) {
         for (const auto& c : macroCache)
-            if (c.module >= 0 && c.module < slotCount)
-                anks::performance::apply(engine.parameters.rack.modules[size_t(c.module)], c.field, c.output);
+            applyMacro(c.module, c.field, c.output);
+        applyWheel();
         controlSeconds += frames / audioRate;
         return;
     }
@@ -101,6 +108,7 @@ void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, do
             macros[size_t(learn)].cc = m.getControllerNumber();
             macros[size_t(learn)].channel = m.getChannel();
         }
+        readWheel(m);
         for (int i = 0; i < 8; ++i)
             if (macros[size_t(i)].cc == m.getControllerNumber() &&
                 (macros[size_t(i)].channel == 0 || macros[size_t(i)].channel == m.getChannel())) {
@@ -116,10 +124,35 @@ void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, do
         double output = m.evaluate(value, beat, controlSeconds, play);
         macroOutputs[size_t(i)].store(float(output));
         macroCache[size_t(i)] = {m.module, m.field, output};
-        if (m.module >= 0 && m.module < slotCount)
-            anks::performance::apply(engine.parameters.rack.modules[size_t(m.module)], m.field, output);
+        applyMacro(m.module, m.field, output);
     }
+    applyWheel();
     controlSeconds += frames / audioRate;
+}
+void ModularProcessor::applyMacro(int module, int field, double output) {
+    if (module >= 0 && module < slotCount)
+        anks::performance::apply(engine.parameters.rack.modules[size_t(module)], field, output);
+    else if (module == anks::performance::engineTarget)
+        anks::performance::applyChassis(engine.parameters.chassis, field, output);
+}
+// 1.15.0 : la molette (CC 1) va ou la page Hauteur l'envoie, sauf si une macro a appris le CC 1.
+void ModularProcessor::readWheel(const juce::MidiMessage& m) {
+    if (m.getControllerNumber() != 1)
+        return;
+    for (const auto& macro : macros)
+        if (macro.cc == 1 && (macro.channel == 0 || macro.channel == m.getChannel()))
+            return;
+    modWheel = m.getControllerValue() / 127.;
+    const int dest = int(std::lround(chassisPointers[anks::mod_wheel]->load()));
+    if (dest >= anks::wheelFirstMacro && dest < anks::wheelFirstMacro + 8) {
+        midiValues[size_t(dest - anks::wheelFirstMacro)].store(float(modWheel));
+        midiVersion[size_t(dest - anks::wheelFirstMacro)].fetch_add(1);
+    }
+}
+void ModularProcessor::applyWheel() {
+    const int dest = int(std::lround(chassisPointers[anks::mod_wheel]->load()));
+    if (dest > 0 && dest < int(anks::wheelFields.size()))
+        anks::performance::pushChassis(engine.parameters.chassis, anks::wheelFields[size_t(dest)], modWheel);
 }
 double ModularProcessor::liveModulation(const juce::String& id) const {
     const juce::SpinLock::ScopedTryLockType guard(performanceLock);
@@ -127,6 +160,10 @@ double ModularProcessor::liveModulation(const juce::String& id) const {
         return std::numeric_limits<double>::quiet_NaN();
     for (int i = 7; i >= 0; --i) {
         const auto& m = macros[size_t(i)];
+        if (m.module == anks::performance::engineTarget && anks::performance::engineField(m.field) &&
+            id == anks::chassisFields[size_t(m.field)].id)
+            return anks::performance::chassisValue(anks::chassisFields[size_t(m.field)],
+                                                   macroOutputs[size_t(i)].load());
         if (m.module < 0 || m.module >= slotCount)
             continue;
         const anks::RackField* f = nullptr;
@@ -234,7 +271,7 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
             if (mi >= 8)
                 return false;
             auto& m = settings[size_t(mi++)];
-            m.module = juce::jlimit(-1, slotCount - 1, int(a.getProperty("module", -1)));
+            m.module = juce::jlimit(-1, slotCount, int(a.getProperty("module", -1)));
             m.field = juce::jlimit(
                 0, int(anks::rackFields.size() + anks::lightFields.size() + 9 + anks::lifeFields.size()),
                 int(a.getProperty("field", 1)));

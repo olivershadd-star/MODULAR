@@ -34,6 +34,24 @@ enum ChassisField : std::size_t {
     env_sustain,
     preview_level,
     preview_on,
+    // 1.15.0 : la Vie du chassis (interrupteur, vie du rack = l'ancienne DERIVE, vie de la source),
+    // la hauteur de tout le synthe (transposition, plage du bend) et la molette de modulation.
+    life_on,
+    lr_amount,
+    lr_speed,
+    lr_character,
+    lr_pitch,
+    lr_modules,
+    lr_start,
+    lr_spread,
+    ls_drift,
+    ls_speed,
+    ls_phase,
+    ls_env,
+    ls_level,
+    transpose,
+    bend_range,
+    mod_wheel,
     chassisFieldCount
 };
 struct ChassisFieldInfo {
@@ -72,7 +90,30 @@ inline constexpr std::array<ChassisFieldInfo, chassisFieldCount> chassisFields{{
     {"env_sustain", "Enveloppe sustain", 0, 1, .001f, 1, 1},
     {"preview_level", "Pre-ecoute volume dB", offDb, 0, .1f, -6, 1},
     {"preview_on", "Pre-ecoute", 0, 1, 1, 1, 1},
+    {"life_on", "Vie", 0, 1, 1, 0, 1},
+    // Vie du rack : memes plages et memes valeurs de depart que les reglages dr_ de la DERIVE (LifeSchema.h).
+    {"lr_amount", "Vie du rack quantite", 0, 1, .001f, .3f, .5f},
+    {"lr_speed", "Vie du rack vitesse s", .5f, 30, .01f, 5, .4f},
+    {"lr_character", "Vie du rack caractere", 0, 2, 1, 2, 1},
+    {"lr_pitch", "Vie du rack hauteur cents", 0, 50, .01f, 10, .5f},
+    {"lr_modules", "Vie du rack modules", 0, 1, .001f, .3f, .5f},
+    {"lr_start", "Vie du rack depart aleatoire", 0, 1, .001f, 1, 1},
+    {"lr_spread", "Vie du rack ecart entre voix", 0, 1, .001f, .6f, 1},
+    {"ls_drift", "Vie de la source derive (centiemes)", 0, 25, .01f, 0, .5f},
+    {"ls_speed", "Vie de la source vitesse s", 1, 120, .01f, 12, .4f},
+    {"ls_phase", "Vie de la source depart au hasard", 0, 1, .001f, 0, 1},
+    {"ls_env", "Vie de la source variation enveloppe", 0, 1, .001f, 0, 1},
+    {"ls_level", "Vie de la source variation niveau", 0, 1, .001f, 0, 1},
+    {"transpose", "Transposition demi-tons", -24, 24, 1, 0, 1},
+    {"bend_range", "Plage du bend demi-tons", 0, 24, 1, 2, 1},
+    {"mod_wheel", "Molette de modulation (destination)", 0, 13, 1, 0, 1},
 }};
+// Destinations de la molette de modulation (reglage mod_wheel) : 0 = rien, 1 a 5 = reglages du chassis,
+// 6 a 13 = macros 1 a 8.
+inline constexpr std::array<int, 6> wheelFields{{-1, lr_amount, ls_drift, ob_level, noise_level, glide}};
+inline constexpr int wheelFirstMacro = 6;
+// Ecart maximal de la vie de la source (variation d'enveloppe et de niveau) : +-15 % au maximum.
+inline constexpr double sourceLifeSpread = .15;
 inline std::array<double, chassisFieldCount> chassisDefaults() {
     std::array<double, chassisFieldCount> values{};
     for (std::size_t i = 0; i < chassisFieldCount; ++i)

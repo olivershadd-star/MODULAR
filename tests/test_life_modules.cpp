@@ -324,8 +324,86 @@ static void testTapeToggleWithoutClick() {
     }
     check(jump < .05, "switching BANDE on/off clicks");
 }
+// 1.15.0 : la vie du rack (page Vie) a les memes plages que la DERIVE et le meme son.
+static void testChassisLifeMatchesDrift() {
+    for (int n = 0; n < 7; ++n) {
+        const auto& c = anks::chassisFields[size_t(anks::lr_amount + n)];
+        const auto& d = anks::lifeFields[size_t(anks::dr_amount + n)];
+        check(c.min == d.min && c.max == d.max && c.step == d.step && c.initial == d.initial &&
+                  c.skew == d.skew,
+              "page Vie range differs from Derive");
+    }
+    auto slot = engineWith(true);
+    auto old = playNote(*slot, 24000);
+    auto page = engineWith(false);
+    auto& c = page->parameters.chassis;
+    c[anks::life_on] = 1;
+    for (int n = 0; n < 7; ++n)
+        c[size_t(anks::lr_amount + n)] = slot->parameters.rack.modules[7].life[anks::dr_amount + n];
+    check(distance(old, playNote(*page, 24000)) == 0, "page Vie does not sound like the old Derive");
+    // Interrupteur Vie eteint : rien ne bouge, meme avec des reglages.
+    auto plain = playNote(*engineWith(false), 24000);
+    auto off = engineWith(false);
+    off->parameters.chassis = c;
+    off->parameters.chassis[anks::life_on] = 0;
+    off->parameters.chassis[anks::ls_drift] = 20;
+    off->parameters.chassis[anks::ls_level] = 1;
+    check(distance(plain, playNote(*off, 24000)) == 0, "Vie OFF changed the sound");
+}
+static void testSourceLife() {
+    std::array<double, anks::chassisFieldCount> c = anks::chassisDefaults();
+    c[anks::life_on] = 1;
+    c[anks::ls_drift] = 8;
+    c[anks::ls_speed] = 2;
+    auto s = anks::driftSeed(4, 60, 1, 0);
+    double low = 1e9, high = -1e9, apart = 0;
+    for (int k = 0; k < 20000; ++k) {
+        const double t = k * 128. / 48000;
+        const double a = anks::sourceDriftCents(c, s, 0, t), b = anks::sourceDriftCents(c, s, 1, t);
+        check(std::abs(a) <= 8 + 1e-9 && std::abs(b) <= 8 + 1e-9, "source drift beyond its cents");
+        low = std::min(low, a);
+        high = std::max(high, a);
+        apart += std::abs(a - b);
+    }
+    check(high - low > 2, "source drift does not move");
+    check(apart > 100, "oscillators A and B drift together");
+    // Dans le moteur : deux notes identiques ne sonnent plus pareil, sans allocation.
+    auto e = engineWith(false);
+    e->parameters.chassis = c;
+    e->parameters.chassis[anks::ls_level] = 1;
+    e->parameters.chassis[anks::ls_env] = 1;
+    e->parameters.chassis[anks::ls_phase] = 1;
+    auto first = playNote(*e, 24000);
+    auto second = playNote(*e, 24000);
+    allocations = 0;
+    tracking = true;
+    for (int note : {48, 55, 60})
+        e->noteOn(note, 1, 1);
+    for (int n = 0; n < 24000; ++n) {
+        if (n % 128 == 0)
+            e->beginBlock();
+        e->next();
+    }
+    tracking = false;
+    check(allocations == 0, "source life allocated during audio");
+    check(distance(first, second) > 1, "source life leaves two notes identical");
+    for (double v : first)
+        check(std::isfinite(v) && std::abs(v) <= 1, "source life unstable");
+}
+// 1.15.0 : Transposition +12 = la meme note jouee une octave plus haut.
+static void testTranspose() {
+    auto up = engineWith(false);
+    up->parameters.chassis[anks::transpose] = 12;
+    auto octave = engineWith(false);
+    check(distance(playNote(*up, 24000, 57), playNote(*octave, 24000, 69)) < 1e-9, "Transposition +12");
+    auto plain = engineWith(false);
+    check(distance(playNote(*up, 24000, 57), playNote(*plain, 24000, 57)) > 1, "Transposition silent");
+}
 int main() {
     try {
+        testChassisLifeMatchesDrift();
+        testSourceLife();
+        testTranspose();
         testDriftMotion();
         testDriftTargets();
         testDriftEngine();
@@ -333,9 +411,9 @@ int main() {
         testTapeAlignment();
         testTapeControls();
         testTapeToggleWithoutClick();
-        std::cout
-            << "PASS: DERIVE (hauteur, modules, voix, crans fixes, OFF exact) et BANDE (OFF exact, niveau, "
-               "alignement, reglages, souffle, grave intact, sans clic), sans allocation.\n";
+        std::cout << "PASS: page Vie (= DERIVE, OFF exact, vie de la source), Transposition, "
+                     "DERIVE (hauteur, modules, voix, crans fixes, OFF exact) et BANDE (OFF exact, niveau, "
+                     "alignement, reglages, souffle, grave intact, sans clic), sans allocation.\n";
         return 0;
     } catch (const std::exception& e) {
         tracking = false;

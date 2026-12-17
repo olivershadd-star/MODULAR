@@ -505,6 +505,8 @@ public:
         type.changeItemText(7, "Chorus (ancien)");
         type.setItemEnabled(6, false);
         type.setItemEnabled(7, false);
+        // 1.15.0 : la DERIVE est sortie du rack (page Vie de l'ecran 2).
+        type.setItemEnabled(Module::Drift + 1, false);
         type.onChange = [this] {
             if (!rebinding && identity >= 0)
                 processor.setModuleType(identity, type.getSelectedId() - 1);

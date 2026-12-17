@@ -1,4 +1,4 @@
-# Modular 1.14.0 — Mode d'emploi
+# Modular 1.15.0 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -287,6 +287,44 @@ ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
 
+
+## La Vie du chassis (1.15.0)
+
+**Page Vie** (ecran 2, onglet Vie). Elle s'etend sur l'ecran 1. En tete de page,
+l'interrupteur **Vie** : eteint, rien ne bouge (le son est exactement celui d'avant).
+
+**Ecran 2, vie du rack.** C'est l'ancienne DERIVE, sortie du rack, avec ses 7 reglages
+et le meme calcul : Caractere (Lent, Cible, Retour), Quantite, Vitesse, Hauteur (en
+centiemes), Modules (combien les reglages des 10 emplacements flottent), Depart au
+hasard, Ecart entre voix. Le petit bouton direct **Vie** regle la Quantite.
+
+**Ecran 1, vie de la source.**
+- **Derive des oscillateurs** : A, B et le sous-oscillateur derivent lentement, chacun
+  a sa facon, jusqu'au nombre de centiemes choisi ; ils se frottent entre eux.
+- **Vitesse** : de 1 seconde a 2 minutes.
+- **Depart au hasard** : la phase de depart des oscillateurs change a chaque note.
+- **Variation enveloppe** et **Variation niveau** : Attaque, Decay, Relachement et
+  niveau varient legerement d'une note a l'autre (jusqu'a ±15 %).
+
+**Page Hauteur** (ecran 2).
+- **Transposition** : -24 a +24 demi-tons, sur toutes les sources (oscillateurs, wave,
+  FM, KICK...). Aussi sur le petit bouton direct Transposition.
+- **Plage du bend** : de 0 a ±24 demi-tons ; ±2 au depart, comme avant.
+- **Molette de modulation** : rien (depart), Vie (quantite), Derive des oscillateurs,
+  Niveau B, Bruit, Glisse, ou une macro de 1 a 8. Vers un reglage : a zero la molette
+  ne change rien, a fond le reglage atteint son maximum. Vers une macro : la molette
+  tient la macro comme un CC appris. Une macro qui a appris le CC 1 garde la priorite.
+
+**Macros.** Le menu « Module cible » propose **Moteur** : la Vie, la transposition,
+la plage du bend et les reglages du chassis (oscillateurs, melange, enveloppe, wave).
+
+**Anciens projets.** Une DERIVE posee dans un emplacement passe dans la page Vie avec
+ses reglages (meme son) ; l'emplacement se libere ; une macro qui la visait vise la
+page Vie. Une automatisation Ableton posee sur cette DERIVE ne pilote plus rien.
+« Derive » reste dans le menu des modules, grise.
+
+**Bus synthe.** Un point de passage apres le melange des notes, avant la Sortie
+synthe. Il est vide : il recevra BANDE en 1.16.
 
 ## Les sources du chassis (1.14.0)
 

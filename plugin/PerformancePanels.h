@@ -40,6 +40,7 @@ public:
         module.addItem("Non assignee", 1);
         for (int n = 0; n < ModularProcessor::slotCount; ++n)
             module.addItem("Instance " + juce::String(n + 1), n + 2);
+        module.addItem("Moteur (chassis, page Vie, hauteur)", anks::performance::engineTarget + 2);
         module.setSelectedId(m.module + 2);
         mode.addItemList(juce::StringArray{"Manuel / geste en boucle", "LFO"}, 1);
         mode.setSelectedId(m.mode + 1);
@@ -82,11 +83,13 @@ public:
         module.onChange = [this] {
             auto m = processor.macroInfo(index).settings;
             m.module = module.getSelectedId() - 2;
-            m.field = 1;
+            const bool engine = m.module == anks::performance::engineTarget;
+            m.field = engine ? int(anks::lr_amount) : 1;
             processor.setMacro(index, m);
             fill();
             if (m.module >= 0) {
-                auto* base = processor.state.getParameter("m" + juce::String(m.module + 1) + "_mix");
+                auto* base = processor.state.getParameter(engine ? juce::String("lr_amount")
+                                                                 : "m" + juce::String(m.module + 1) + "_mix");
                 auto* macro = processor.state.getParameter("macro" + juce::String(index + 1));
                 macro->setValueNotifyingHost(base->getValue());
             }
@@ -197,7 +200,9 @@ private:
                             : m.cc >= 0                        ? "CC " + juce::String(m.cc)
                                                                : "MIDI");
         status.setText(m.module < 0 ? "Non assignee"
-                                    : "Instance " + juce::String(m.module + 1) +
+                                    : (m.module == anks::performance::engineTarget
+                                           ? juce::String("Moteur")
+                                           : "Instance " + juce::String(m.module + 1)) +
                                           (m.mode        ? " / LFO"
                                            : m.recording ? " / REC"
                                            : m.hasCurve  ? " / boucle"

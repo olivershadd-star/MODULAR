@@ -37,7 +37,7 @@ inline const juce::StringArray& moduleNames() {
                                          "Saturation a memoire",
                                          "Suiveur assignable",
                                          "FX Rack",
-                                         "Derive (vie du moteur)",
+                                         "Derive (dans la page Vie)",
                                          "Bande magnetique",
                                          "Kick (corps de kick)",
                                          "Controle 1 (ecran 1)",
@@ -53,6 +53,15 @@ inline juce::String noteName(int note) {
 // Formats d'affichage des lignes.
 inline juce::String percentText(float v) {
     return juce::String(juce::roundToInt(v * 100)) + " %";
+}
+// 1.15.0 : destinations de la molette de modulation (reglage mod_wheel, voir anks::wheelFields).
+inline juce::String wheelText(float v) {
+    const int n = juce::roundToInt(v);
+    if (n >= anks::wheelFirstMacro)
+        return "Macro " + juce::String(n - anks::wheelFirstMacro + 1);
+    const char* names[] = {"rien",     "Vie (quantite)", "Derive des oscillateurs",
+                           "Niveau B", "Bruit",          "Glisse"};
+    return names[juce::jlimit(0, 5, n)];
 }
 inline juce::String dbText(float v) {
     return v <= anks::offDb ? juce::String("coupe") : juce::String(v, 1) + " dB";

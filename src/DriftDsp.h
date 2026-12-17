@@ -1,4 +1,5 @@
 #pragma once
+#include "ChassisSchema.h"
 #include "ModulationTargets.h"
 #include "RackTypes.h"
 #include <algorithm>
@@ -157,5 +158,30 @@ inline void applyDrift(RackParameters& m, int slot, const LifeParameters& l, con
     DriftOffsets offsets{};
     driftOffsets(offsets, slot, l, s, voiceTime, globalTime);
     applyDrift(m, offsets);
+}
+// 1.15.0 : la vie du rack sort du rack. Ses 7 reglages vivent dans le chassis (lr_), dans le meme ordre
+// que les reglages dr_ de la DERIVE : le calcul ne change pas.
+inline LifeParameters chassisLife(const std::array<double, chassisFieldCount>& c) {
+    LifeParameters l;
+    for (int i = 0; i < 7; ++i)
+        l[dr_amount + i] = c[size_t(lr_amount + i)];
+    return l;
+}
+inline bool lifeSwitch(const std::array<double, chassisFieldCount>& c) {
+    return c[life_on] > .5;
+}
+// Vie de la source : chaque oscillateur (0 = A, 1 = B, 2 = sous-oscillateur) derive a sa facon,
+// en centiemes de demi-ton, avec un hasard qui revient toujours vers le centre.
+inline double sourceDriftCents(const std::array<double, chassisFieldCount>& c, const DriftState& s, int osc,
+                               double voiceTime) {
+    const double depth = std::max(0., c[ls_drift]);
+    if (depth <= 0)
+        return 0;
+    const uint32_t seed = s.voiceSeed ^ drift::scramble(uint32_t(osc) * 0x27d4eb2du + 0x100u);
+    return depth * drift::wander(seed, voiceTime / std::max(.5, c[ls_speed]));
+}
+// Une valeur au hasard propre a la note (-1..1), pour la phase de depart et les variations.
+inline double noteChance(const DriftState& s, int key) {
+    return drift::unit(s.voiceSeed, 200 + key);
 }
 } // namespace anks

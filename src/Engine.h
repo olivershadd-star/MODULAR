@@ -188,13 +188,14 @@ struct Voice {
             r.reset();
         bend = pitch;
         params = p;
-        driftSlot = findDriftSlot(p);
+        findDrift(p);
         drift = driftSeed(order, n, ch, p.spectralClock);
+        startLife(p);
         driftSemis = driftPitch();
         refreshDrift(true);
         legacyPending = p.rack.enabled;
         legacyInitial = p.body;
-        legacyNote = note + bend;
+        legacyNote = note + bend + shift;
         input = dbGain(p.inputDb);
         mix = p.bodyMix;
         balance = p.balance;
@@ -209,15 +210,15 @@ struct Voice {
         if (external) {
             external->reset();
             if (p.toneSource)
-                external->start(note, velocity, bend, p.tonePreset, p.rack.bpm);
+                external->start(note, velocity, bend + shift, p.tonePreset, p.rack.bpm);
         }
         startGlide(p);
-        const double hz = midiHz(note + bend + driftSemis + glideSemis);
-        const double startPhase =
-            driftSlot >= 0 ? driftStartPhase(p.rack.modules[size_t(driftSlot)].life, drift) : 0;
-        morphSource.reset(p.oscMorph, p.oscPhase + startPhase);
+        const double hz = midiHz(pitchNow());
+        const double startPhase = driftActive ? driftStartPhase(life, drift) : 0;
+        const double phaseA = startPhase + randomPhase(p, 1), phaseB = startPhase + randomPhase(p, 2);
+        morphSource.reset(p.oscMorph, p.oscPhase + phaseA);
         morphSource.configure(hz * std::exp2((p.oscTune + oscillatorOffsetA(p)) / 12), p.oscMorph);
-        startChassis(p, startPhase);
+        startChassis(p, phaseA, phaseB);
         fm.reset();
         fm.configure(hz, p.fm, p.attack, p.release, velocity, true);
         tailAge = 0;
@@ -227,7 +228,7 @@ struct Voice {
         targets();
         filterCoefficient = filterTarget;
         refresh();
-        oscPhase = startPhase;
+        oscPhase = phaseA;
         for (size_t i = 0; i < rackSlotCount; ++i) {
             rackModules[i].setSpectralPhase(int((p.spectralClock + uint64_t(spectralPhase) + i * 37) & 255));
             rackModules[i].reset();
@@ -244,16 +245,20 @@ struct Voice {
                 external->reset();
                 cursor = 0;
                 if (p.toneSource) {
-                    external->start(note, velocity, bend, p.tonePreset, p.rack.bpm);
+                    external->start(note, velocity, bend + shift, p.tonePreset, p.rack.bpm);
                     if (!held)
                         external->release();
                 }
             } else if (p.toneSource)
                 external->update(p.tonePreset, p.rack.bpm);
         }
-        driftSlot = findDriftSlot(p);
-        if (driftSlot < 0)
+        findDrift(p);
+        if (!driftActive)
             driftSemis = 0;
+        if (!sourceLive(p))
+            sourceCents.fill(0);
+        const bool shifted = transposeOf(p) + sourceCents[0] / 100 != shift;
+        shift = transposeOf(p) + sourceCents[0] / 100;
         if (p.morphSource)
             configureOscillators(p);
         bool dirty = !(params.body[0] == p.body[0]) || !(params.body[1] == p.body[1]) ||
@@ -261,32 +266,31 @@ struct Voice {
         params = p;
         refreshDrift(false);
         targets();
-        if (dirty)
+        if (dirty || shifted)
             refresh();
-        const double hz =
-            (p.fm.enabled || p.rack.enabled) ? midiHz(note + bend + driftSemis + glideSemis) : 0;
+        const double hz = (p.fm.enabled || p.rack.enabled) ? midiHz(pitchNow()) : 0;
         if (p.fm.enabled)
             fm.configure(hz, p.fm, p.attack, p.release, velocity);
         step = (sample ? sample->rate / rate : 1) *
-               std::exp2((note + bend + driftSemis + glideSemis - params.root + params.chassis[wv_tune] +
-                          params.chassis[wv_fine] / 100) /
-                         12);
+               std::exp2(
+                   (pitchNow() - params.root + params.chassis[wv_tune] + params.chassis[wv_fine] / 100) / 12);
         if (p.rack.enabled)
             for (size_t i = 0; i < rackSlotCount; ++i) {
                 rackModules[i].setSpectralPhase(
                     int((p.spectralClock + uint64_t(spectralPhase) + i * 37) & 255));
                 configureRack(p, i, hz);
             }
+        if (shifted && p.toneSource && external)
+            external->pitch(bend + driftSemis + shift);
     }
     void pitch(double semitones) {
         if (params.toneSource && external)
-            external->pitch(semitones + driftSemis);
+            external->pitch(semitones + driftSemis + shift);
         bend = semitones;
         if (params.morphSource)
             configureOscillators(params);
         refresh();
-        const double hz =
-            (params.fm.enabled || params.rack.enabled) ? midiHz(note + bend + driftSemis + glideSemis) : 0;
+        const double hz = (params.fm.enabled || params.rack.enabled) ? midiHz(pitchNow()) : 0;
         if (params.fm.enabled)
             fm.configure(hz, params.fm, params.attack, params.release, velocity);
         if (params.rack.enabled)
@@ -355,6 +359,9 @@ struct Voice {
                 x = (double(random) / 4294967295.0 * 2 - 1) * std::exp(-double(age) / (rate * 0.002)) * 0.5;
         }
         ++age;
+        // La hauteur suit la vie tous les 128 echantillons (1.12 : DERIVE ; 1.15.0 : vie de la source).
+        if (lifeMoves && (age & 127) == 1)
+            updateDriftPitch();
         input += slew * (inputTarget - input);
         mix += slew * (params.bodyMix - mix);
         balance += slew * (params.balance - balance);
@@ -380,16 +387,13 @@ struct Voice {
                 signal = {source.left * sourceGain * exciterEnvelope,
                           source.right * sourceGain * exciterEnvelope};
             }
-            if (driftSlot >= 0 && (age & 127) == 1)
-                updateDriftPitch();
             for (int id : rackSequence(params.rack)) {
                 // 1.12.1 : un emplacement vide laisse passer le son tel quel, inutile de le visiter.
                 if (params.rack.modules[size_t(id)].type == Module::Empty ||
                     isControl(params.rack.modules[size_t(id)].type))
                     continue;
                 if ((age & 63) == 1 && upstreamFollower[size_t(id)] >= 0)
-                    configureRack(params, size_t(id), midiHz(note + bend + driftSemis + glideSemis), false,
-                                  false);
+                    configureRack(params, size_t(id), midiHz(pitchNow()), false, false);
                 rackModules[size_t(id)].setGate(held);
                 rackModules[size_t(id)].setSourceEnvelope(envelope * chokeGain * velocity * input);
                 rackModules[size_t(id)].setStrike(chokeGain * velocity * input);
@@ -441,7 +445,7 @@ private:
         int previous = upstreamFollower[id];
         if (previous >= 0)
             applyFollower(m, p.rack.modules[size_t(previous)], rackModules[size_t(previous)].modulation());
-        if (driftSlot >= 0 && int(id) != driftSlot)
+        if (driftActive && int(id) != driftSlot)
             applyDrift(m, driftCache[id]);
         const bool modernGrain = m.type == Module::Granular && m.grainMode > 0;
         // A stopped host still supplies the tempo for Sync grains, but its fixed
@@ -474,16 +478,17 @@ private:
                 cachedLevel[i] = params.body[i].levelDb;
             }
         if (changedRate || params.attack != cachedAttack)
-            attackStep = params.attack <= 0 ? 1 : 1 / (rate * params.attack);
+            attackStep = params.attack <= 0 ? 1 : 1 / (rate * params.attack * envScale[0]);
         if (changedRate || params.release != cachedRelease)
-            releaseFactor = std::exp(std::log(0.00001) / (rate * std::max(0.01, params.release)));
+            releaseFactor =
+                std::exp(std::log(0.00001) / (rate * std::max(0.01, params.release) * envScale[2]));
         const auto& c = params.chassis;
         gainA = levelOf(c[oa_level]);
         gainB = levelOf(c[ob_level]);
         gainSub = levelOf(c[sub_level]);
         gainNoise = levelOf(c[noise_level]);
         sustainLevel = std::clamp(c[env_sustain], 0., 1.);
-        decayFactor = std::exp(std::log(0.001) / (rate * std::max(0.001, c[env_decay])));
+        decayFactor = std::exp(std::log(0.001) / (rate * std::max(0.001, c[env_decay]) * envScale[1]));
         if (changedRate || params.cutoff != cachedCutoff)
             filterTarget = 1 - std::exp(-2 * pi * std::clamp(params.cutoff, 30.0, rate * 0.45) / rate);
         targetRate = rate;
@@ -495,7 +500,7 @@ private:
     }
 
     void refresh() {
-        oscIncrement = std::min(.45, midiHz(note + bend + driftSemis + glideSemis) / rate);
+        oscIncrement = std::min(.45, midiHz(pitchNow()) / rate);
         if (!params.rack.enabled) {
             if (legacyPending) {
                 for (size_t i = 0; i < 2; ++i)
@@ -503,12 +508,11 @@ private:
                 legacyPending = false;
             }
             for (size_t i = 0; i < 2; ++i)
-                bodies[i].tune(midiHz(note + bend + params.body[i].detune / 100), params.body[i]);
+                bodies[i].tune(midiHz(note + bend + shift + params.body[i].detune / 100), params.body[i]);
         }
         step = (sample ? sample->rate / rate : 1) *
-               std::exp2((note + bend + driftSemis + glideSemis - params.root + params.chassis[wv_tune] +
-                          params.chassis[wv_fine] / 100) /
-                         12);
+               std::exp2(
+                   (pitchNow() - params.root + params.chassis[wv_tune] + params.chassis[wv_fine] / 100) / 12);
     }
     // Lecture du WAV (1.14.0 : debut, fin, envers, fondus, gain). Avec les reglages de depart
     // (debut 0, fin 100 %, endroit, sans fondu, 0 dB), le calcul est exactement celui d'avant.
@@ -574,24 +578,28 @@ private:
             glideSemis = 0;
         repitch();
     }
-    void startChassis(const Parameters& p, double startPhase) {
+    void startChassis(const Parameters& p, double phaseA, double phaseB) {
         const auto& c = p.chassis;
-        oscB.reset(c[ob_morph], c[ob_phase] + startPhase);
-        sub.reset(p.oscPhase + startPhase);
+        oscB.reset(c[ob_morph], c[ob_phase] + phaseB);
+        sub.reset(p.oscPhase + phaseA);
         noise.reset(uint32_t(note + 1) * 2654435761u + uint32_t(serial));
         configureOscillators(p, false);
     }
     // Oscillateur A (reglages historiques + 1.14.0), oscillateur B, sous-oscillateur.
     void configureOscillators(const Parameters& p, bool withA = true) {
         const auto& c = p.chassis;
-        const double base = note + bend + driftSemis + glideSemis;
+        const double base = pitchNow();
         if (withA)
             morphSource.configure(midiHz(base + p.oscTune + oscillatorOffsetA(p)), p.oscMorph);
         morphSource.setWidth(c[oa_width] / 100);
-        oscB.configure(midiHz(base + 12 * c[ob_octave] + c[ob_tune] + c[ob_fine] / 100 + c[osc_thick] / 200),
-                       c[ob_morph]);
+        const double ownB = (sourceCents[1] - sourceCents[0]) / 100;
+        oscB.configure(
+            midiHz(base + 12 * c[ob_octave] + c[ob_tune] + c[ob_fine] / 100 + c[osc_thick] / 200 + ownB),
+            c[ob_morph]);
         oscB.setWidth(c[ob_width] / 100);
-        sub.setIncrement(morphSource.frequency() / 2 / rate);
+        const double ownSub =
+            sourceCents[2] == sourceCents[0] ? 1. : std::exp2((sourceCents[2] - sourceCents[0]) / 1200);
+        sub.setIncrement(morphSource.frequency() * ownSub / 2 / rate);
     }
     // Melange des sources du chassis. Avec les reglages de depart, seul l'oscillateur A sonne, comme avant.
     double chassisOscillators() {
@@ -610,41 +618,80 @@ private:
             y += gainNoise * .25 * noise.next(c[noise_color]);
         return y;
     }
-    // DERIVE : premier module Derive actif dans l'ordre du rack (-1 = aucun).
-    // Les reglages des modules suivent la derive a chaque bloc audio (apply) ; la hauteur,
-    // plus sensible, est remise a jour tous les 128 echantillons.
-    static int findDriftSlot(const Parameters& p) {
-        if (!p.rack.enabled)
-            return -1;
-        for (int id : rackSequence(p.rack)) {
-            const auto& m = p.rack.modules[size_t(id)];
-            if (m.on && m.type == Module::Drift)
-                return id;
-        }
-        return -1;
+    // Vie du rack : la page Vie du chassis (1.15.0) quand son interrupteur est allume ; sinon, pour les
+    // anciens reglages, le premier module Derive actif dans l'ordre du rack (driftSlot, -1 = aucun).
+    // Les reglages des modules suivent la vie a chaque bloc audio (apply) ; la hauteur, plus sensible,
+    // est remise a jour tous les 128 echantillons.
+    void findDrift(const Parameters& p) {
+        driftSlot = -1;
+        driftActive = lifeSwitch(p.chassis);
+        if (driftActive)
+            life = chassisLife(p.chassis);
+        else if (p.rack.enabled)
+            for (int id : rackSequence(p.rack)) {
+                const auto& m = p.rack.modules[size_t(id)];
+                if (m.on && m.type == Module::Drift) {
+                    driftSlot = id;
+                    driftActive = true;
+                    life = m.life;
+                    break;
+                }
+            }
+        lifeMoves = driftActive || sourceLive(p);
+    }
+    static bool sourceLive(const Parameters& p) { return lifeSwitch(p.chassis) && p.chassis[ls_drift] > 0; }
+    static double transposeOf(const Parameters& p) { return std::round(p.chassis[transpose]); }
+    double pitchNow() const { return note + bend + driftSemis + glideSemis + shift; }
+    // 1.15.0, vie de la source au debut de la note : variations d'enveloppe et de niveau.
+    void startLife(const Parameters& p) {
+        const auto& c = p.chassis;
+        const bool on = lifeSwitch(c);
+        envScale = {1, 1, 1};
+        if (on && c[ls_env] > 0)
+            for (size_t k = 0; k < 3; ++k)
+                envScale[k] = 1 + c[ls_env] * sourceLifeSpread * noteChance(drift, int(k));
+        if (on && c[ls_level] > 0)
+            velocity *= 1 + c[ls_level] * sourceLifeSpread * noteChance(drift, 3);
+        cachedAttack = cachedRelease = -1000;
+        sourceCents.fill(0);
+        if (sourceLive(p))
+            for (size_t k = 0; k < 3; ++k)
+                sourceCents[k] = sourceDriftCents(c, drift, int(k), driftVoiceTime());
+        shift = transposeOf(p) + sourceCents[0] / 100;
+    }
+    // Phase de depart au hasard de l'oscillateur A (1) ou B (2) : 0 tant que la vie de la source dort.
+    double randomPhase(const Parameters& p, int osc) const {
+        const auto& c = p.chassis;
+        if (!lifeSwitch(c) || c[ls_phase] <= 0)
+            return 0;
+        return c[ls_phase] * (noteChance(drift, 3 + osc) + 1) * .5;
     }
     double driftVoiceTime() const { return drift.voiceOffset + double(age) / rate; }
     double driftGlobalTime() const { return double(drift.startClock + age) / rate; }
     double driftPitch() const {
-        if (driftSlot < 0)
+        if (!driftActive)
             return 0;
-        return driftSemitones(params.rack.modules[size_t(driftSlot)].life, drift, driftVoiceTime(),
-                              driftGlobalTime());
+        return driftSemitones(life, drift, driftVoiceTime(), driftGlobalTime());
     }
     // Ecarts des modules recalcules toutes les 20 ms : le mouvement dure des secondes.
     void refreshDrift(bool now) {
-        if (driftSlot < 0 || (!now && age < driftStamp + uint64_t(rate * .02)))
+        if (!driftActive || (!now && age < driftStamp + uint64_t(rate * .02)))
             return;
         driftStamp = age;
-        const auto& l = params.rack.modules[size_t(driftSlot)].life;
         for (size_t i = 0; i < rackSlotCount; ++i)
-            driftOffsets(driftCache[i], int(i), l, drift, driftVoiceTime(), driftGlobalTime());
+            driftOffsets(driftCache[i], int(i), life, drift, driftVoiceTime(), driftGlobalTime());
     }
     void updateDriftPitch() {
         const double semis = driftPitch();
-        if (semis == driftSemis)
+        auto cents = sourceCents;
+        if (sourceLive(params))
+            for (size_t k = 0; k < 3; ++k)
+                cents[k] = sourceDriftCents(params.chassis, drift, int(k), driftVoiceTime());
+        if (semis == driftSemis && cents == sourceCents)
             return;
         driftSemis = semis;
+        sourceCents = cents;
+        shift = transposeOf(params) + sourceCents[0] / 100;
         repitch();
     }
     // Hauteur de toutes les sources apres un changement de derive ou de glisse.
@@ -653,10 +700,9 @@ private:
         if (params.morphSource)
             configureOscillators(params);
         if (params.fm.enabled)
-            fm.configure(midiHz(note + bend + driftSemis + glideSemis), params.fm, params.attack,
-                         params.release, velocity);
+            fm.configure(midiHz(pitchNow()), params.fm, params.attack, params.release, velocity);
         if (params.toneSource && external)
-            external->pitch(bend + driftSemis);
+            external->pitch(bend + driftSemis + shift);
     }
     // 1.12.1 : une note relachee dont la sortie reste sous -90 dB plus longtemps que le plus long
     // silence possible du rack (retour d'echo...) n'est plus calculee. Le son ne change pas.
@@ -671,6 +717,11 @@ private:
     double silenceSeconds = 30, chokeGain = 1;
     bool choking = false;
     int driftSlot = -1;
+    bool driftActive = false, lifeMoves = false;
+    LifeParameters life;
+    // 1.15.0 : transposition + derive de l'oscillateur A (demi-tons), derive propre de A, B et du sous-osc.
+    double shift = 0;
+    std::array<double, 3> sourceCents{}, envScale{{1, 1, 1}};
     DriftState drift;
     double driftSemis = 0;
     uint64_t driftStamp = 0;
@@ -926,6 +977,7 @@ public:
             out.left += s.left;
             out.right += s.right;
         }
+        synthBus(out);
         gain += slew * (outputTarget - gain);
         out.left *= gain * routeFade;
         out.right *= gain * routeFade;
@@ -948,6 +1000,9 @@ public:
     }
 
 private:
+    // 1.15.0 : bus synthe, apres le melange des notes et avant la Sortie synthe. Vide pour l'instant :
+    // il recevra BANDE en 1.16.0.
+    static void synthBus(Stereo&) {}
     // A genuinely dry imported WAV may reach full scale. Keep the historic
     // protection for processed signals; do not flatten the top 2% of a dry file.
     double outputCeiling = .98;

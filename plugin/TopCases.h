@@ -410,11 +410,10 @@ public:
         : ScreenCase(juce::CharPointer_UTF8("\xc3\x89"
                                             "cran 2 \xc2\xb7 Moteur"),
                      "Moteur", "Moteur", 120, true),
-          processor(p), output(p.state, "output", "Sortie"),
-          transpose("Transposition", "Transposition de tout le synthe : version 1.15"),
-          life("Vie", "La vie du moteur : version 1.15"), release(p.state, "release",
-                                                                  juce::CharPointer_UTF8("Rel\xc3\xa2"
-                                                                                         "chement")) {
+          processor(p), output(p.state, "output", "Sortie"), transpose(p.state, "transpose", "Transposition"),
+          life(p.state, "lr_amount", "Vie"), release(p.state, "release",
+                                                     juce::CharPointer_UTF8("Rel\xc3\xa2"
+                                                                            "chement")) {
         setComponentID("engine_case");
         for (auto* k : {&output, &transpose, &life, &release})
             addAndMakeVisible(*k);
@@ -430,11 +429,7 @@ public:
                                   db),
                      parameterRow(s, "output", juce::CharPointer_UTF8("Sortie synth\xc3\xa9"), db),
                      parameterRow(s, "polyphony", "Polyphonie")}};
-        screen.setPages({oscillatorPage(),
-                         mixPage(),
-                         envelope,
-                         levels,
-                         {"Vie", {textRow("Vie du moteur", "version 1.15")}}});
+        screen.setPages({oscillatorPage(), mixPage(), envelope, levels, pitchPage(), lifePage()});
         screen.showPage(3);
     }
 
@@ -443,6 +438,8 @@ private:
     DirectKnob output, transpose, life, release;
     Page oscillatorPage();
     Page mixPage();
+    Page pitchPage();
+    Page lifePage();
     void layoutExtra(juce::Rectangle<int> column, juce::Rectangle<int>) override {
         auto top = column.withTrimmedBottom(4).withTrimmedTop(-6);
         const int w = top.getWidth() / 2, h = juce::jmin(46, top.getHeight() / 2);
@@ -517,6 +514,60 @@ inline Page EngineCase::mixPage() {
                       [](float v) { return juce::String(v, 1) + " ct"; }),
          parameterRow(s, "glide", juce::CharPointer_UTF8("Gliss\xc3\xa9"), seconds),
          parameterRow(s, "oa_level", "Niveau A", dbText), parameterRow(s, "ob_level", "Niveau B", dbText)}};
+}
+// 1.15.0 : hauteur de tout le synthe (transposition, plage du bend) et molette de modulation.
+inline Page EngineCase::pitchPage() {
+    auto& s = processor.state;
+    auto semis = [](float v) {
+        const int n = juce::roundToInt(v);
+        return (n > 0 ? "+" : "") + juce::String(n) + " st";
+    };
+    auto range = [](float v) {
+        return juce::String(juce::CharPointer_UTF8("\xc2\xb1")) + juce::String(juce::roundToInt(v)) + " st";
+    };
+    return {"Hauteur",
+            {parameterRow(s, "transpose", "Transposition", semis),
+             parameterRow(s, "bend_range", "Plage du bend", range),
+             parameterRow(s, "mod_wheel", "Molette de modulation", wheelText)}};
+}
+// 1.15.0 : page Vie. Vie du rack sur l'ecran 2 (l'ancienne DERIVE), vie de la source sur l'ecran 1.
+inline Page EngineCase::lifePage() {
+    auto& s = processor.state;
+    auto seconds = [](float v) {
+        return juce::String(v, v < 10 ? 2 : 1) + " s";
+    };
+    auto cents = [](float v) {
+        return juce::String(v, 2) + " ct";
+    };
+    auto spread = [](float v) {
+        return juce::String(juce::CharPointer_UTF8("\xc2\xb1")) +
+               juce::String(v * float(anks::sourceLifeSpread) * 100, 1) + " %";
+    };
+    auto character = [](float v) {
+        const int n = juce::roundToInt(v);
+        return juce::String(n == 0 ? "Lent" : n == 1 ? "Cible" : "Retour");
+    };
+    Page page;
+    page.tab = "Vie";
+    page.title = "Vie du rack";
+    page.lentTitle = "Vie de la source";
+    page.rows = {toggleRow(s, "life_on", "Vie (interrupteur)"),
+                 parameterRow(s, "lr_character", juce::CharPointer_UTF8("Caract\xc3\xa8re"), character),
+                 parameterRow(s, "lr_amount", juce::CharPointer_UTF8("Quantit\xc3\xa9"), percentText),
+                 parameterRow(s, "lr_speed", "Vitesse", seconds),
+                 parameterRow(s, "lr_pitch", "Hauteur", cents),
+                 parameterRow(s, "lr_modules", "Modules", percentText),
+                 parameterRow(s, "lr_start", juce::CharPointer_UTF8("D\xc3\xa9part au hasard"), percentText),
+                 parameterRow(s, "lr_spread",
+                              juce::CharPointer_UTF8("\xc3\x89"
+                                                     "cart entre voix"),
+                              percentText)};
+    page.lent = {parameterRow(s, "ls_drift", juce::CharPointer_UTF8("D\xc3\xa9rive des oscillateurs"), cents),
+                 parameterRow(s, "ls_speed", "Vitesse", seconds),
+                 parameterRow(s, "ls_phase", juce::CharPointer_UTF8("D\xc3\xa9part au hasard"), percentText),
+                 parameterRow(s, "ls_env", "Variation enveloppe", spread),
+                 parameterRow(s, "ls_level", "Variation niveau", spread)};
+    return page;
 }
 // Case 4 : Voix & Master, avec le niveau de sortie sous l'ecran.
 class VoiceCase final : public ScreenCase, private juce::Timer {

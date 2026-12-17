@@ -103,6 +103,35 @@ inline int index(const RackField* f) {
             return int(rackFields.size() + lightFields.size() + 10 + i);
     return -1;
 }
+// 1.15.0 : cible « Moteur » d'une macro (module = rackSlotCount) : un reglage du chassis.
+inline constexpr int engineTarget = int(rackSlotCount);
+inline bool engineField(int field) {
+    return field >= 0 && field < int(chassisFieldCount) && field != preview_level && field != preview_on &&
+           field != mod_wheel;
+}
+inline double chassisValue(const ChassisFieldInfo& f, double normalized) {
+    double v = f.min + (f.max - f.min) * std::pow(std::clamp(normalized, 0., 1.), 1. / f.skew);
+    if (f.step > 0)
+        v = f.min + f.step * std::round((v - f.min) / f.step);
+    return std::clamp(v, double(f.min), double(f.max));
+}
+inline void applyChassis(std::array<double, chassisFieldCount>& c, int field, double normalized) {
+    if (engineField(field))
+        c[size_t(field)] = chassisValue(chassisFields[size_t(field)], normalized);
+}
+// Molette de modulation : a 0 le reglage reste ou il est, a fond il atteint son maximum.
+inline void pushChassis(std::array<double, chassisFieldCount>& c, int field, double wheel) {
+    if (field < 0 || field >= int(chassisFieldCount) || wheel <= 0)
+        return;
+    const auto& f = chassisFields[size_t(field)];
+    const double base = std::pow(std::clamp((c[size_t(field)] - f.min) / (f.max - f.min), 0., 1.), f.skew);
+    c[size_t(field)] = chassisValue(f, base + (1 - base) * std::clamp(wheel, 0., 1.));
+}
+// Une macro qui visait un reglage de DERIVE (emplacement) vise le meme reglage de la page Vie (-1 : aucun).
+inline int lifeToChassis(int field) {
+    const int life = field - int(rackFields.size() + lightFields.size() + 10);
+    return life >= dr_amount && life <= dr_spread ? int(lr_amount) + life : -1;
+}
 inline void apply(RackParameters& p, int field, double normalized) {
     auto t = target(p, field);
     if (!t.field)

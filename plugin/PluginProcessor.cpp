@@ -612,7 +612,8 @@ void ModularProcessor::handle(const juce::MidiMessage& m) {
     } else if (m.isNoteOff())
         engine.noteOff(m.getNoteNumber(), ch);
     else if (m.isPitchWheel())
-        engine.pitchBend(ch, (m.getPitchWheelValue() - 8192) / 8192.0 * 2);
+        engine.pitchBend(ch, (m.getPitchWheelValue() - 8192) / 8192.0 *
+                                 engine.parameters.chassis[anks::bend_range]);
     else if (m.isController()) {
         const juce::SpinLock::ScopedTryLockType guard(performanceLock);
         bool mapped = false;
@@ -788,8 +789,8 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
     if (perf.isValid())
         snapshot.removeChild(perf, nullptr);
     snapshot.addChild(savePerformance(), -1, nullptr);
-    snapshot.setProperty("anksSuiteSchema", 14, nullptr);
-    snapshot.setProperty("instrumentVersion", "1.14.0", nullptr);
+    snapshot.setProperty("anksSuiteSchema", 15, nullptr);
+    snapshot.setProperty("instrumentVersion", "1.15.0", nullptr);
     {
         juce::StringArray ids;
         for (int id : rackChain())
@@ -868,6 +869,7 @@ bool ModularProcessor::restoreState(const void* data, int size) {
     tree.removeProperty("rackChain", nullptr);
     state.replaceState(tree);
     restoreChain(savedChain);
+    convertDrift();
     restoreLine(simple);
     linePlayer.reset();
     prepareFxBanks();
@@ -1158,6 +1160,44 @@ void ModularProcessor::convertLegacy() {
             setRackOrder(int(i));
     put("rack_on", 1);
 }
+// 1.15.0 : la DERIVE sort du rack. La premiere DERIVE allumee dans l'ordre de la chaine (celle que le moteur
+// suivait) passe dans la page Vie du chassis avec ses 7 reglages ; toutes les DERIVE liberent leur place.
+// Une macro qui la visait vise la page Vie. Rien n'est change si la page Vie est deja allumee.
+void ModularProcessor::convertDrift() {
+    auto put = [&](const juce::String& id, float v) {
+        auto* p = state.getParameter(id);
+        p->beginChangeGesture();
+        p->setValueNotifyingHost(p->convertTo0to1(v));
+        p->endChangeGesture();
+    };
+    auto read = [&](const juce::String& id) {
+        return state.getRawParameterValue(id)->load();
+    };
+    bool moved = read("life_on") > .5f;
+    for (int id : rackChain()) {
+        if (moduleType(id) != Module::Drift)
+            continue;
+        const auto pre = "m" + juce::String(id + 1) + "_";
+        const bool takes = !moved && read(pre + "on") > .5f;
+        if (takes) {
+            for (int n = 0; n < 7; ++n)
+                put(anks::chassisFields[size_t(anks::lr_amount + n)].id,
+                    read(pre + anks::lifeFields[size_t(anks::dr_amount + n)].id));
+            put("life_on", read("rack_on") > .5f ? 1.f : 0.f);
+            moved = true;
+        }
+        {
+            const juce::SpinLock::ScopedLockType guard(performanceLock);
+            for (auto& m : macros)
+                if (m.module == id) {
+                    m.field = takes ? anks::performance::lifeToChassis(m.field) : -1;
+                    m.module = m.field >= 0 ? anks::performance::engineTarget : -1;
+                    m.field = std::max(1, m.field);
+                }
+        }
+        setModuleType(id, Module::Empty);
+    }
+}
 // Reglages enregistres dans une recette de chaine : les 10 emplacements, l'ordre, l'entree et la sortie.
 bool ModularProcessor::chainParameter(const juce::String& id) {
     for (int i = 1; i <= slotCount; ++i)
@@ -1353,10 +1393,12 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
     state.getParameter("rack_on")->setValueNotifyingHost(1);
     if (!module)
         restoreChain(xml->getStringAttribute("chain"));
+    convertDrift();
     {
         const juce::SpinLock::ScopedLockType guard(performanceLock);
         for (auto& m : macros)
-            if (m.module >= 0 && previousTypes[size_t(m.module)] != moduleType(m.module))
+            if (m.module >= 0 && m.module < slotCount &&
+                previousTypes[size_t(m.module)] != moduleType(m.module))
                 m.module = -1;
     }
     prepareFxBanks();

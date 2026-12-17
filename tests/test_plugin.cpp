@@ -345,21 +345,34 @@ void checkLifeModules() {
     p->setModuleType(7, Module::Drift);
     p->setModuleType(6, Module::Tape);
     check(p->moduleType(7) == Module::Drift && p->moduleType(6) == Module::Tape, "life module selection");
+    set(*p, "rack_on", 1);
+    set(*p, "m8_on", 1);
     set(*p, "m8_dr_amount", .7f);
     set(*p, "m8_dr_character", 0);
     set(*p, "m7_tp_wow", .2f);
     set(*p, "m7_tp_speed", 1);
+    auto macro = p->macroInfo(0).settings;
+    macro.module = 7;
+    macro.field = anks::performance::index(&anks::lifeFields[anks::dr_amount]);
+    p->setMacro(0, macro);
     juce::MemoryBlock state;
     p->getStateInformation(state);
+    // 1.15.0 : un ancien projet avec DERIVE dans un emplacement : elle passe dans la page Vie,
+    // l'emplacement se libere, la macro qui la visait vise la page Vie.
     q->setStateInformation(state.getData(), int(state.getSize()));
-    check(q->moduleType(7) == Module::Drift && q->moduleType(6) == Module::Tape &&
-              std::abs(get(*q, "m8_dr_amount") - .7f) < .002f && get(*q, "m8_dr_character") == 0 &&
+    check(q->moduleType(7) == Module::Empty && q->moduleType(6) == Module::Tape && get(*q, "life_on") == 1 &&
+              std::abs(get(*q, "lr_amount") - .7f) < .002f && get(*q, "lr_character") == 0 &&
               std::abs(get(*q, "m7_tp_wow") - .2f) < .002f && get(*q, "m7_tp_speed") == 1,
-          "life modules not restored from project");
+          "Derive not converted to the page Vie");
+    check(q->macroInfo(0).settings.module == anks::performance::engineTarget &&
+              q->macroInfo(0).settings.field == anks::lr_amount,
+          "macro on Derive not moved to the page Vie");
     auto recipe = juce::File::getSpecialLocation(juce::File::tempDirectory)
                       .getNonexistentChildFile("modular-life", ".anksmod");
-    check(p->saveRecipe(recipe, true, 7) && q->loadRecipe(recipe, true, 2) &&
-              q->moduleType(2) == Module::Drift && std::abs(get(*q, "m3_dr_amount") - .7f) < .002f,
+    auto r = std::make_unique<ModularProcessor>();
+    check(p->saveRecipe(recipe, true, 7) && r->loadRecipe(recipe, true, 2) &&
+              r->moduleType(2) == Module::Empty && get(*r, "life_on") == 1 &&
+              std::abs(get(*r, "lr_amount") - .7f) < .002f,
           "Derive module recipe");
     check(p->saveRecipe(recipe, false) && q->loadRecipe(recipe, false) && q->moduleType(6) == Module::Tape,
           "chain recipe with Bande");
@@ -395,6 +408,76 @@ void checkLifeModules() {
         }
     }
     check(std::isfinite(energy), "life modules audio");
+}
+// 1.15.0 : hauteur de tout le synthe (transposition, plage du bend), molette de modulation, macro Moteur.
+int crossings(const std::function<void(ModularProcessor&, juce::MidiBuffer&)>& setup) {
+    auto p = std::make_unique<ModularProcessor>();
+    p->prepareToPlay(48000, 512);
+    set(*p, "source_mode", 1);
+    set(*p, "rack_on", 1);
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    setup(*p, midi);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 57, 1.f), 0);
+    int count = 0;
+    float previous = 0;
+    for (int b = 0; b < 24; ++b) {
+        audio.clear();
+        p->processBlock(audio, midi);
+        midi.clear();
+        for (int n = 0; b >= 4 && n < 512; ++n) {
+            const float v = audio.getSample(0, n);
+            if (previous < 0 && v >= 0)
+                ++count;
+            previous = v;
+        }
+    }
+    return count;
+}
+void checkPitchAndWheel() {
+    const double plain = crossings([](auto&, auto&) {});
+    check(plain > 42 && plain < 52, "oscillator pitch reference");
+    auto near = [&](double count, double ratio) {
+        return std::abs(count / plain - ratio) < .05;
+    };
+    check(near(crossings([](auto& p, auto&) { set(p, "transpose", 12); }), 2), "Transposition +12");
+    check(near(crossings([](auto&, auto& m) { m.addEvent(juce::MidiMessage::pitchWheel(1, 16383), 0); }),
+               std::exp2(2. / 12)),
+          "bend range 2 by default");
+    check(near(crossings([](auto& p, auto& m) {
+                   set(p, "bend_range", 12);
+                   m.addEvent(juce::MidiMessage::pitchWheel(1, 16383), 0);
+               }),
+               2),
+          "bend range 12");
+    // Molette de modulation envoyee a la macro 1, elle-meme sur la Transposition (Moteur) : +24.
+    check(near(crossings([](auto& p, auto& m) {
+                   auto macro = p.macroInfo(0).settings;
+                   macro.module = anks::performance::engineTarget;
+                   macro.field = anks::transpose;
+                   p.setMacro(0, macro);
+                   set(p, "mod_wheel", float(anks::wheelFirstMacro));
+                   m.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
+               }),
+               4),
+          "mod wheel -> macro -> Transposition");
+    check(near(crossings([](auto& p, auto& m) {
+                   set(p, "mod_wheel", float(anks::wheelFirstMacro));
+                   m.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
+               }),
+               1),
+          "mod wheel on an unassigned macro moved the pitch");
+    // Molette vers un reglage du chassis : a fond, il atteint son maximum ; a zero, rien ne bouge.
+    std::array<double, anks::chassisFieldCount> c = anks::chassisDefaults();
+    anks::performance::pushChassis(c, anks::noise_level, 0);
+    check(c[anks::noise_level] == anks::offDb, "mod wheel at zero moved Bruit");
+    anks::performance::pushChassis(c, anks::noise_level, 1);
+    check(c[anks::noise_level] == 0, "mod wheel at full does not reach the top");
+    auto p = std::make_unique<ModularProcessor>();
+    bool found = false;
+    for (auto& [index, name] : p->macroTargets(anks::performance::engineTarget))
+        found = found || index == anks::lr_amount;
+    check(found, "Vie missing from the Moteur macro targets");
 }
 // 1.14.0 : bibliotheque (navigation, pre-ecoute, chargement, racine detectee), ecrans qui s'etendent,
 // module Controle qui suit son ecran.
@@ -786,7 +869,7 @@ void checkV18State(ModularProcessor& p, ModularProcessor& q) {
     juce::MemoryBlock modern;
     p.getStateInformation(modern);
     auto xml = juce::AudioProcessor::getXmlFromBinary(modern.getData(), int(modern.getSize()));
-    check(xml && xml->getIntAttribute("anksSuiteSchema") == 14, "project schema is not 8");
+    check(xml && xml->getIntAttribute("anksSuiteSchema") == 15, "project schema is not 15");
     q.setStateInformation(modern.getData(), int(modern.getSize()));
     check(get(q, "source_stereo") == 1 && get(q, "m1_dsp_v2") == 1 && get(q, "m1_grain_mode") == 3 &&
               std::abs(get(q, "m1_grain_width") - .27f) < .0011 &&
@@ -1507,6 +1590,7 @@ int runTests() {
     auto p = std::make_unique<ModularProcessor>();
     checkV17ParameterIndices(*p);
     checkLifeModules();
+    checkPitchAndWheel();
     checkKickModule();
     checkTenSlots();
     checkChassisScreens();
