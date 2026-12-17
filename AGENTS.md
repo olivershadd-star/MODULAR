@@ -59,6 +59,9 @@ Ne livrer une version que lorsque tous les tests passent.
 | `DriftDsp.h` | DÉRIVE : mouvements lents calculés à partir du temps, appliqués par `Engine.h` à la note et aux modules |
 | `TapeDsp.h` | BANDE : saturation douce, pertes d'aigus, wow et flutter, souffle, grave intact, usure |
 | `KickDsp.h` | KICK : corps de kick à chaque note (chute de hauteur, longueur, clic), la source se pose dessus |
+| `ChassisSchema.h` | Réglages du châssis (1.14.0) : oscillateur B, bruit, sous-oscillateur, wave, enveloppe, pré-écoute |
+| `ChassisSource.h` | Bruit (blanc → rose) et sous-oscillateur du châssis |
+| `PitchDetect.h` | Détection de la note d'un WAV (racine), hors du calcul du son |
 | `FxRackDsp.h`, `AirwindowsDsp.h` | Rack d'effets Airwindows (`AirwindowsDsp.h` est généré : ne pas modifier à la main) |
 | `ModulationTargets.h` | Cibles de modulation de chaque module |
 | `Engine.h`, `VoiceSource.h` | Voix, source sonore, enchaînement des modules |
@@ -79,8 +82,9 @@ Ne livrer une version que lorsque tous les tests passent.
 | `SimpleSequenceStrip.h` | Bandeau du séquenceur 16 pas |
 | `ToneSource.h` | Source TONE (RMC7) |
 | `WindowLayout.h` | Taille de la fenêtre, taille de l'interface (100 / 125 / 150 %) retenue |
-| `MainScreens.h` | Écrans du bandeau (onglets, 5 lignes, ◀ OK ▶), petits boutons directs, noms des modules |
-| `TopCases.h` | Les 4 cases du bandeau : logo et processeur, écran Fichiers, écran Moteur, Voix & Master |
+| `MainScreens.h` | Écrans du bandeau (onglets, lignes qui défilent, pages qui s'étendent sur l'autre écran, ◀ OK ▶), petits boutons directs, noms des modules |
+| `TopCases.h` | Les 4 cases du bandeau : logo et processeur, écran 1 (wave), écran 2 (moteur), Voix & Master |
+| `LibraryBrowser.h` | Bibliothèque de l'écran 1 : dossiers de l'utilisateur, arborescence, liste retenue |
 
 ### Tests
 

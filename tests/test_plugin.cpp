@@ -317,6 +317,9 @@ void checkV17ParameterIndices(ModularProcessor& p) {
         for (const auto& f : anks::lifeFields)
             expect(pre + f.id);
     }
+    // 1.14.0 : reglages du chassis (sources), en fin de liste.
+    for (const auto& f : anks::chassisFields)
+        expect(f.id);
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
@@ -392,6 +395,87 @@ void checkLifeModules() {
         }
     }
     check(std::isfinite(energy), "life modules audio");
+}
+// 1.14.0 : bibliotheque (navigation, pre-ecoute, chargement, racine detectee), ecrans qui s'etendent,
+// module Controle qui suit son ecran.
+juce::File writeSineWav(const juce::File& file, double hz) {
+    file.getParentDirectory().createDirectory();
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::OutputStream> stream(file.createOutputStream().release());
+    std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(stream.get(), 48000, 1, 16, {}, 0));
+    stream.release();
+    juce::AudioBuffer<float> b(1, 24000);
+    for (int i = 0; i < b.getNumSamples(); ++i)
+        b.setSample(0, i, float(.5 * std::sin(2 * anks::pi * hz * i / 48000)));
+    writer->writeFromAudioSampleBuffer(b, 0, b.getNumSamples());
+    return file;
+}
+void checkChassisScreens() {
+    auto root =
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-lib", "");
+    writeSineWav(root.getChildFile("Kicks").getChildFile("sine.wav"), 220);
+    root.getChildFile("notes.txt").replaceWithText("pas un son");
+    auto p = std::make_unique<ModularProcessor>();
+    p->setModuleType(0, Module::Control2);
+    p->prepareToPlay(48000, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
+    auto* files = dynamic_cast<modular_screens::FilesCase*>(findAny(*editor, "files_case"));
+    auto* engine = dynamic_cast<modular_screens::ScreenCase*>(findAny(*editor, "engine_case"));
+    check(files && engine, "screens missing");
+    files->library.add(root);
+    files->library.folder = juce::File();
+    files->refreshLibrary();
+    auto& screen = files->screen;
+    screen.showPage(0);
+    check(screen.current().list && screen.visibleRows().back().name.isNotEmpty(), "library page missing");
+    int index = 0;
+    for (int i = 0; i < int(screen.visibleRows().size()); ++i)
+        if (screen.visibleRows()[size_t(i)].name == root.getFileName())
+            index = i;
+    screen.selectRow(index);
+    screen.ok();
+    check(screen.visibleRows().size() == 3 && screen.visibleRows()[1].name == "Kicks/",
+          "library does not follow the folder tree (folders first, non-sounds hidden)");
+    screen.selectRow(1);
+    screen.ok();
+    check(screen.visibleRows()[1].name == "sine.wav", "subfolder not opened");
+    // Pre-ecoute : la ligne choisie s'entend, sans charger le son.
+    set(*p, "source_none", 1);
+    screen.selectRow(1);
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    double energy = 0;
+    for (int b = 0; b < 4; ++b) {
+        audio.clear();
+        p->processBlock(audio, midi);
+        energy += audio.getMagnitude(0, 0, 512);
+    }
+    check(energy > .1 && p->sampleLabel() != "sine.wav", "preview silent or loaded the sound");
+    screen.ok();
+    check(p->sampleLabel() == "sine.wav" && int(get(*p, "root")) == 57 && p->rootStatus.load() == 1,
+          "double-click did not load the WAV with its detected root");
+    screen.selectRow(0);
+    screen.ok();
+    check(files->library.atRoot() && screen.visibleRows().back().name.startsWith("- Retirer"),
+          "going up did not reach the library root");
+    files->library.removeCurrent();
+    root.deleteRecursively();
+    // Oscillateurs : A sur l'ecran 1, B sur l'ecran 2 ; le bouton de retour rend l'ecran 1.
+    engine->screen.showPage(0);
+    check(screen.isBorrowed() && screen.visibleRows()[1].paramId == "oa_octave",
+          "oscillator A not on screen 1");
+    // Controle 2 suit l'ecran 2 : sur la page Niveaux, ses potards sont Entree, Sortie, Polyphonie.
+    engine->screen.showPage(3);
+    check(!screen.isBorrowed(), "screen 1 kept after leaving the oscillators");
+    auto* slot = dynamic_cast<RackSlot*>(findAny(*editor, "module_slot_0"));
+    check(slot != nullptr, "slot missing");
+    slot->followScreen();
+    check(findControl(*slot, "input") && findControl(*slot, "output") && findControl(*slot, "polyphony"),
+          "control module does not follow its screen");
+    engine->screen.showPage(2);
+    slot->followScreen();
+    check(findControl(*slot, "env_decay") && findControl(*slot, "env_sustain"),
+          "control module missed a page change");
 }
 // 1.13.0 : 10 emplacements ; I et J se deplacent, l'ordre est garde par le projet et les recettes.
 void checkTenSlots() {
@@ -861,7 +945,11 @@ void checkV18Editor(ModularProcessor& p) {
         auto* modeChoice = dynamic_cast<juce::ComboBox*>(findAny(*editor, "m1_grain_mode"));
         check(modeChoice && modeChoice->getNumItems() == 4 && modeChoice->getSelectedId() == mode + 1,
               "granular mode selector missing or unbound");
-        check(screenRow(*editor, "files_case", "Stereo WAV"), "WAV stereo source command missing");
+        check(screenRow(*editor, "files_case",
+                        modular_screens::utf8("St\xc3\xa9"
+                                              "r\xc3\xa9"
+                                              "o")),
+              "WAV stereo source command missing");
         for (auto id : {"grain_size", "density", "position", "scatter", "pitch", "mix", "level"})
             check(findControl(*editor, "m1_" + juce::String(id)), "granular main command missing");
         check(findControl(*editor, mode == 0 ? "m1_grain_softness" : "m1_grain_width"),
@@ -920,12 +1008,18 @@ void checkNewCatalog(ModularProcessor& p, ModularProcessor& q) {
         // 1.13.0 : la source se choisit dans l'ecran Fichiers (page Importer) ; l'oscillateur a sa page.
         auto* files = dynamic_cast<modular_screens::FilesCase*>(findAny(*editor, "files_case"));
         check(files != nullptr, "files screen missing");
-        files->screen.showPage(0);
-        check(files->screen.current().rows[2].value() == "Oscillateur",
-              "source is not the exclusive WAV/morph pair");
+        // 1.14.0 : la source se choisit sur la page Wave (ecran 1) et sur la page Oscillateurs (ecran 2).
         files->screen.showPage(1);
-        check(files->screen.current().tab == "Oscill" && files->screen.current().rows[0].name == "Forme",
+        check(files->screen.current().rows[0].value() == "Oscillateurs",
+              "source is not the exclusive WAV/morph pair");
+        auto* engineCase = dynamic_cast<modular_screens::ScreenCase*>(findAny(*editor, "engine_case"));
+        engineCase->screen.showPage(0);
+        check(engineCase->screen.current().tab == "Oscill" && files->screen.isBorrowed() &&
+                  files->screen.current().rows[0].name == "Forme" &&
+                  files->screen.current().rows[0].paramId == "osc_morph",
               "morph command missing");
+        engineCase->screen.showPage(3);
+        check(!files->screen.isBorrowed(), "screen 1 not given back");
         for (int i = 0; i < 4; ++i) {
             auto* slot = findAny(*editor, "module_slot_" + juce::String(i));
             check(slot, "new module panel missing");
@@ -1151,9 +1245,9 @@ void checkTone(ModularProcessor& p, ModularProcessor& q) {
         std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
         auto* files = dynamic_cast<modular_screens::FilesCase*>(findAny(*editor, "files_case"));
         check(files != nullptr, "files screen missing");
-        files->screen.showPage(0);
-        files->screen.selectRow(2);
-        check(files->screen.current().rows[2].value() == "Ancienne" && !findAny(*editor, "tone_preset"),
+        files->screen.showPage(1);
+        files->screen.selectRow(0);
+        check(files->screen.current().rows[0].value() == "Ancienne" && !findAny(*editor, "tone_preset"),
               "legacy source exposed as a third new source");
         files->screen.ok();
         check(get(p, "source_mode") == 0, "WAV source choice failed");
@@ -1415,6 +1509,7 @@ int runTests() {
     checkLifeModules();
     checkKickModule();
     checkTenSlots();
+    checkChassisScreens();
     check(get(*p, "source_stereo") == 1 && get(*p, "m1_dsp_v2") == 1 && get(*p, "m1_grain_mode") == 1 &&
               get(*p, "m8_dsp_v2") == 1 && get(*p, "m8_grain_mode") == 1,
           "fresh instrument lost modern defaults");
@@ -1872,6 +1967,10 @@ int runTests() {
         }
         if (std::getenv("ANKS_UI_KICK"))
             q->setModuleType(0, Module::Kick);
+        if (std::getenv("ANKS_UI_CONTROL")) {
+            q->setModuleType(0, Module::Control1);
+            q->setModuleType(1, Module::Control2);
+        }
         for (int i = 0; i < 8; ++i) {
             auto m = q->macroInfo(i).settings;
             m.module = i;
@@ -1882,6 +1981,15 @@ int runTests() {
         editor->setSize(std::getenv("ANKS_UI_MINIMUM") ? 960 : 1720,
                         std::getenv("ANKS_UI_MINIMUM") ? 600 : 900);
         editor->setVisible(true);
+        if (const char* page = std::getenv("ANKS_UI_ENGINE_PAGE"))
+            if (auto* box = dynamic_cast<modular_screens::ScreenCase*>(findAny(*editor, "engine_case")))
+                box->screen.showPage(juce::String(page).getIntValue());
+        if (const char* page = std::getenv("ANKS_UI_WAVE_PAGE"))
+            if (auto* box = dynamic_cast<modular_screens::ScreenCase*>(findAny(*editor, "files_case")))
+                box->screen.showPage(juce::String(page).getIntValue());
+        for (int i = 0; i < 2; ++i)
+            if (auto* slot = dynamic_cast<RackSlot*>(findAny(*editor, "module_slot_" + juce::String(i))))
+                slot->followScreen();
         juce::Image image(juce::Image::ARGB, editor->getWidth(), editor->getHeight(), true,
                           juce::SoftwareImageType{});
         {

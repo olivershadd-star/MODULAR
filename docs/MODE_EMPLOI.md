@@ -1,4 +1,4 @@
-# Modular 1.13.0 — Mode d'emploi
+# Modular 1.14.0 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -287,6 +287,56 @@ ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
 
+
+## Les sources du chassis (1.14.0)
+
+**Deux ecrans, un travail chacun.** L'ecran 1 est la wave : la bibliotheque et le
+travail du sample. L'ecran 2 est le chassis : oscillateurs, melange, enveloppe,
+niveaux (et la Vie en 1.15). Une page qui a besoin de place **s'etend sur l'autre
+ecran** : l'ecran prete s'entoure d'ambre et son titre dit qui l'occupe
+(« prete au MOTEUR · Oscillateur A »). Le bouton **Bibliotheque** (ecran 1) ou
+**Moteur** (ecran 2) le rend a ses propres pages. Quand une page a plus de 5 lignes,
+elles defilent ; une petite fleche le signale.
+
+**La bibliotheque (ecran 1, page Biblio).** Tes bibliotheques sont tes dossiers, la ou
+ils sont sur l'ordinateur. « + Ajouter une bibliotheque » en choisit un ; MODULAR
+retient la liste et le dernier dossier ouvert. On navigue dans l'arborescence reelle :
+les sous-dossiers d'abord, puis les WAV, AIFF et presets MODULAR. La **molette** fait
+defiler la liste ; chaque WAV choisi s'entend aussitot (**pre-ecoute**, sans passer par
+le synthe, avec son volume et son interrupteur). Un **double-clic** (ou OK) entre dans
+un dossier ou charge le fichier ; « .. » remonte. « - Retirer cette bibliotheque »
+l'enleve de la liste sans toucher au dossier. Le chemin s'affiche en haut de l'ecran.
+
+**La page Wave (ecran 1, etendue sur l'ecran 2).** Ecran 1 : Source (WAV ou
+oscillateurs), Debut, Fin, Boucle, Envers, Stereo, Fondu d'entree, Fondu de sortie,
+Gain. Ecran 2 : Accord, Accord fin, **Racine** et l'enveloppe. La racine est cherchee
+toute seule au chargement d'un WAV ; sans note nette (bruit, percussion), elle reste a
+Do 3 et l'ecran l'indique. On peut toujours la corriger. Dans le sequenceur interne
+elle s'annule : elle ne sert qu'au clavier MIDI et au piano roll.
+
+**Les oscillateurs (ecran 2, page Oscill, etendue sur l'ecran 1).** Oscillateur A sur
+l'ecran 1, oscillateur B sur l'ecran 2. Chacun : Forme (sinus, triangle, scie, carre),
+Octave, Accord, Accord fin, Largeur (agit sur la partie carree ; 50 % = le carre
+d'avant), Niveau, Phase. L'oscillateur A garde les reglages d'avant ; B est coupe au
+depart.
+
+**La page Melange.** Bruit (coupe au depart) et sa couleur (du blanc brillant au rose
+plus doux), Sous-oscillateur (une octave sous A), Sync B sur A (B repart a chaque cycle
+de A : son metallique), Epaisseur (ecarte A et B de quelques centiemes), Glisse (la note
+glisse depuis la precedente), niveaux A et B.
+
+**L'enveloppe complete.** Attaque, Decay, Sustain, Relachement : une seule enveloppe
+pour toutes les sources, affichee page Envel. et sur la page Wave (memes valeurs).
+Sustain a 100 % au depart : le Decay n'agit qu'une fois le Sustain baisse.
+
+**Les modules Controle 1 et Controle 2** (en fin de liste des modules). Controle 1 suit
+l'ecran 1, Controle 2 l'ecran 2 : leurs 8 potards prennent les reglages de la page
+affichee (les interrupteurs restent dans l'ecran). Sur la bibliotheque, Controle 1
+donne Parcourir, le volume de pre-ecoute, Ouvrir / Charger et Remonter. Ils ne
+touchent pas au son ; les enlever ne remet rien a zero.
+
+Le petit bouton direct de l'ecran Moteur appele « Accord » en 1.13.0 s'appelle
+maintenant **Transposition** ; il s'allumera en 1.15.
 
 ## Nouvelle disposition (1.13.0)
 

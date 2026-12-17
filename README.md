@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.13.0
+# ANKS LABS / MODULAR 1.14.0
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,18 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.14.0 : les sources du châssis
+
+Le synthé s'enrichit à la source ; les anciens projets sonnent exactement pareil (tout part coupé ou neutre).
+
+- **Écran 1 = la wave**, **écran 2 = le châssis**. Une page peut **s'étendre sur l'autre écran** : l'écran prêté s'entoure d'ambre et dit qui l'occupe ; le bouton **Bibliothèque** (ou **Moteur**) le rend.
+- **Bibliothèque** : tes dossiers de sons (plusieurs bibliothèques), parcourus dans leur arborescence réelle. **Molette** pour défiler avec **pré-écoute** des WAV, **double-clic** pour entrer dans un dossier ou charger un fichier.
+- **Deux oscillateurs** (page Oscill : A sur l'écran 1, B sur l'écran 2) : forme, octave, accord, accord fin, largeur d'impulsion, niveau, phase. Page **Mélange** : bruit blanc → rose, sous-oscillateur, sync B sur A, épaisseur, glissé.
+- **Page Wave** : début, fin, boucle, envers, stéréo, fondus, gain, accord, accord fin, **racine détectée toute seule** au chargement.
+- **Enveloppe complète** : Attaque, Decay, Sustain, Relâchement (Sustain à 100 % au départ).
+- **Modules Contrôle 1 et Contrôle 2** : 8 potards qui suivent la page de leur écran ; ils ne touchent pas au son.
+- Le petit bouton direct « Accord » de l'écran Moteur s'appelle maintenant **Transposition** (actif en 1.15).
 
 ## Nouveau dans 1.13.0 : nouvelle disposition et rack de 10 emplacements
 
@@ -102,4 +114,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → 1.12.2 → 1.12.3 → **1.13.0**, etc.
+Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → 1.12.3 → 1.13.0 → **1.14.0**, etc.

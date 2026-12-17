@@ -41,6 +41,11 @@ public:
     std::array<juce::String, 8> modulationTargetLabels(int identity) const;
     bool moduleHasInput(int identity) const;
     static constexpr int slotCount = int(anks::rackSlotCount);
+    // 1.14.0 : pre-ecoute de la bibliotheque (jouee a cote du synthe, jamais enregistree dans le bounce).
+    juce::String previewFile(const juce::File&);
+    void stopPreview();
+    // 1.14.0 : racine detectee au chargement d'un WAV (0 : rien, 1 : detectee, 2 : pas de note nette).
+    std::atomic<int> rootStatus{0};
     int rackOrderIndex() const;
     std::array<int, anks::rackSlotCount> rackChain() const;
     void setRackChain(const std::array<int, anks::rackSlotCount>&);
@@ -53,6 +58,7 @@ public:
     bool loadPreset(const juce::File&);
     juce::String loadSampleBytes(juce::MemoryBlock, const juce::String&);
     juce::String loadSample(const juce::File&);
+    void detectRoot();
     juce::String sampleLabel();
 
     struct MacroInfo {
@@ -155,6 +161,20 @@ private:
     mutable std::array<std::atomic<int>, anks::rackSlotCount> chainIds{};
     mutable std::atomic<int> chainLegacy{-1};
     void syncChain() const;
+    std::array<std::atomic<float>*, anks::chassisFieldCount> chassisPointers{};
+    struct PreviewBuffer {
+        std::vector<float> left, right;
+        double rate = 48000;
+    };
+    std::array<std::unique_ptr<PreviewBuffer>, 4> previewKeep;
+    juce::SpinLock previewLock;
+    PreviewBuffer* pendingPreview = nullptr;
+    std::atomic<int> previewSerial{0};
+    PreviewBuffer* activePreview = nullptr;
+    int activePreviewSerial = 0;
+    double previewPosition = 0;
+    void setPreview(std::unique_ptr<PreviewBuffer>);
+    void mixPreview(juce::AudioBuffer<float>&);
     std::array<std::atomic<float>*, 4> sourcePointers{};
     std::array<std::atomic<float>*, anks::rackSlotCount> rackTypes{}, rackKinds{}, surgeKinds{};
     std::array<std::array<std::atomic<float>*, anks::rackFields.size()>, anks::rackSlotCount> rackPointers{};

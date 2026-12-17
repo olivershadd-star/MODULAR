@@ -39,7 +39,9 @@ enum class ModuleType : int {
     FxRack,
     Drift,
     Tape,
-    Kick
+    Kick,
+    Control1,
+    Control2
 };
 
 // Module numbers, stored as int in RackParameters::type and in the plug-in parameters.
@@ -74,11 +76,14 @@ inline constexpr int FxRack = int(ModuleType::FxRack);
 inline constexpr int Drift = int(ModuleType::Drift);
 inline constexpr int Tape = int(ModuleType::Tape);
 inline constexpr int Kick = int(ModuleType::Kick);
+inline constexpr int Control1 = int(ModuleType::Control1);
+inline constexpr int Control2 = int(ModuleType::Control2);
 // Dernier type de module (a mettre a jour quand un module est ajoute en fin de liste).
-inline constexpr int Last = Kick;
+inline constexpr int Last = Control2;
 } // namespace Module
 static_assert(Module::Drift == lifeDriftGroup && Module::Tape == lifeTapeGroup &&
               Module::Kick == lifeKickGroup);
+static_assert(Module::Control1 == lifeControl1Group && Module::Control2 == lifeControl2Group);
 struct RackBody {
     double decay = 1.5, brightness = .8, position = .2, detune = 0, level = 0;
     bool on = true, odd = false;
@@ -153,6 +158,10 @@ inline const std::vector<std::array<int, 8>>& rackOrders() {
 }
 inline bool isGenerator(int type) {
     return type == Module::Fm || type == Module::Wavetable;
+}
+// 1.14.0 : modules Controle 1 et 2. Ils ne touchent pas au son : le son du rack les traverse tel quel.
+inline bool isControl(int type) {
+    return type == Module::Control1 || type == Module::Control2;
 }
 // Modules qui fabriquent du son sans entree : generateurs et KICK (1.12.3).
 inline bool makesSound(int type) {

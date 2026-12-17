@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PitchDetect.h"
 #include "RackEditor.h"
 #include "SampleIO.h"
 #include <limits>
@@ -78,6 +79,8 @@ ModularProcessor::ModularProcessor()
     engine.setVoiceSources(toneBank.pointers());
     for (int i = 0; i < 8; ++i)
         macroPointers[size_t(i)] = state.getRawParameterValue("macro" + juce::String(i + 1));
+    for (size_t i = 0; i < anks::chassisFieldCount; ++i)
+        chassisPointers[i] = state.getRawParameterValue(anks::chassisFields[i].id);
     for (int i = 0; i < slotCount; ++i) {
         auto n = juce::String(i + 1);
         const char* keys[] = {"fx_kind", "aw_a_kind", "aw_b_kind", "aw_a_on", "aw_b_on", "aw_reverse",
@@ -341,7 +344,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
     // 1.12 : modules de vie DERIVE et BANDE, ajoutes en fin de liste.
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
-        add(pre + "life_kind", "Module de vie (-1 autre)", -1, 27, 1, -1);
+        add(pre + "life_kind", "Module de vie (-1 autre)", -1, 29, 1, -1);
         for (const auto& f : anks::lifeFields)
             add(pre + f.id, "Instance " + juce::String(i) + " " + f.label, f.min, f.max, f.step, f.initial,
                 f.skew);
@@ -351,6 +354,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
     // 1.13.0 : emplacements I et J, tous leurs reglages en fin de liste.
     for (int i = 8; i < slotCount; ++i)
         addSlotParameters(l, i);
+    // 1.14.0 : sources du chassis (oscillateur B, bruit, sous-oscillateur, wave, enveloppe, pre-ecoute).
+    for (const auto& f : anks::chassisFields)
+        add(f.id, f.label, f.min, f.max, f.step, f.initial, f.skew);
     return l;
 }
 // Tous les reglages d'un emplacement ajoute en 1.13.0 (I, J), memes noms et plages que A a H.
@@ -385,7 +391,7 @@ void ModularProcessor::addSlotParameters(juce::AudioProcessorValueTreeState::Par
     toggle(pre + "aw_reverse", "Ordre B A", false);
     for (const auto& f : anks::fxFields)
         add(pre + f.id, pre + f.label, f.min, f.max, f.step, f.initial);
-    add(pre + "life_kind", "Module de vie (-1 autre)", -1, 27, 1, -1);
+    add(pre + "life_kind", "Module de vie (-1 autre)", -1, 29, 1, -1);
     for (const auto& f : anks::lifeFields)
         add(pre + f.id, title + f.label, f.min, f.max, f.step, f.initial, f.skew);
 }
@@ -447,6 +453,8 @@ void ModularProcessor::updateParameters() {
     p.oscMorph = sourcePointers[1]->load();
     p.oscTune = sourcePointers[2]->load();
     p.oscPhase = sourcePointers[3]->load();
+    for (size_t i = 0; i < anks::chassisFieldCount; ++i)
+        p.chassis[i] = chassisPointers[i]->load();
     if (sourceMode >= 0) {
         p.toneSource = false;
         p.fm.enabled = false;
@@ -585,6 +593,7 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
         ++incoming;
     }
     render(out, cursor, out.getNumSamples());
+    mixPreview(out);
     midi.clear();
     activeVoiceCount.store(engine.activeVoices(), std::memory_order_relaxed);
     float candidate = float(engine.peak), previous = meterPeak.load();
@@ -650,7 +659,86 @@ juce::String ModularProcessor::loadSample(const juce::File& file) {
     juce::MemoryBlock bytes;
     if (!file.loadFileAsData(bytes))
         return "Lecture impossible.";
-    return loadSampleBytes(std::move(bytes), file.getFileName());
+    auto error = loadSampleBytes(std::move(bytes), file.getFileName());
+    if (error.isEmpty())
+        detectRoot();
+    return error;
+}
+// 1.14.0 : la racine (note d'origine) est cherchee au chargement d'un WAV. Sans note nette, Do 3 (60).
+void ModularProcessor::detectRoot() {
+    std::vector<float> mono;
+    double rate = 48000;
+    {
+        const juce::ScopedLock metadataLock(sampleStateLock);
+        if (!source)
+            return;
+        mono = source->mono;
+        rate = source->rate;
+    }
+    const auto found = anks::detectPitch(mono, rate);
+    rootStatus.store(found.note >= 0 ? 1 : 2);
+    auto* root = state.getParameter("root");
+    root->beginChangeGesture();
+    root->setValueNotifyingHost(root->convertTo0to1(float(found.note >= 0 ? found.note : 60)));
+    root->endChangeGesture();
+}
+juce::String ModularProcessor::previewFile(const juce::File& file) {
+    juce::MemoryBlock bytes;
+    if (!file.existsAsFile() || file.getSize() > 16 * 1024 * 1024 || !file.loadFileAsData(bytes))
+        return "Lecture impossible.";
+    std::unique_ptr<anks::Sample> s;
+    auto error = anks::decodeSample(bytes, s, 30);
+    if (error.isNotEmpty())
+        return error;
+    auto buffer = std::make_unique<PreviewBuffer>();
+    buffer->rate = s->rate;
+    buffer->left = s->left.empty() ? s->mono : s->left;
+    buffer->right = s->right.empty() ? s->mono : s->right;
+    setPreview(std::move(buffer));
+    return {};
+}
+void ModularProcessor::stopPreview() {
+    setPreview(nullptr);
+}
+// Le son de pre-ecoute change de main sans verrou bloquant dans le calcul du son : les 4 derniers
+// sons restent en memoire, le temps que le calcul du son lache l'ancien.
+void ModularProcessor::setPreview(std::unique_ptr<PreviewBuffer> next) {
+    auto* raw = next.get();
+    {
+        const juce::SpinLock::ScopedLockType guard(previewLock);
+        pendingPreview = raw;
+        previewSerial.fetch_add(1);
+    }
+    if (next) {
+        std::rotate(previewKeep.rbegin(), previewKeep.rbegin() + 1, previewKeep.rend());
+        previewKeep[0] = std::move(next);
+    }
+}
+void ModularProcessor::mixPreview(juce::AudioBuffer<float>& out) {
+    if (previewSerial.load() != activePreviewSerial) {
+        const juce::SpinLock::ScopedTryLockType guard(previewLock);
+        if (!guard.isLocked())
+            return;
+        activePreview = pendingPreview;
+        activePreviewSerial = previewSerial.load();
+        previewPosition = 0;
+    }
+    const auto& c = engine.parameters.chassis;
+    if (!activePreview || c[anks::preview_on] < .5 || c[anks::preview_level] <= anks::offDb)
+        return;
+    const float gain = float(anks::dbGain(c[anks::preview_level]));
+    const double step = activePreview->rate / std::max(1.0, audioRate);
+    const size_t length = activePreview->left.size();
+    for (int n = 0; n < out.getNumSamples() && size_t(previewPosition) + 1 < length; ++n) {
+        const size_t i = size_t(previewPosition);
+        const float t = float(previewPosition - double(i));
+        const float l = activePreview->left[i] + (activePreview->left[i + 1] - activePreview->left[i]) * t;
+        const float r = activePreview->right[i] + (activePreview->right[i + 1] - activePreview->right[i]) * t;
+        out.addSample(0, n, l * gain);
+        if (out.getNumChannels() > 1)
+            out.addSample(1, n, r * gain);
+        previewPosition += step;
+    }
 }
 juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes, const juce::String& name) {
     std::unique_ptr<anks::Sample> s;
@@ -701,7 +789,7 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
         snapshot.removeChild(perf, nullptr);
     snapshot.addChild(savePerformance(), -1, nullptr);
     snapshot.setProperty("anksSuiteSchema", 14, nullptr);
-    snapshot.setProperty("instrumentVersion", "1.13.0", nullptr);
+    snapshot.setProperty("instrumentVersion", "1.14.0", nullptr);
     {
         juce::StringArray ids;
         for (int id : rackChain())

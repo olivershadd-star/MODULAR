@@ -11,6 +11,8 @@
 #include "MorphSource.h"
 #include "ModulationTargets.h"
 #include "DriftDsp.h"
+#include "ChassisSchema.h"
+#include "ChassisSource.h"
 namespace anks {
 constexpr double pi = 3.14159265358979323846;
 inline double midiHz(double n) {
@@ -51,6 +53,8 @@ struct Parameters {
     RackConfig rack;
     FmParameters fm;
     bool noSource = false;
+    // 1.14.0 : sources du chassis (oscillateur B, bruit, sous-oscillateur, wave, enveloppe complete).
+    std::array<double, chassisFieldCount> chassis = chassisDefaults();
 };
 // Orders refer to real signal flow: filter, saturation, double resonator.
 inline constexpr std::array<std::array<int, 3>, 6> routes{
@@ -147,6 +151,7 @@ namespace anks {
 struct Voice {
     VoiceSource* external = nullptr;
     bool active = false, held = false;
+    double glideFrom = -1; // 1.14.0 : note precedente, pour le glisse (posee par Engine::noteOn).
     int note = -1, channel = 1, origin = 0;
     uint64_t serial = 0;
     double envelope = 0;
@@ -157,6 +162,7 @@ struct Voice {
         rate = sr;
         fm.prepare(sr);
         morphSource.prepare(sr);
+        oscB.prepare(sr);
         slew = 1 - std::exp(-1 / (rate * 0.01));
         for (auto& r : bodies)
             r.prepare(sr);
@@ -173,6 +179,7 @@ struct Voice {
         sample = s;
         held = active = true;
         envelope = 0;
+        peaked = false;
         age = 0;
         cursor = 0;
         filterState = 0;
@@ -204,11 +211,13 @@ struct Voice {
             if (p.toneSource)
                 external->start(note, velocity, bend, p.tonePreset, p.rack.bpm);
         }
-        const double hz = midiHz(note + bend + driftSemis);
+        startGlide(p);
+        const double hz = midiHz(note + bend + driftSemis + glideSemis);
         const double startPhase =
             driftSlot >= 0 ? driftStartPhase(p.rack.modules[size_t(driftSlot)].life, drift) : 0;
         morphSource.reset(p.oscMorph, p.oscPhase + startPhase);
-        morphSource.configure(hz * std::exp2(p.oscTune / 12), p.oscMorph);
+        morphSource.configure(hz * std::exp2((p.oscTune + oscillatorOffsetA(p)) / 12), p.oscMorph);
+        startChassis(p, startPhase);
         fm.reset();
         fm.configure(hz, p.fm, p.attack, p.release, velocity, true);
         tailAge = 0;
@@ -246,7 +255,7 @@ struct Voice {
         if (driftSlot < 0)
             driftSemis = 0;
         if (p.morphSource)
-            morphSource.configure(midiHz(note + bend + driftSemis + p.oscTune), p.oscMorph);
+            configureOscillators(p);
         bool dirty = !(params.body[0] == p.body[0]) || !(params.body[1] == p.body[1]) ||
                      params.rack.enabled != p.rack.enabled;
         params = p;
@@ -254,10 +263,14 @@ struct Voice {
         targets();
         if (dirty)
             refresh();
-        const double hz = (p.fm.enabled || p.rack.enabled) ? midiHz(note + bend + driftSemis) : 0;
+        const double hz =
+            (p.fm.enabled || p.rack.enabled) ? midiHz(note + bend + driftSemis + glideSemis) : 0;
         if (p.fm.enabled)
             fm.configure(hz, p.fm, p.attack, p.release, velocity);
-        step = (sample ? sample->rate / rate : 1) * std::exp2((note + bend + driftSemis - params.root) / 12);
+        step = (sample ? sample->rate / rate : 1) *
+               std::exp2((note + bend + driftSemis + glideSemis - params.root + params.chassis[wv_tune] +
+                          params.chassis[wv_fine] / 100) /
+                         12);
         if (p.rack.enabled)
             for (size_t i = 0; i < rackSlotCount; ++i) {
                 rackModules[i].setSpectralPhase(
@@ -270,9 +283,10 @@ struct Voice {
             external->pitch(semitones + driftSemis);
         bend = semitones;
         if (params.morphSource)
-            morphSource.configure(midiHz(note + bend + driftSemis + params.oscTune), params.oscMorph);
+            configureOscillators(params);
         refresh();
-        const double hz = (params.fm.enabled || params.rack.enabled) ? midiHz(note + bend + driftSemis) : 0;
+        const double hz =
+            (params.fm.enabled || params.rack.enabled) ? midiHz(note + bend + driftSemis + glideSemis) : 0;
         if (params.fm.enabled)
             fm.configure(hz, params.fm, params.attack, params.release, velocity);
         if (params.rack.enabled)
@@ -297,8 +311,11 @@ struct Voice {
         const bool native = params.toneSource && external;
         if (native)
             envelope = external->silent() ? 0 : 1;
-        else if (held)
+        else if (held && !peaked) {
             envelope = std::min(1.0, envelope + attackStep);
+            peaked = envelope >= 1;
+        } else if (held)
+            envelope = sustainLevel + (envelope - sustainLevel) * decayFactor; // 1.14.0 : decay vers sustain.
         else
             envelope *= releaseFactor;
         if (envelope < 0.00001 && (!held || native)) {
@@ -307,6 +324,8 @@ struct Voice {
                 return {};
             }
         }
+        if (glideSemis != 0 && (age & 31) == 0)
+            stepGlide();
         double x = 0;
         Stereo source;
         bool stereoSample = false;
@@ -314,28 +333,14 @@ struct Voice {
             source = external->next();
             stereoSample = true;
         } else if (params.morphSource)
-            x = morphSource.next();
+            x = chassisOscillators();
         else if (params.noSource && !params.fm.enabled)
             x = 0;
         else if (params.fm.enabled)
             x = fm.next(held);
-        else if (params.useSample && sample && !sample->mono.empty()) {
-            size_t len = sample->mono.size();
-            if (cursor < double(len)) {
-                size_t i = size_t(cursor), j = i + 1 < len ? i + 1 : (params.loop ? size_t(0) : i);
-                x = sample->mono[i] + (sample->mono[j] - sample->mono[i]) * (cursor - double(i));
-                if (params.stereoSource && params.rack.enabled && sample->left.size() == len &&
-                    sample->right.size() == len) {
-                    double fraction = cursor - double(i);
-                    source.left = sample->left[i] + (sample->left[j] - sample->left[i]) * fraction;
-                    source.right = sample->right[i] + (sample->right[j] - sample->right[i]) * fraction;
-                    stereoSample = true;
-                }
-                cursor += step;
-                if (params.loop && cursor >= double(len))
-                    cursor = std::fmod(cursor, double(len));
-            }
-        } else if (params.waveform > 0) {
+        else if (params.useSample && sample && !sample->mono.empty())
+            stereoSample = readWave(x, source);
+        else if (params.waveform > 0) {
             x = .25 * (params.waveform == 1   ? std::sin(2 * pi * oscPhase)
                        : params.waveform == 2 ? 4 * std::abs(oscPhase - .5) - 1
                        : params.waveform == 3 ? 2 * oscPhase - 1
@@ -379,10 +384,12 @@ struct Voice {
                 updateDriftPitch();
             for (int id : rackSequence(params.rack)) {
                 // 1.12.1 : un emplacement vide laisse passer le son tel quel, inutile de le visiter.
-                if (params.rack.modules[size_t(id)].type == Module::Empty)
+                if (params.rack.modules[size_t(id)].type == Module::Empty ||
+                    isControl(params.rack.modules[size_t(id)].type))
                     continue;
                 if ((age & 63) == 1 && upstreamFollower[size_t(id)] >= 0)
-                    configureRack(params, size_t(id), midiHz(note + bend + driftSemis), false, false);
+                    configureRack(params, size_t(id), midiHz(note + bend + driftSemis + glideSemis), false,
+                                  false);
                 rackModules[size_t(id)].setGate(held);
                 rackModules[size_t(id)].setSourceEnvelope(envelope * chokeGain * velocity * input);
                 rackModules[size_t(id)].setStrike(chokeGain * velocity * input);
@@ -470,6 +477,13 @@ private:
             attackStep = params.attack <= 0 ? 1 : 1 / (rate * params.attack);
         if (changedRate || params.release != cachedRelease)
             releaseFactor = std::exp(std::log(0.00001) / (rate * std::max(0.01, params.release)));
+        const auto& c = params.chassis;
+        gainA = levelOf(c[oa_level]);
+        gainB = levelOf(c[ob_level]);
+        gainSub = levelOf(c[sub_level]);
+        gainNoise = levelOf(c[noise_level]);
+        sustainLevel = std::clamp(c[env_sustain], 0., 1.);
+        decayFactor = std::exp(std::log(0.001) / (rate * std::max(0.001, c[env_decay])));
         if (changedRate || params.cutoff != cachedCutoff)
             filterTarget = 1 - std::exp(-2 * pi * std::clamp(params.cutoff, 30.0, rate * 0.45) / rate);
         targetRate = rate;
@@ -481,7 +495,7 @@ private:
     }
 
     void refresh() {
-        oscIncrement = std::min(.45, midiHz(note + bend + driftSemis) / rate);
+        oscIncrement = std::min(.45, midiHz(note + bend + driftSemis + glideSemis) / rate);
         if (!params.rack.enabled) {
             if (legacyPending) {
                 for (size_t i = 0; i < 2; ++i)
@@ -491,7 +505,110 @@ private:
             for (size_t i = 0; i < 2; ++i)
                 bodies[i].tune(midiHz(note + bend + params.body[i].detune / 100), params.body[i]);
         }
-        step = (sample ? sample->rate / rate : 1) * std::exp2((note + bend + driftSemis - params.root) / 12);
+        step = (sample ? sample->rate / rate : 1) *
+               std::exp2((note + bend + driftSemis + glideSemis - params.root + params.chassis[wv_tune] +
+                          params.chassis[wv_fine] / 100) /
+                         12);
+    }
+    // Lecture du WAV (1.14.0 : debut, fin, envers, fondus, gain). Avec les reglages de depart
+    // (debut 0, fin 100 %, endroit, sans fondu, 0 dB), le calcul est exactement celui d'avant.
+    bool readWave(double& x, Stereo& source) {
+        const auto& c = params.chassis;
+        const size_t len = sample->mono.size();
+        const size_t first = std::min(len - 1, size_t(std::clamp(c[wv_start], 0., 1.) * double(len)));
+        const size_t last =
+            std::max(first + 1, std::min(len, size_t(std::clamp(c[wv_end], 0., 1.) * double(len))));
+        const double span = double(last - first);
+        if (cursor >= span)
+            return false;
+        const bool reverse = c[wv_reverse] > .5;
+        const double position = reverse ? double(last - 1) - cursor : double(first) + cursor;
+        if (position < double(first))
+            return false;
+        size_t i = size_t(position), j = i + 1 < last ? i + 1 : (params.loop ? first : i);
+        const double fraction = position - double(i);
+        x = sample->mono[i] + (sample->mono[j] - sample->mono[i]) * fraction;
+        bool stereo = false;
+        if (params.stereoSource && params.rack.enabled && sample->left.size() == len &&
+            sample->right.size() == len) {
+            source.left = sample->left[i] + (sample->left[j] - sample->left[i]) * fraction;
+            source.right = sample->right[i] + (sample->right[j] - sample->right[i]) * fraction;
+            stereo = true;
+        }
+        const double shape = waveShape(c, span);
+        if (shape != 1) {
+            x *= shape;
+            source.left *= shape;
+            source.right *= shape;
+        }
+        cursor += step;
+        if (params.loop && cursor >= span)
+            cursor = std::fmod(cursor, span);
+        return stereo;
+    }
+    // Fondus d'entree et de sortie (en temps du fichier) et gain du WAV.
+    double waveShape(const std::array<double, chassisFieldCount>& c, double span) const {
+        double g = c[wv_gain] == 0 ? 1. : dbGain(c[wv_gain]);
+        const double ms = sample->rate / 1000;
+        if (c[wv_fade_in] > 0)
+            g *= std::min(1., cursor / (c[wv_fade_in] * ms));
+        if (c[wv_fade_out] > 0)
+            g *= std::clamp((span - cursor) / (c[wv_fade_out] * ms), 0., 1.);
+        return g;
+    }
+    // 1.14.0 : decalage de l'oscillateur A (octave, accord fin, moitie de l'epaisseur). 0 par defaut.
+    static double oscillatorOffsetA(const Parameters& p) {
+        const auto& c = p.chassis;
+        return 12 * c[oa_octave] + c[oa_fine] / 100 - c[osc_thick] / 200;
+    }
+    static double levelOf(double db) { return db <= offDb ? 0. : dbGain(db); }
+    // La note part de la hauteur de la note precedente et glisse vers la sienne.
+    void startGlide(const Parameters& p) {
+        const double time = p.chassis[glide];
+        glideSemis = time > 0 && glideFrom >= 0 ? glideFrom - double(note) : 0;
+        glideFactor = time > 0 ? std::exp(-32 / (rate * time / 4)) : 0;
+    }
+    void stepGlide() {
+        glideSemis *= glideFactor;
+        if (std::abs(glideSemis) < .001)
+            glideSemis = 0;
+        repitch();
+    }
+    void startChassis(const Parameters& p, double startPhase) {
+        const auto& c = p.chassis;
+        oscB.reset(c[ob_morph], c[ob_phase] + startPhase);
+        sub.reset(p.oscPhase + startPhase);
+        noise.reset(uint32_t(note + 1) * 2654435761u + uint32_t(serial));
+        configureOscillators(p, false);
+    }
+    // Oscillateur A (reglages historiques + 1.14.0), oscillateur B, sous-oscillateur.
+    void configureOscillators(const Parameters& p, bool withA = true) {
+        const auto& c = p.chassis;
+        const double base = note + bend + driftSemis + glideSemis;
+        if (withA)
+            morphSource.configure(midiHz(base + p.oscTune + oscillatorOffsetA(p)), p.oscMorph);
+        morphSource.setWidth(c[oa_width] / 100);
+        oscB.configure(midiHz(base + 12 * c[ob_octave] + c[ob_tune] + c[ob_fine] / 100 + c[osc_thick] / 200),
+                       c[ob_morph]);
+        oscB.setWidth(c[ob_width] / 100);
+        sub.setIncrement(morphSource.frequency() / 2 / rate);
+    }
+    // Melange des sources du chassis. Avec les reglages de depart, seul l'oscillateur A sonne, comme avant.
+    double chassisOscillators() {
+        const auto& c = params.chassis;
+        double y = morphSource.next();
+        if (gainA != 1)
+            y *= gainA;
+        if (gainB > 0) {
+            if (c[osc_sync] > .5 && morphSource.cycled())
+                oscB.resetPhase();
+            y += gainB * oscB.next();
+        }
+        if (gainSub > 0)
+            y += gainSub * sub.next();
+        if (gainNoise > 0)
+            y += gainNoise * .25 * noise.next(c[noise_color]);
+        return y;
     }
     // DERIVE : premier module Derive actif dans l'ordre du rack (-1 = aucun).
     // Les reglages des modules suivent la derive a chaque bloc audio (apply) ; la hauteur,
@@ -528,12 +645,16 @@ private:
         if (semis == driftSemis)
             return;
         driftSemis = semis;
+        repitch();
+    }
+    // Hauteur de toutes les sources apres un changement de derive ou de glisse.
+    void repitch() {
         refresh();
         if (params.morphSource)
-            morphSource.configure(midiHz(note + bend + driftSemis + params.oscTune), params.oscMorph);
+            configureOscillators(params);
         if (params.fm.enabled)
-            fm.configure(midiHz(note + bend + driftSemis), params.fm, params.attack, params.release,
-                         velocity);
+            fm.configure(midiHz(note + bend + driftSemis + glideSemis), params.fm, params.attack,
+                         params.release, velocity);
         if (params.toneSource && external)
             external->pitch(bend + driftSemis);
     }
@@ -558,7 +679,12 @@ private:
     std::array<BodyParameters, 2> legacyInitial{};
     bool legacyPending = false;
     double legacyNote = 60, oscIncrement = 0;
-    MorphSource morphSource;
+    MorphSource morphSource, oscB;
+    SubOscillator sub;
+    ChassisNoise noise;
+    double glideSemis = 0, glideFactor = 0, gainA = 1, gainB = 0, gainSub = 0, gainNoise = 0,
+           sustainLevel = 1, decayFactor = 1;
+    bool peaked = false;
     std::array<StereoRackModule, rackSlotCount> rackModules;
     double oscPhase = 0, tailSeconds = 0;
     uint64_t tailAge = 0;
@@ -689,6 +815,8 @@ public:
         }
         keyUp[id] = false;
         voices[id].origin = origin;
+        voices[id].glideFrom = lastNote;
+        lastNote = note;
         auto p = snapshot();
         voices[id].start(note, channel, vel, ++counter, p, sample, bend[size_t(channel - 1)]);
     }
@@ -896,6 +1024,7 @@ private:
     std::array<Voice, 16> voices;
     std::array<bool, 16> sustain{}, keyUp{};
     std::array<double, 16> bend{}, expression{}, volume{};
+    int lastNote = -1; // 1.14.0 : derniere note jouee, point de depart du glisse.
     std::array<Stereo, 16> fadeFrom{}, lastContribution{};
     std::array<int, 16> fadeRemaining{};
     int fadeSamples = 144;

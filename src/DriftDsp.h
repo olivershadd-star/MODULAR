@@ -117,7 +117,8 @@ inline double driftWeight(const RackField& f) {
     return 1;
 }
 inline bool driftMoves(int type) {
-    return type != Module::Empty && type != Module::Drift && type != Module::EnvelopeFollower;
+    return type != Module::Empty && type != Module::Drift && type != Module::EnvelopeFollower &&
+           !isControl(type);
 }
 // Ecarts des 8 reglages principaux d'un module (part de la course, avant le poids du reglage).
 using DriftOffsets = std::array<double, 8>;

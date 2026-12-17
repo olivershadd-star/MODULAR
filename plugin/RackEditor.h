@@ -309,6 +309,7 @@ public:
 };
 #include "PerformancePanels.h"
 #include "MainScreens.h"
+#include "LibraryBrowser.h"
 #include "TopCases.h"
 class ModuleDetails final : public juce::Component {
 public:
@@ -495,6 +496,7 @@ class RackSlot final : public juce::Component, public juce::DragAndDropTarget, p
 public:
     RackSlot(ModularProcessor& p, int position) : processor(p), slot(position) {
         setComponentID("module_slot_" + juce::String(position));
+        setupControlButtons();
         addAndMakeVisible(role);
         role.setFont(11.f);
         addAndMakeVisible(type);
@@ -622,6 +624,20 @@ public:
         // Eight identical cells; unused cells stay empty instead of enlarging the remaining controls.
         for (int i = 0; i < count; ++i)
             knobs[size_t(i)]->setBounds(slotKnobX(i), 64, slotKnobWidth, slotKnobHeight);
+        browse.setBounds(slotKnobX(0), 78, slotKnobWidth, slotKnobHeight - 14);
+        openButton.setBounds(194, 38, 130, 22);
+        upButton.setBounds(330, 38, 90, 22);
+    }
+    // 1.14.0 : ecrans suivis par les modules Controle 1 et 2.
+    std::array<modular_screens::ScreenDisplay*, 2> screens{};
+    void followScreen() {
+        if (!anks::isControl(lastType))
+            return;
+        auto* screen = controlScreen();
+        if (screen && screen->revision() != screenRevision)
+            rebuild();
+        if (screen && browse.isVisible())
+            browse.setValue(screen->currentRow(), juce::dontSendNotification);
     }
     static constexpr int slotKnobWidth = 64, slotKnobHeight = 82;
     static int slotKnobX(int i) { return 10 + i * slotKnobWidth; }
@@ -651,7 +667,64 @@ private:
     std::unique_ptr<State::ButtonAttachment> onAttachment, oneAttachment, twoAttachment;
     std::array<std::unique_ptr<ParamKnob>, 8> knobs;
     std::array<juce::String, 8> targetNames;
+    int screenRevision = -1;
+    juce::Slider browse;
+    juce::TextButton openButton, upButton;
     juce::String prefix() const { return "m" + juce::String(identity + 1) + "_"; }
+    modular_screens::ScreenDisplay* controlScreen() const {
+        return lastType == Module::Control1   ? screens[0]
+               : lastType == Module::Control2 ? screens[1]
+                                              : nullptr;
+    }
+    // CONTROLE 1 / 2 : les potards prennent les reglages de la page affichee sur leur ecran (interrupteurs
+    // exclus). Sur une liste (bibliotheque) : Parcourir, Volume de pre-ecoute, Ouvrir / Charger, Remonter.
+    bool rebuildControlControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        auto* screen = controlScreen();
+        if (!screen)
+            return false;
+        screenRevision = screen->revision();
+        const bool list = screen->current().list;
+        browse.setVisible(list);
+        openButton.setVisible(list);
+        upButton.setVisible(list);
+        if (list) {
+            browse.setRange(0, juce::jmax(1, int(screen->visibleRows().size()) - 1), 1);
+            browse.setValue(screen->currentRow(), juce::dontSendNotification);
+            fields = {{juce::String{}, juce::String{}},
+                      {"preview_level", juce::CharPointer_UTF8("Pr\xc3\xa9-\xc3\xa9"
+                                                               "coute")}};
+            return true;
+        }
+        for (const auto& row : screen->visibleRows())
+            if (row.paramId.isNotEmpty() && !row.toggle && fields.size() < 8)
+                fields.emplace_back(row.paramId, row.name);
+        return true;
+    }
+    void setupControlButtons() {
+        addChildComponent(browse);
+        addChildComponent(openButton);
+        addChildComponent(upButton);
+        browse.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        browse.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+        browse.setTooltip("Parcourir la liste (avec pre-ecoute)");
+        browse.onValueChange = [this] {
+            if (auto* screen = controlScreen())
+                screen->selectRow(int(browse.getValue()));
+        };
+        openButton.setButtonText("Ouvrir / Charger");
+        openButton.onClick = [this] {
+            if (auto* screen = controlScreen())
+                screen->ok();
+        };
+        upButton.setButtonText("Remonter");
+        upButton.onClick = [this] {
+            if (auto* screen = controlScreen();
+                screen && !screen->visibleRows().empty() && screen->visibleRows()[0].name == "..") {
+                screen->selectRow(0);
+                screen->ok();
+            }
+        };
+    }
     void rebuild() {
         if (identity < 0 || rebinding)
             return;
@@ -669,12 +742,14 @@ private:
         selectionAttachment.reset();
         oneAttachment.reset();
         twoAttachment.reset();
-        role.setVisible(t >= Module::Fm && t != Module::FxRack);
+        role.setVisible(t >= Module::Fm && t != Module::FxRack && !anks::isControl(t));
         fxB.setVisible(t == Module::FxRack);
         swapFx.setVisible(t == Module::FxRack);
         role.setText(t == Module::Drift  ? "VIE : fait flotter la note et tous les modules"
                      : t == Module::Tape ? "COLORATION : bande, a placer en fin de chaine"
                      : t == Module::Kick ? "SOURCE : corps de kick a chaque note, la source se pose dessus"
+                     : t == Module::Control1 ? "CONTROLE : suit l'ecran 1, ne touche pas au son"
+                     : t == Module::Control2 ? "CONTROLE : suit l'ecran 2, ne touche pas au son"
                      : t >= Module::LowPassGate
                          ? (t == Module::EnvelopeFollower
                                 ? "MODULATION : signal intact / cibles du module suivant"
@@ -773,6 +848,12 @@ private:
         if (t == Module::Kick) {
             rebuildKickControls(fields);
         }
+        const bool control = anks::isControl(t) && rebuildControlControls(fields);
+        if (!control) {
+            browse.setVisible(false);
+            openButton.setVisible(false);
+            upButton.setVisible(false);
+        }
         if (t == Module::LowPassGate) {
             selection.setComponentID(prefix() + "lg_mode");
             selectionAttachment =
@@ -788,7 +869,7 @@ private:
         if (t == Module::SemiModular) {
             rebuildSemiModularControls(fields);
         }
-        if (t != Module::Empty && t != Module::FxRack && t != Module::Drift) {
+        if (t != Module::Empty && t != Module::FxRack && t != Module::Drift && !anks::isControl(t)) {
             fields.erase(std::remove_if(fields.begin(), fields.end(),
                                         [](const auto& f) { return f.first == "mix" || f.first == "level"; }),
                          fields.end());
@@ -806,7 +887,7 @@ private:
                 juce::String other;
                 if (t == Module::Resonator && selection.getSelectedId() == 3 && id.startsWith("b1_"))
                     other = prefix() + "b2_" + id.substring(3);
-                knobs[i]->bind(prefix() + id, fields[i].second, other);
+                knobs[i]->bind(control ? id : prefix() + id, fields[i].second, other);
             }
         }
         rebinding = false;
@@ -1232,6 +1313,10 @@ public:
         startTimerHz(15);
         timerCallback();
     }
+    void setScreens(modular_screens::ScreenDisplay* one, modular_screens::ScreenDisplay* two) {
+        for (auto& slot : slots)
+            slot->screens = {one, two};
+    }
     void showSlot(int position) {
         view.setViewPosition(0, juce::jmax(0, (position / 2) * (slotHeight + gap) - gap));
     }
@@ -1256,6 +1341,7 @@ private:
     std::array<int, anks::rackSlotCount> order{};
     bool bound = false;
     void timerCallback() override {
+        followScreens();
         auto next = processor.rackChain();
         if (bound && next == order)
             return;
@@ -1263,6 +1349,11 @@ private:
         bound = true;
         for (size_t i = 0; i < slots.size(); ++i)
             slots[i]->bind(order[i]);
+    }
+    // Un module Controle suit la page de son ecran : il se reconstruit quand elle change.
+    void followScreens() {
+        for (auto& slot : slots)
+            slot->followScreen();
     }
 };
 // Fenetre principale (1.13.0) : plan cote de reference 1720 x 900, mis a l'echelle de la fenetre.
@@ -1284,6 +1375,9 @@ public:
         for (auto* c :
              std::array<juce::Component*, 7>{{&brand, &files, &engineScreen, &voice, &rack, &loops, &macros}})
             canvas.addAndMakeVisible(*c);
+        // 1.14.0 : les deux ecrans sont lies ; les modules Controle suivent chacun leur ecran.
+        modular_screens::ScreenCase::link(files, engineScreen);
+        rack.setScreens(&files.screen, &engineScreen.screen);
         brand.zoom.setSelectedId(zoom >= 150 ? 3 : zoom >= 125 ? 2 : 1, juce::dontSendNotification);
         brand.zoom.onChange = [this] {
             applyZoom(brand.zoom.getSelectedId() == 3 ? 150 : brand.zoom.getSelectedId() == 2 ? 125 : 100);

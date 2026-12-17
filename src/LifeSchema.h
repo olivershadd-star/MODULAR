@@ -35,6 +35,9 @@ inline constexpr int lifeDriftGroup = 25;
 inline constexpr int lifeTapeGroup = 26;
 // Groupe 27 = Module::Kick (1.12.3), reglages ajoutes en fin de tableau.
 inline constexpr int lifeKickGroup = 27;
+// Groupes 28 et 29 = Module::Control1 et Module::Control2 (1.14.0) : aucun reglage propre, ils pilotent
+// les reglages du chassis affiches sur leur ecran.
+inline constexpr int lifeControl1Group = 28, lifeControl2Group = 29;
 inline constexpr std::array<RackField, lifeFieldCount> lifeFields{{
     {"dr_amount", "Quantite", 0.0f, 1.0f, 0.001f, 0.3f, lifeDriftGroup, 0.5f},
     {"dr_speed", "Vitesse s", 0.5f, 30.0f, 0.01f, 5.0f, lifeDriftGroup, 0.4f},
@@ -68,6 +71,7 @@ struct LifeParameters {
     double& operator[](int i) { return v[std::size_t(i)]; }
 };
 inline bool isLife(int t) {
-    return t == lifeDriftGroup || t == lifeTapeGroup || t == lifeKickGroup;
+    return t == lifeDriftGroup || t == lifeTapeGroup || t == lifeKickGroup || t == lifeControl1Group ||
+           t == lifeControl2Group;
 }
 } // namespace anks

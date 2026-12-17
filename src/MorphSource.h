@@ -4,7 +4,9 @@ namespace anks {
 // Single oscillator, interpolated band-limited Fourier frames; no FFT in audio.
 class MorphSource {
     const NativeWavetable* table = nullptr;
-    double rate = 48000, phase = 0, position = 0, target = 0, hz = 220, increment = 0, slew = .002;
+    double rate = 48000, phase = 0, position = 0, target = 0, hz = 220, increment = 0, slew = .002,
+           width = .5;
+    bool wrapped = false;
 
 public:
     void prepare(double sr) {
@@ -25,9 +27,24 @@ public:
     double next() {
         position += slew * (target - position);
         double y = table->read(phase, position, hz, rate) * .25;
+        // 1.14.0 : largeur d'impulsion. A 50 %, rien ne change : le carre de la table est exactement
+        // scie(phase) - scie(phase + 0,5). Une autre largeur remplace ce carre par
+        // scie(phase) - scie(phase + l).
+        if (width != .5 && position > 2. / 3) {
+            const double t = std::min(1., position * 3 - 2);
+            const double pulse =
+                table->read(phase, 2. / 3, hz, rate) - table->read(phase + width, 2. / 3, hz, rate);
+            y += t * (pulse - table->read(phase, 1., hz, rate)) * .25;
+        }
         phase += increment;
+        wrapped = phase >= 1;
         phase -= std::floor(phase);
         return y;
     }
+    void setWidth(double w) { width = std::clamp(w, .05, .95); }
+    // 1.14.0 : sync. wrapped dit que l'oscillateur vient de finir un cycle ; resetPhase le fait repartir.
+    bool cycled() const { return wrapped; }
+    void resetPhase() { phase = 0; }
+    double frequency() const { return hz; }
 };
 } // namespace anks

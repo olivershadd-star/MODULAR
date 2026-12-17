@@ -167,7 +167,7 @@ static void testDriftTargets() {
             }
             check(copy.mix == original.mix && copy.on == original.on, "drift changed Mix or ON");
         }
-        const bool still = type == Module::Drift || type == Module::EnvelopeFollower;
+        const bool still = type == Module::Drift || type == Module::EnvelopeFollower || anks::isControl(type);
         check(still ? !moved : moved, "drift moved a still module or ignored a module");
     }
     // Ce qui est eteint reste eteint : profondeur LFO a zero, usure de bande a zero.

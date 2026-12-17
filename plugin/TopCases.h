@@ -72,12 +72,44 @@ inline void BrandCase::paint(juce::Graphics& g) {
     g.setColour(load > .8f ? red : juce::Colour(0xffd7b75d));
     g.fillRoundedRectangle(bar.withWidth(bar.getWidth() * juce::jlimit(0.f, 1.f, load)), 3);
 }
-// Case 2 : ecran 1, Fichiers (le coffre).
+// Les 4 lignes de l'enveloppe complete : les memes reglages partout ou elles s'affichent.
+inline std::vector<Row> envelopeRows(juce::AudioProcessorValueTreeState& s) {
+    auto seconds = [](float v) {
+        return juce::String(v, 3) + " s";
+    };
+    return {parameterRow(s, "attack", "Attaque", seconds), parameterRow(s, "env_decay", "Decay", seconds),
+            parameterRow(s, "env_sustain", "Sustain", percentText),
+            parameterRow(s, "release",
+                         juce::CharPointer_UTF8("Rel\xc3\xa2"
+                                                "chement"),
+                         seconds)};
+}
+inline Row sourceRow(juce::AudioProcessorValueTreeState& s) {
+    auto row = parameterRow(s, "source_mode", "Source", [](float v) {
+        return juce::String(v > .5f ? "Oscillateurs" : v > -.5f ? "WAV" : "Ancienne");
+    });
+    auto* mode = s.getParameter("source_mode");
+    row.step = [mode](int) {
+        const float now = mode->convertFrom0to1(mode->getValue());
+        mode->beginChangeGesture();
+        mode->setValueNotifyingHost(mode->convertTo0to1(now > -.5f && now < .5f ? 1.f : 0.f));
+        mode->endChangeGesture();
+    };
+    row.press = [step = row.step] {
+        step(1);
+    };
+    row.toggle = true;
+    return row;
+}
+// Case 2 : ecran 1, la wave (le coffre) : bibliotheque, travail du sample, bounce, presets.
 class FilesCase final : public ScreenCase {
 public:
     explicit FilesCase(ModularProcessor& p)
         : ScreenCase(juce::CharPointer_UTF8("\xc3\x89"
-                                            "cran 1 \xc2\xb7 Fichiers"),
+                                            "cran 1 \xc2\xb7 Wave"),
+                     "Wave",
+                     juce::CharPointer_UTF8("Biblioth\xc3\xa8"
+                                            "que"),
                      44, false),
           processor(p) {
         setComponentID("files_case");
@@ -88,11 +120,14 @@ public:
         import.onClick = [this] {
             choose(true, false);
         };
-        screen.setPages(
-            {importPage(), oscillatorPage(), loopPage(), libraryPage(), bouncePage(), presetPage()});
+        screen.setPages({libraryPage(), wavePage(), bouncePage(), presetPage()});
+        refreshLibrary();
     }
+    ~FilesCase() override { processor.stopPreview(); }
     void choose(bool audio, bool saving);
+    void refreshLibrary() { screen.setRows(0, libraryRows()); }
     int presetKind = 1, bounceBars = 0;
+    LibraryBrowser library;
 
 private:
     ModularProcessor& processor;
@@ -100,20 +135,23 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     void layoutExtra(juce::Rectangle<int>, juce::Rectangle<int>) override {
         import.setBounds(getWidth() - 12 - 96, 8, 96, 22);
-    }
-    Page importPage();
-    Page oscillatorPage();
-    Page loopPage() {
-        return {"Boucle",
-                {toggleRow(processor.state, "loop", "Boucle WAV"),
-                 toggleRow(processor.state, "source_stereo", "Stereo WAV")}};
+        back.setBounds(getWidth() - 12 - 96 - 6 - 110, 8, 110, 22);
     }
     Page libraryPage() {
-        return {"Biblio",
-                {textRow("Bibliotheque", "prochaine etape"), textRow("Sons, WAV, presets", "a venir")}};
+        Page page{"Biblio", {}, {}, {}, {}, true, [this] {
+                      return library.path();
+                  }};
+        return page;
     }
+    std::vector<Row> libraryRows();
+    std::vector<Row> libraryList();
+    Row fileRow(const juce::File& f);
+    void open(const juce::File& f);
+    void addLibrary();
+    Page wavePage();
     Page bouncePage();
     Page presetPage();
+    int recipeSlot() const;
     juce::String presetKindName() const {
         if (presetKind == 1)
             return "Creation complete";
@@ -122,38 +160,166 @@ private:
         return "Module " + juce::String::charToString(juce::juce_wchar('A' + presetKind - 3));
     }
 };
-inline Page FilesCase::importPage() {
-    Row importRow{"Importer un WAV", [] { return juce::String("OK"); }, nullptr,
-                  [this] {
-                      choose(true, false);
-                  }};
-    Row name{"WAV charge", [this] { return processor.sampleLabel(); }, nullptr, nullptr};
-    auto source = parameterRow(processor.state, "source_mode", "Source", [](float v) {
-        return juce::String(v > .5f ? "Oscillateur" : v > -.5f ? "WAV" : "Ancienne");
-    });
-    auto* mode = processor.state.getParameter("source_mode");
-    source.step = [mode](int) {
-        const float now = mode->convertFrom0to1(mode->getValue());
-        mode->beginChangeGesture();
-        mode->setValueNotifyingHost(mode->convertTo0to1(now > -.5f && now < .5f ? 1.f : 0.f));
-        mode->endChangeGesture();
+// Premier niveau : les bibliotheques ; ensuite le contenu du dossier ouvert.
+inline std::vector<Row> FilesCase::libraryRows() {
+    if (library.folder == juce::File{} || !library.folder.isDirectory())
+        return libraryList();
+    std::vector<Row> rows;
+    rows.push_back({"..", [] { return juce::String("remonter"); }, nullptr,
+                    [this] {
+                        library.up();
+                        refreshLibrary();
+                    }});
+    rows.back().select = [this] {
+        processor.stopPreview();
     };
-    source.press = [step = source.step] {
-        step(1);
-    };
-    return {"Importer", {importRow, name, source}};
+    for (const auto& f : library.entries())
+        rows.push_back(fileRow(f));
+    if (library.atRoot()) {
+        rows.push_back({"- Retirer cette bibliotheque", [] { return juce::String("OK"); }, nullptr,
+                        [this] {
+                            library.removeCurrent();
+                            refreshLibrary();
+                        }});
+        rows.back().select = [this] {
+            processor.stopPreview();
+        };
+    }
+    return rows;
 }
-inline Page FilesCase::oscillatorPage() {
-    auto shape = parameterRow(processor.state, "osc_morph", "Forme", [](float v) {
-        const char* names[] = {"Sinus", "Triangle", "Scie", "Carre"};
-        const float position = v * 3;
-        const int frame = juce::jlimit(0, 2, int(position));
-        return juce::String(names[frame]) + ">" + names[frame + 1] + " " +
-               juce::String(juce::roundToInt((position - float(frame)) * 100)) + "%";
+inline std::vector<Row> FilesCase::libraryList() {
+    std::vector<Row> rows;
+    for (const auto& path : library.libraries) {
+        juce::File root(path);
+        rows.push_back({root.getFileName(), [] { return juce::String("bibliotheque"); }, nullptr,
+                        [this, root] {
+                            library.enter(root);
+                            refreshLibrary();
+                        }});
+    }
+    rows.push_back({"+ Ajouter une bibliotheque", [] { return juce::String("OK"); }, nullptr,
+                    [this] {
+                        addLibrary();
+                    }});
+    rows.push_back(parameterRow(processor.state, "preview_level",
+                                juce::CharPointer_UTF8("Volume pr\xc3\xa9-"
+                                                       "\xc3\xa9"
+                                                       "coute"),
+                                dbText));
+    rows.push_back(toggleRow(processor.state, "preview_on",
+                             juce::CharPointer_UTF8("Pr\xc3\xa9-"
+                                                    "\xc3\xa9"
+                                                    "coute")));
+    for (auto& r : rows)
+        if (!r.select)
+            r.select = [this] {
+                processor.stopPreview();
+            };
+    return rows;
+}
+inline Row FilesCase::fileRow(const juce::File& f) {
+    const bool directory = f.isDirectory();
+    const juce::String kind = directory ? "dossier" : LibraryBrowser::isSound(f) ? "WAV" : "preset";
+    Row row{directory ? f.getFileName() + "/" : f.getFileName(), [kind] { return kind; }, nullptr,
+            [this, f] {
+                open(f);
+            }};
+    row.select = [this, f] {
+        if (LibraryBrowser::isSound(f))
+            processor.previewFile(f);
+        else
+            processor.stopPreview();
+    };
+    return row;
+}
+// Double-clic : entrer dans un dossier, charger un WAV (source WAV, racine detectee) ou un preset.
+inline void FilesCase::open(const juce::File& f) {
+    if (f.isDirectory()) {
+        processor.stopPreview();
+        library.enter(f);
+        refreshLibrary();
+        return;
+    }
+    processor.stopPreview();
+    bool ok = true;
+    if (LibraryBrowser::isSound(f))
+        ok = processor.loadSample(f).isEmpty();
+    else if (f.hasFileExtension("anksres"))
+        ok = processor.loadPreset(f);
+    else
+        ok = processor.loadRecipe(f, f.hasFileExtension("anksmod"), recipeSlot());
+    if (!ok)
+        juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon, "Fichier",
+                                               "Lecture impossible : " + f.getFileName());
+}
+// Un module charge depuis la bibliotheque va dans le premier emplacement libre (sinon A).
+inline int FilesCase::recipeSlot() const {
+    auto chain = processor.rackChain();
+    for (int id : chain)
+        if (processor.moduleType(id) == Module::Empty)
+            return id;
+    return chain[0];
+}
+inline void FilesCase::addLibrary() {
+    chooser = std::make_unique<juce::FileChooser>("Choisir un dossier de bibliotheque", juce::File{});
+    juce::Component::SafePointer<FilesCase> safe(this);
+    chooser->launchAsync(juce::FileBrowserComponent::openMode |
+                             juce::FileBrowserComponent::canSelectDirectories,
+                         [safe](const juce::FileChooser& c) {
+                             if (!safe || c.getResult() == juce::File{})
+                                 return;
+                             safe->library.add(c.getResult());
+                             safe->refreshLibrary();
+                         });
+}
+// Page Wave : le sample sur l'ecran 1 ; hauteur, racine et enveloppe sur l'ecran 2.
+inline Page FilesCase::wavePage() {
+    auto& s = processor.state;
+    auto ms = [](float v) {
+        return juce::String(juce::roundToInt(v)) + " ms";
+    };
+    auto cents = [](float v) {
+        return juce::String(v, 1) + " ct";
+    };
+    auto st = [](float v) {
+        return juce::String(v, 2) + " st";
+    };
+    Page page;
+    page.tab = "Wave";
+    page.lentTitle = "Wave : hauteur, enveloppe";
+    page.rows = {sourceRow(s),
+                 parameterRow(s, "wv_start",
+                              juce::CharPointer_UTF8("D\xc3\xa9"
+                                                     "but"),
+                              percentText),
+                 parameterRow(s, "wv_end", "Fin", percentText),
+                 toggleRow(s, "loop", "Boucle"),
+                 toggleRow(s, "wv_reverse", "Envers"),
+                 toggleRow(s, "source_stereo",
+                           juce::CharPointer_UTF8("St\xc3\xa9"
+                                                  "r\xc3\xa9"
+                                                  "o")),
+                 parameterRow(s, "wv_fade_in",
+                              juce::CharPointer_UTF8("Fondu d'entr\xc3\xa9"
+                                                     "e"),
+                              ms),
+                 parameterRow(s, "wv_fade_out", "Fondu de sortie", ms),
+                 parameterRow(s, "wv_gain", "Gain", dbText),
+                 Row{juce::CharPointer_UTF8("WAV charg\xc3\xa9"), [this] { return processor.sampleLabel(); },
+                     nullptr, nullptr}};
+    auto root = parameterRow(s, "root", "Racine", [this](float v) {
+        const int status = processor.rootStatus.load();
+        return noteName(int(v)) + (status == 1   ? juce::String(juce::CharPointer_UTF8(" (d\xc3\xa9"
+                                                                                         "tect\xc3\xa9"
+                                                                                         "e)"))
+                                   : status == 2 ? juce::String(" (pas de note nette)")
+                                                 : juce::String());
     });
-    return {"Oscill",
-            {shape, parameterRow(processor.state, "osc_tune", "Accord oscillateur"),
-             parameterRow(processor.state, "osc_phase", "Phase de depart")}};
+    page.lent = {parameterRow(s, "wv_tune", "Accord", st), parameterRow(s, "wv_fine", "Accord fin", cents),
+                 root};
+    for (auto& row : envelopeRows(s))
+        page.lent.push_back(row);
+    return page;
 }
 inline Page FilesCase::bouncePage() {
     Row start{"Bounce -> piste vide",
@@ -237,59 +403,126 @@ inline void FilesCase::choose(bool audio, bool saving) {
                                                    "Lecture ou ecriture impossible.");
     });
 }
-// Case 3 : ecran 2, Moteur (le chassis), avec 4 boutons directs.
+// Case 3 : ecran 2, Moteur (le chassis) : oscillateurs, melange, enveloppe, niveaux ; 4 boutons directs.
 class EngineCase final : public ScreenCase {
 public:
     explicit EngineCase(ModularProcessor& p)
         : ScreenCase(juce::CharPointer_UTF8("\xc3\x89"
                                             "cran 2 \xc2\xb7 Moteur"),
-                     120, true),
+                     "Moteur", "Moteur", 120, true),
           processor(p), output(p.state, "output", "Sortie"),
-          tune("Accord", "Transposition du synthe : arrive avec le chassis (prochaine etape)"),
-          life("Vie", "La vie du moteur arrive avec le chassis (prochaine etape)"),
-          release(p.state, "release", "Relachement") {
+          transpose("Transposition", "Transposition de tout le synthe : version 1.15"),
+          life("Vie", "La vie du moteur : version 1.15"), release(p.state, "release",
+                                                                  juce::CharPointer_UTF8("Rel\xc3\xa2"
+                                                                                         "chement")) {
         setComponentID("engine_case");
-        for (auto* k : {&output, &tune, &life, &release})
+        for (auto* k : {&output, &transpose, &life, &release})
             addAndMakeVisible(*k);
         auto& s = processor.state;
-        auto note = [](float v) {
-            return noteName(int(v)) + "  (MIDI " + juce::String(int(v)) + ")";
-        };
         auto db = [](float v) {
             return juce::String(v, 1) + " dB";
         };
-        auto seconds = [](float v) {
-            return juce::String(v, 3) + " s";
-        };
-        screen.setPages(
-            {{"Niveaux",
-              {parameterRow(s, "input", "Entree", db), parameterRow(s, "output", "Sortie synthe", db)}},
-             {"Hauteur", {textRow("Accord, accord fin, glide", "avec le chassis")}},
-             {"Envel.",
-              {parameterRow(s, "attack", "Attaque", seconds),
-               parameterRow(s, "release", "Relachement", seconds)}},
-             {"Vie", {textRow("Vie du moteur", "avec le chassis")}},
-             {"Origine",
-              {parameterRow(s, "root", "Note d'origine", note),
-               textRow("Sert au clavier MIDI", "et au piano roll")}}});
+        Page envelope{"Envel.", envelopeRows(s)};
+        Page levels{"Niveaux",
+                    {parameterRow(s, "input",
+                                  juce::CharPointer_UTF8("Entr\xc3\xa9"
+                                                         "e"),
+                                  db),
+                     parameterRow(s, "output", juce::CharPointer_UTF8("Sortie synth\xc3\xa9"), db),
+                     parameterRow(s, "polyphony", "Polyphonie")}};
+        screen.setPages({oscillatorPage(),
+                         mixPage(),
+                         envelope,
+                         levels,
+                         {"Vie", {textRow("Vie du moteur", "version 1.15")}}});
+        screen.showPage(3);
     }
 
 private:
     ModularProcessor& processor;
-    DirectKnob output, tune, life, release;
+    DirectKnob output, transpose, life, release;
+    Page oscillatorPage();
+    Page mixPage();
     void layoutExtra(juce::Rectangle<int> column, juce::Rectangle<int>) override {
         auto top = column.withTrimmedBottom(4).withTrimmedTop(-6);
         const int w = top.getWidth() / 2, h = juce::jmin(46, top.getHeight() / 2);
         output.setBounds(top.getX(), top.getY(), w, h);
-        tune.setBounds(top.getX() + w, top.getY(), w, h);
+        transpose.setBounds(top.getX() + w, top.getY(), w, h);
         life.setBounds(top.getX(), top.getY() + h, w, h);
         release.setBounds(top.getX() + w, top.getY() + h, w, h);
     }
 };
+// Oscillateurs : A sur l'ecran 1 (prete), B sur l'ecran 2.
+inline Page EngineCase::oscillatorPage() {
+    auto& s = processor.state;
+    auto st = [](float v) {
+        return juce::String(v, 2) + " st";
+    };
+    auto cents = [](float v) {
+        return juce::String(v, 1) + " ct";
+    };
+    auto octave = [](float v) {
+        return (v > 0 ? "+" : "") + juce::String(juce::roundToInt(v));
+    };
+    auto width = [](float v) {
+        return juce::String(juce::roundToInt(v)) + " %";
+    };
+    auto phase = [](float v) {
+        return juce::String(v, 3);
+    };
+    Page page;
+    page.tab = "Oscill";
+    page.title = "Oscillateur B";
+    page.lentTitle = "Oscillateur A";
+    page.lent = {parameterRow(s, "osc_morph", "Forme", shapeText),
+                 parameterRow(s, "oa_octave", "Octave", octave),
+                 parameterRow(s, "osc_tune", "Accord", st),
+                 parameterRow(s, "oa_fine", "Accord fin", cents),
+                 parameterRow(s, "oa_width", "Largeur", width),
+                 parameterRow(s, "oa_level", "Niveau", dbText),
+                 parameterRow(s, "osc_phase", "Phase", phase),
+                 parameterRow(s, "sub_level", "Sous-oscillateur", dbText)};
+    page.rows = {sourceRow(s),
+                 parameterRow(s, "ob_morph", "Forme", shapeText),
+                 parameterRow(s, "ob_octave", "Octave", octave),
+                 parameterRow(s, "ob_tune", "Accord", st),
+                 parameterRow(s, "ob_fine", "Accord fin", cents),
+                 parameterRow(s, "ob_width", "Largeur", width),
+                 parameterRow(s, "ob_level", "Niveau", dbText),
+                 parameterRow(s, "ob_phase", "Phase", phase),
+                 toggleRow(s, "osc_sync", "Sync B sur A"),
+                 parameterRow(s, "osc_thick",
+                              juce::CharPointer_UTF8("\xc3\x89"
+                                                     "paisseur"),
+                              cents)};
+    return page;
+}
+inline Page EngineCase::mixPage() {
+    auto& s = processor.state;
+    auto color = [](float v) {
+        return v < .01f ? juce::String("blanc") : v > .99f ? juce::String("rose") : percentText(v) + " rose";
+    };
+    auto seconds = [](float v) {
+        return v <= 0 ? juce::String("non") : juce::String(v, 3) + " s";
+    };
+    return {
+        juce::CharPointer_UTF8("M\xc3\xa9"
+                               "lange"),
+        {parameterRow(s, "noise_level", "Bruit", dbText),
+         parameterRow(s, "noise_color", "Couleur du bruit", color),
+         parameterRow(s, "sub_level", "Sous-oscillateur", dbText), toggleRow(s, "osc_sync", "Sync B sur A"),
+         parameterRow(s, "osc_thick",
+                      juce::CharPointer_UTF8("\xc3\x89"
+                                             "paisseur"),
+                      [](float v) { return juce::String(v, 1) + " ct"; }),
+         parameterRow(s, "glide", juce::CharPointer_UTF8("Gliss\xc3\xa9"), seconds),
+         parameterRow(s, "oa_level", "Niveau A", dbText), parameterRow(s, "ob_level", "Niveau B", dbText)}};
+}
 // Case 4 : Voix & Master, avec le niveau de sortie sous l'ecran.
 class VoiceCase final : public ScreenCase, private juce::Timer {
 public:
-    explicit VoiceCase(ModularProcessor& p) : ScreenCase("Voix & Master", 44, false), processor(p) {
+    explicit VoiceCase(ModularProcessor& p)
+        : ScreenCase("Voix & Master", "Voix", "Voix", 44, false), processor(p) {
         setComponentID("voice_case");
         extraBelow = 14;
         addAndMakeVisible(mixer);

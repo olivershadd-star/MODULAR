@@ -911,6 +911,8 @@ public:
             kick.configure(p, hz, first || changed);
             return;
         }
+        if (isControl(type))
+            return;
         if (isLight(type)) {
             light.configure(p, first || changed);
             return;
@@ -955,6 +957,8 @@ public:
             return tape.next(x);
         if (type == Module::Kick)
             return kick.next(x);
+        if (isControl(type))
+            return x;
         if (isLight(type))
             return light.next(x);
         if (isSurge(type))
