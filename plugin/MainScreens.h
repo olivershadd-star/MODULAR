@@ -6,7 +6,7 @@
 namespace modular_screens {
 inline const juce::Colour screenBack{0xff14100a}, screenEdge{0xff3a2c14}, amber{0xffffb347},
     amberLight{0xffffd08a}, panelBack{0xff17161a}, panelEdge{0xff3d3036}, red{0xffe33d49};
-inline constexpr const char* version = "1.14.0";
+inline constexpr const char* version = "1.15.1";
 inline juce::Font monoFont(float size) {
     return juce::Font{juce::FontOptions{juce::Font::getDefaultMonospacedFontName(), size, juce::Font::plain}};
 }
@@ -189,6 +189,8 @@ public:
             ok();
     }
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override;
+    void scrollBy(int direction);
+    static constexpr int arrowStrip = 22;
 
 private:
     std::vector<Page> pages;
@@ -263,6 +265,11 @@ inline void ScreenDisplay::mouseWheelMove(const juce::MouseEvent& e, const juce:
         return;
     const int direction = wheel > 0 ? 1 : -1;
     wheel = 0;
+    // 1.15.1 : la molette sur la bande des fleches fait defiler les lignes.
+    if (e.x >= getWidth() - arrowStrip) {
+        scrollBy(-direction);
+        return;
+    }
     // Liste : la molette fait defiler la ligne choisie. Ailleurs : elle regle la ligne sous la souris.
     if (current().list) {
         selectRow(row - direction);
@@ -330,12 +337,14 @@ inline void ScreenDisplay::paintRows(juce::Graphics& g) {
         g.drawText(line.value ? line.value() : juce::String{}, area, juce::Justification::centredRight);
     }
     // Petites fleches : il y a d'autres lignes au-dessus ou en dessous.
-    g.setColour(amber.withAlpha(.8f));
+    // 1.15.1 : elles se cliquent (voir mouseDown) ; la molette sur elles fait aussi defiler.
+    g.setColour(amber.withAlpha(.9f));
+    g.setFont(monoFont(13.f));
     if (first > 0)
-        g.drawText(juce::CharPointer_UTF8("\xe2\x96\xb2"), getWidth() - 16, tabHeight + 4, 12, 12,
+        g.drawText(juce::CharPointer_UTF8("\xe2\x96\xb2"), getWidth() - 19, tabHeight + 6, 16, 16,
                    juce::Justification::centred);
     if (first + visible < int(rows.size()))
-        g.drawText(juce::CharPointer_UTF8("\xe2\x96\xbc"), getWidth() - 16, getHeight() - 16, 12, 12,
+        g.drawText(juce::CharPointer_UTF8("\xe2\x96\xbc"), getWidth() - 19, getHeight() - 20, 16, 16,
                    juce::Justification::centred);
 }
 inline void ScreenDisplay::mouseDown(const juce::MouseEvent& e) {
@@ -346,9 +355,22 @@ inline void ScreenDisplay::mouseDown(const juce::MouseEvent& e) {
                 showPage(int(i));
             return;
         }
+    // 1.15.1 : bande des fleches, a droite : moitie haute = monter, moitie basse = descendre.
+    if (e.x >= getWidth() - arrowStrip && e.y > tabHeight + 2) {
+        scrollBy(e.y < (tabHeight + getHeight()) / 2 ? -1 : 1);
+        return;
+    }
     if (int r = rowAt(e.y); r >= 0)
         selectRow(r);
     dragAnchor = e.y;
+}
+inline void ScreenDisplay::scrollBy(int direction) {
+    const int count = int(visibleRows().size());
+    first = juce::jlimit(0, juce::jmax(0, count - visible), first + direction);
+    const int next = juce::jlimit(first, juce::jmax(first, juce::jmin(count, first + visible) - 1), row);
+    if (next != row)
+        selectRow(next);
+    repaint();
 }
 inline void ScreenDisplay::mouseDrag(const juce::MouseEvent& e) {
     const int distance = dragAnchor - e.y;
@@ -483,7 +505,9 @@ inline void ScreenCase::paint(juce::Graphics& g) {
     if (lent && borrower)
         title += borrower->ownerName.toUpperCase() + utf8(" \xc2\xb7 ") + screen.current().tab;
     else if (lends)
-        title += utf8(" \xc2\xb7 sur 2 \xc3\xa9"
+        title += (screen.ownPage().title.isNotEmpty() ? utf8(" \xc2\xb7 ") + screen.ownPage().title
+                                                      : juce::String()) +
+                 utf8(" \xc2\xb7 sur 2 \xc3\xa9"
                       "crans");
     else if (screen.ownPage().title.isNotEmpty())
         title += utf8(" \xc2\xb7 ") + screen.ownPage().title;

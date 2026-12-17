@@ -5,8 +5,15 @@ namespace modular_screens {
 // Case 1 : logo, version, taille de l'interface, processeur, MIDI.
 class BrandCase final : public juce::Component, private juce::Timer {
 public:
-    explicit BrandCase(ModularProcessor& p) : processor(p) {
+    explicit BrandCase(ModularProcessor& p)
+        : processor(p), output(p.state, "output", "Sortie"), release(p.state, "release",
+                                                                     juce::CharPointer_UTF8("Rel\xc3\xa2"
+                                                                                            "chement")),
+          life(p.state, "lr_amount", "Vie"), transpose(p.state, "transpose", "Transposition") {
         setComponentID("brand_case");
+        // 1.15.1 : les 4 boutons directs du moteur (tout le synthe) vivent sous le logo.
+        for (auto* k : {&output, &release, &life, &transpose})
+            addAndMakeVisible(*k);
         addAndMakeVisible(zoom);
         zoom.setComponentID("interface_zoom");
         zoom.addItemList(juce::StringArray{"100 %", "125 %", "150 %"}, 1);
@@ -22,14 +29,21 @@ public:
     void resized() override {
         zoom.setBounds(getWidth() - 92, 14, 80, 22);
         midi.setBounds(12, getHeight() - 30, getWidth() - 24, 18);
+        const int w = (getWidth() - 24) / 4;
+        int x = 12;
+        for (auto* k : {&output, &release, &life, &transpose}) {
+            k->setBounds(x, 56, w, 44);
+            x += w;
+        }
     }
 
 private:
     ModularProcessor& processor;
+    DirectKnob output, release, life, transpose;
     juce::Label midi;
     void timerCallback() override {
         if (isShowing())
-            repaint(0, getHeight() - 76, getWidth(), 48);
+            repaint(0, getHeight() - 70, getWidth(), 42);
     }
 };
 inline void BrandCase::paint(juce::Graphics& g) {
@@ -65,8 +79,8 @@ inline void BrandCase::paint(juce::Graphics& g) {
     g.drawText("Processeur " + juce::String(juce::roundToInt(load * 100)) + " %  |  pic " +
                    juce::String(juce::roundToInt(peak * 100)) + " %  |  retards " +
                    juce::String(juce::int64(processor.lateCallbacks.load())),
-               12, getHeight() - 72, getWidth() - 24, 18, juce::Justification::centredLeft);
-    auto bar = juce::Rectangle<float>(12, float(getHeight() - 50), float(getWidth() - 24), 6);
+               12, getHeight() - 66, getWidth() - 24, 18, juce::Justification::centredLeft);
+    auto bar = juce::Rectangle<float>(12, float(getHeight() - 45), float(getWidth() - 24), 6);
     g.setColour(juce::Colour(0xff2a2328));
     g.fillRoundedRectangle(bar, 3);
     g.setColour(load > .8f ? red : juce::Colour(0xffd7b75d));
@@ -409,14 +423,9 @@ public:
     explicit EngineCase(ModularProcessor& p)
         : ScreenCase(juce::CharPointer_UTF8("\xc3\x89"
                                             "cran 2 \xc2\xb7 Moteur"),
-                     "Moteur", "Moteur", 120, true),
-          processor(p), output(p.state, "output", "Sortie"), transpose(p.state, "transpose", "Transposition"),
-          life(p.state, "lr_amount", "Vie"), release(p.state, "release",
-                                                     juce::CharPointer_UTF8("Rel\xc3\xa2"
-                                                                            "chement")) {
+                     "Moteur", "Moteur", 44, false),
+          processor(p) {
         setComponentID("engine_case");
-        for (auto* k : {&output, &transpose, &life, &release})
-            addAndMakeVisible(*k);
         auto& s = processor.state;
         auto db = [](float v) {
             return juce::String(v, 1) + " dB";
@@ -435,19 +444,10 @@ public:
 
 private:
     ModularProcessor& processor;
-    DirectKnob output, transpose, life, release;
     Page oscillatorPage();
     Page mixPage();
     Page pitchPage();
     Page lifePage();
-    void layoutExtra(juce::Rectangle<int> column, juce::Rectangle<int>) override {
-        auto top = column.withTrimmedBottom(4).withTrimmedTop(-6);
-        const int w = top.getWidth() / 2, h = juce::jmin(46, top.getHeight() / 2);
-        output.setBounds(top.getX(), top.getY(), w, h);
-        transpose.setBounds(top.getX() + w, top.getY(), w, h);
-        life.setBounds(top.getX(), top.getY() + h, w, h);
-        release.setBounds(top.getX() + w, top.getY() + h, w, h);
-    }
 };
 // Oscillateurs : A sur l'ecran 1 (prete), B sur l'ecran 2.
 inline Page EngineCase::oscillatorPage() {

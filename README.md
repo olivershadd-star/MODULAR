@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.15.0
+# ANKS LABS / MODULAR 1.15.1
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,13 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.15.1 : écrans plus clairs
+
+- Les 4 boutons directs du moteur (**Sortie, Relâchement, Vie, Transposition**) sont sous le logo : ils agissent sur tout le synthé. L'écran 2 retrouve toute sa largeur.
+- **Les flèches ▲ ▼ des écrans défilent** : un clic sur la bande de droite (moitié haute pour monter, moitié basse pour descendre), ou la molette sur cette bande. Toutes les lignes sont accessibles (Niveau B, Sync, Sous-oscillateur…), et on remonte quand on veut.
+- Le titre dit sur quel oscillateur tu es : « Oscillateur A » sur l'écran 1, « Oscillateur B » sur l'écran 2.
+- Le numéro de version sous le logo est à jour.
 
 ## Nouveau dans 1.15.0 : la Vie du châssis
 
@@ -127,4 +134,4 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer Construire_Windows
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire LICENSE et THIRD_PARTY_NOTICES.md. Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE historique : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → 1.12.3 → 1.13.0 → 1.14.0 → **1.15.0**, etc.
+Versions : 1.11.1 → 1.11.2 → 1.11.3 → 1.11.4 → 1.11.5 → 1.12.0 → 1.12.1 → 1.12.3 → 1.13.0 → 1.14.0 → 1.15.0 → **1.15.1**, etc.

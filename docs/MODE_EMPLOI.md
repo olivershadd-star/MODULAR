@@ -1,4 +1,4 @@
-# Modular 1.15.0 — Mode d'emploi
+# Modular 1.15.1 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -287,6 +287,20 @@ ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
 
+
+## Ecrans plus clairs (1.15.1)
+
+**Boutons directs du moteur.** Sortie, Relachement, Vie et Transposition sont sous le
+logo, en haut a gauche : ils agissent sur tout le synthe, quelle que soit la source.
+
+**Faire defiler les lignes.** Un ecran montre 5 lignes. Quand il y en a d'autres, une
+fleche ▲ ou ▼ s'affiche a droite. Un clic dans la bande de droite fait defiler :
+moitie haute pour monter, moitie basse pour descendre. La molette posee sur cette
+bande fait aussi defiler ; ailleurs, elle regle la ligne sous la souris.
+
+**Titres.** Le titre de chaque ecran dit ce qu'il montre : « Oscillateur A » sur
+l'ecran 1, « Oscillateur B » sur l'ecran 2. L'oscillateur B part coupe : monter son
+Niveau pour l'entendre.
 
 ## La Vie du chassis (1.15.0)
 

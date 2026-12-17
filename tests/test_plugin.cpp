@@ -493,6 +493,33 @@ juce::File writeSineWav(const juce::File& file, double hz) {
     writer->writeFromAudioSampleBuffer(b, 0, b.getNumSamples());
     return file;
 }
+// 1.15.1 : les fleches font descendre jusqu'a la derniere ligne et remonter jusqu'a la premiere ;
+// les 4 boutons directs du moteur sont sous le logo.
+void checkScreenScroll() {
+    auto p = std::make_unique<ModularProcessor>();
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
+    auto* engine = dynamic_cast<modular_screens::ScreenCase*>(findAny(*editor, "engine_case"));
+    auto* brand = findAny(*editor, "brand_case");
+    check(engine && brand, "cases missing");
+    for (auto id : {"output", "release", "lr_amount", "transpose"})
+        check(findControl(*brand, id) && !findControl(*engine, id), "direct knob not under the logo");
+    auto& screen = engine->screen;
+    screen.showPage(0);
+    const int count = int(screen.visibleRows().size());
+    check(count > 5, "Oscillateur B page has hidden rows");
+    for (int i = 0; i < count; ++i)
+        screen.scrollBy(1);
+    check(screen.currentRow() >= count - 5, "down arrow does not reach the last rows");
+    screen.selectRow(count - 1);
+    check(screen.visibleRows()[size_t(screen.currentRow())].name ==
+              juce::CharPointer_UTF8("\xc3\x89paisseur"),
+          "last row of Oscillateur B not reachable");
+    for (int i = 0; i < count; ++i)
+        screen.scrollBy(-1);
+    check(screen.currentRow() <= 4, "up arrow does not come back");
+    screen.selectRow(1);
+    check(screen.visibleRows()[1].name == "Forme", "first rows lost after scrolling");
+}
 void checkChassisScreens() {
     auto root =
         juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-lib", "");
@@ -1591,6 +1618,7 @@ int runTests() {
     checkV17ParameterIndices(*p);
     checkLifeModules();
     checkPitchAndWheel();
+    checkScreenScroll();
     checkKickModule();
     checkTenSlots();
     checkChassisScreens();

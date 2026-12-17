@@ -98,7 +98,8 @@ le test dans `tests/test_plugin.cpp` ; pour le son, dans le test du module conce
 - Numérotation : 1.x = version stable déclarée par le propriétaire. Le troisième chiffre
   (1.11.4 → 1.11.5) pour une correction ou un ajout ; le chiffre du milieu seulement pour un
   changement du moteur. Ne jamais changer de version majeure de soi-même.
-- Pour publier : mettre à jour la version dans `CMakeLists.txt`, le titre de `README.md`,
+- Pour publier : mettre à jour la version dans `CMakeLists.txt`, `version` dans `plugin/MainScreens.h`
+  (affichée sous le logo), le titre de `README.md`,
   `docs/MODE_EMPLOI.md` et `tools/build_manual.py`, et la ligne « Nouveau » dans
   `.github/workflows/build-vst3.yml` (et sa copie `build-vst3.yml` à la racine).
   Un envoi sur `main` avec un nouveau numéro publie la version automatiquement.
