@@ -12,9 +12,19 @@ enum class OscType : int {
     Formant,
     Bruit,
     NumeriqueSale,
-    Excitation
+    Excitation,
+    // 1.16.1 : types moyens et lourds.
+    Super,
+    Replieur,
+    DistorsionPhase,
+    Additif,
+    Corde,
+    Metal,
+    MachineCordes
 };
-inline constexpr int oscTypeCount = int(OscType::Excitation) + 1;
+inline constexpr int oscTypeCount = int(OscType::MachineCordes) + 1;
+// Premier type de la passe 2 (1.16.1) : ses reglages du plug-in viennent apres ceux de la 1.16.0.
+inline constexpr int oscFirstPass2 = int(OscType::Super);
 // Cout pour le processeur, affiche dans le menu des types.
 enum class OscCost {
     Leger,
@@ -37,6 +47,13 @@ inline constexpr std::array<OscTypeInfo, oscTypeCount> oscTypes{{
     {"Bruit", "nz", OscCost::Leger, false},
     {"Numérique sale", "ns", OscCost::Leger, true},
     {"Excitation", "ex", OscCost::Leger, false},
+    {"Super", "su", OscCost::Moyen, true},
+    {"Replieur", "rp", OscCost::Moyen, true},
+    {"Distorsion de phase", "pd", OscCost::Moyen, true},
+    {"Additif", "ad", OscCost::Moyen, true},
+    {"Corde", "co", OscCost::Moyen, false},
+    {"Métal", "me", OscCost::Lourd, false},
+    {"Machine à cordes", "mc", OscCost::Moyen, true},
 }};
 inline OscType oscTypeOf(double value) {
     const int n = int(value + .5);

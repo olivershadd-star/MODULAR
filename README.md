@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.16.0
+# ANKS LABS / MODULAR 1.16.1
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,20 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.16.1 : les 7 oscillateurs moyens et lourds
+
+Il y a maintenant **15 types** au choix pour A et pour B. Chacun a ses 16 réglages.
+
+- **Super** : jusqu'à 7 voix désaccordées (scie, carré ou sinus) ; écart et sa courbe, niveaux du centre et des côtés, dérive, octave une voix sur deux, et un **essaim** où les voix apparaissent et disparaissent au hasard.
+- **Replieur** : un triangle à pente, un sinus ou une scie plié sur lui-même (façon Buchla), puis 8 façonneurs (tanh, dur, plis multiples, redresseur, bits…). Il se retient tout seul dans les aigus pour rester propre.
+- **Distorsion de phase** : les formes du Casio CZ (scie, carré, impulsion, double sinus, scie-impulsion) et ses 3 résonances ; un triangle peut pousser la phase ; unisson.
+- **Additif** : jusqu'à 32 harmoniques ; pente, paires / impaires, une bosse qui balaie, étirement (son de cloche), trous, scintillement, octave dessous.
+- **Corde** : une corde pincée ou frottée, 8 façons de l'exciter, raideur, position du pincement, deuxième corde désaccordée et couplée, saturation dans la boucle.
+- **Métal** : 8 résonances accordées comme une cloche, un gong, une plaque, un tuyau, une barre, une cloche fêlée, du fer-blanc ou une enclume ; battements, tenue, position de frappe.
+- **Machine à cordes** : scies et carrés en 16', 8', 4', 2', registres, accord fixe ajouté à la note, ensemble façon Solina, attaque douce, bruit d'archet.
+
+Les réglages de la 1.16.0 gardent leur place dans Ableton : les automations déjà faites restent sur les bons réglages.
 
 ## Nouveau dans 1.16.0 : oscillateurs riches
 
@@ -18,7 +32,6 @@ On construit d'abord une oscillation riche, puis on la déforme dans le rack. Le
 - **Page Mélange** : sync B sur A dosable et sans grésillement, FM de B vers A, anneau A × B, Poly Mod (enveloppe ou B vers la hauteur, la forme ou la largeur de A), B en mode lent, sous-oscillateur sinus / carré / impulsion à −1 ou −2 octaves sous A ou B, enregistrer la source.
 - **Page Figer** : la source seule devient un WAV avec sa note écrite dedans (note, boucle ou cycle unique). Le cycle unique s'ajoute à **Ma table**, une table d'onde faite de tes propres oscillations.
 - **Presets d'oscillateur (.anksosc) et de source (.ankssrc)** dans la bibliothèque « ANKS Labs / MODULAR » (dans tes Documents).
-- Les 7 types moyens et lourds (Super, Replieur, Distorsion de phase, Additif, Corde, Métal, Machine à cordes) arrivent en 1.16.1.
 
 ## Nouveau dans 1.15.2 : la fenêtre remplit l'écran, 16 boucles, macros dessinées
 

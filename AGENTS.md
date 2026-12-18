@@ -63,7 +63,7 @@ Ne livrer une version que lorsque tous les tests passent.
 | `ChassisSource.h` | Bruit (blanc → rose) et sous-oscillateur du châssis (1.16.0 : sinus, carré, impulsion) |
 | `OscTypes.h`, `OscSchema.h` | 1.16.0 : types d'oscillateur (`OscType::…`, ajout **à la fin** seulement), leurs 16 réglages (noms, plages, unités) |
 | `OscillatorSlot.h` | 1.16.0 : un emplacement d'oscillateur (A ou B) : fait sonner le type choisi, sync dosable corrigée ; Historique = `MorphSource` sans changement |
-| `osc/` | 1.16.0 : un fichier par type (`OscAnalog.h`, `OscWavetable.h` + `OscTables.h`, `OscFm.h`, `OscFormant.h`, `OscNoise.h`, `OscDirty.h`, `OscExcite.h`) et pièces communes (`OscCommon.h`, `OscEngine.h`) |
+| `osc/` | 1.16.0 : un fichier par type (`OscAnalog.h`, `OscWavetable.h` + `OscTables.h`, `OscFm.h`, `OscFormant.h`, `OscNoise.h`, `OscDirty.h`, `OscExcite.h` ; 1.16.1 : `OscSuper.h`, `OscFolder.h`, `OscPhaseDist.h`, `OscAdditive.h`, `OscString.h`, `OscMetal.h`, `OscMachine.h`) et pièces communes (`OscCommon.h`, `OscEngine.h`) |
 | `PitchDetect.h` | Détection de la note d'un WAV (racine), hors du calcul du son |
 | `FxRackDsp.h`, `AirwindowsDsp.h` | Rack d'effets Airwindows (`AirwindowsDsp.h` est généré : ne pas modifier à la main) |
 | `ModulationTargets.h` | Cibles de modulation de chaque module |

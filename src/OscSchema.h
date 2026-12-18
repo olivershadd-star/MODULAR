@@ -53,6 +53,23 @@ inline constexpr const char* arpeggio[] = {
     "Aucun", "Octave", "Quinte", "Tierce majeure", "Tierce mineure", "Accord majeur", "Accord mineur"};
 inline constexpr const char* exciteType[] = {"Clic",       "Impulsion", "Coup de bruit",
                                              "Coup de FM", "Balayage",  "Claques"};
+inline constexpr const char* superShape[] = {"Scie", "Carré", "Sinus"};
+inline constexpr const char* octaveSwap[] = {"0", "+1", "-1"};
+inline constexpr const char* foldStart[] = {"Triangle à pente", "Sinus", "Scie"};
+inline constexpr const char* shaper[] = {"Aucun", "Tanh",           "Doux asymétrique", "Dur",
+                                         "Sinus", "Plis multiples", "Redresseur",       "Bits"};
+inline constexpr const char* czShape[] = {"Scie",         "Carré",           "Impulsion",
+                                          "Double sinus", "Scie-impulsion",  "Réso 1 (scie)",
+                                          "Réso 2 (tri)", "Réso 3 (trapèze)"};
+inline constexpr const char* phases[] = {"Alignées", "Dispersées"};
+inline constexpr const char* stringExcite[] = {"Bruit",       "Clic",       "Doux",        "Frottement",
+                                               "Salve sinus", "Salve scie", "Salve carré", "Balayage"};
+inline constexpr const char* metalModel[] = {"Cloche", "Gong",  "Plaque",    "Tuyau",
+                                             "Barre",  "Fêlée", "Fer-blanc", "Enclume"};
+inline constexpr const char* metalExcite[] = {"Clic", "Bruit", "Doux"};
+inline constexpr const char* chord[] = {"Aucun",         "Quinte",        "Octave", "Quinte + octave",
+                                        "Accord mineur", "Accord majeur", "Quarte"};
+inline constexpr const char* oversample[] = {"Non", "x2"};
 } // namespace oscnames
 // Analogique : triangle > scie > carre, largeur sur toute la course (forme variable facon Plaits).
 inline constexpr OscKnobs analogKnobs{{
@@ -187,6 +204,139 @@ inline constexpr OscKnobs exciteKnobs{{
     {"Coupe-bas", 20, 2000, 1, 20, .3f, OscUnit::Hz},
     {"Coupe-haut", 500, 20000, 1, 20000, .3f, OscUnit::Hz},
 }};
+// 1.16.1, Super : jusqu'a 7 voix desaccordees (supersaw), essaim de voix qui apparaissent au hasard.
+inline constexpr OscKnobs superKnobs{{
+    {"Forme", 0, 2, 1, 0, 1, OscUnit::Choice, oscnames::superShape},
+    {"Voix", 1, 7, 1, 7, 1, OscUnit::Count},
+    {"Écart", 0, 100, .1f, 25, 1, OscUnit::Cents},
+    {"Courbe de l'écart", 0, 1, .001f, .5f, 1, OscUnit::Percent},
+    {"Niveau du centre", 0, 1, .001f, .7f, 1, OscUnit::Percent},
+    {"Niveau des côtés", 0, 1, .001f, .8f, 1, OscUnit::Percent},
+    {"Dérive des voix", 0, 1, .001f, .2f, 1, OscUnit::Percent},
+    {"Phases au hasard", 0, 1, .001f, 1, 1, OscUnit::Percent},
+    {"Largeur d'impulsion", .05f, .95f, .001f, .5f, 1, OscUnit::Percent},
+    {"Mouvement écart vitesse", .02f, 10, .01f, .3f, .3f, OscUnit::Hz},
+    {"Mouvement écart quantité", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Octave une voix sur deux", 0, 2, 1, 0, 1, OscUnit::Choice, oscnames::octaveSwap},
+    {"Brillance", 0, 1, .001f, 1, 1, OscUnit::Percent},
+    {"Saturation", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Densité (essaim)", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Durée des grains", 5, 500, .1f, 80, .4f, OscUnit::Ms},
+}};
+// 1.16.1, Replieur : triangle a pente, sinus ou scie plies, facon Buchla 259 / Metalizer ; faconneur ensuite.
+inline constexpr OscKnobs folderKnobs{{
+    {"Onde de départ", 0, 2, 1, 0, 1, OscUnit::Choice, oscnames::foldStart},
+    {"Pente", 0, 1, .001f, .5f, 1, OscUnit::Percent},
+    {"Repli", 0, 1, .001f, .3f, 1, OscUnit::Percent},
+    {"Symétrie", -1, 1, .001f, 0, 1, OscUnit::Bipolar},
+    {"Façonneur", 0, 7, 1, 0, 1, OscUnit::Choice, oscnames::shaper},
+    {"Quantité du façonneur", 0, 1, .001f, .5f, 1, OscUnit::Percent},
+    {"Gain d'entrée", 0, 2, .001f, 1, 1, OscUnit::Ratio},
+    {"Niveau de sortie", -12, 12, .1f, 0, 1, OscUnit::Db},
+    {"Env vers Repli", -1, 1, .001f, 0, 1, OscUnit::Bipolar},
+    {"Mouvement repli vitesse", .02f, 10, .01f, .3f, .3f, OscUnit::Hz},
+    {"Mouvement repli quantité", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Limite automatique", 0, 1, .001f, .7f, 1, OscUnit::Percent},
+    {"Grave protégé", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Brillance", 0, 1, .001f, 1, 1, OscUnit::Percent},
+    {"Décalage continu", -1, 1, .001f, 0, 1, OscUnit::Bipolar},
+    {"Suréchantillonnage", 0, 1, 1, 1, 1, OscUnit::Choice, oscnames::oversample},
+}};
+// 1.16.1, Distorsion de phase : formes et resonances facon Casio CZ, triangle qui module la phase (Plaits).
+inline constexpr OscKnobs phaseKnobs{{
+    {"Forme CZ", 0, 7, 1, 0, 1, OscUnit::Choice, oscnames::czShape},
+    {"Quantité", 0, 1, .001f, .6f, 1, OscUnit::Percent},
+    {"Résonance", 1, 16, .01f, 4, .5f, OscUnit::Ratio},
+    {"Asymétrie", -1, 1, .001f, 0, 1, OscUnit::Bipolar},
+    {"Env vers Quantité", -1, 1, .001f, 0, 1, OscUnit::Bipolar},
+    {"Env vers Résonance", -1, 1, .001f, 0, 1, OscUnit::Bipolar},
+    {"Fenêtre", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Brillance", 0, 1, .001f, 1, 1, OscUnit::Percent},
+    {"Triangle sur la phase", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Rapport du triangle", .5f, 8, .01f, 2, .5f, OscUnit::Ratio},
+    {"Mouvement vitesse", .02f, 10, .01f, .3f, .3f, OscUnit::Hz},
+    {"Mouvement quantité", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Saturation", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Unisson voix", 1, 4, 1, 1, 1, OscUnit::Count},
+    {"Unisson écart", 0, 50, .1f, 12, 1, OscUnit::Cents},
+    {"Phase de départ", 0, 1, .001f, 0, 1, OscUnit::Percent},
+}};
+// 1.16.1, Additif : jusqu'a 32 harmoniques sinus, pente, paires / impaires, bosse, etirement, trous.
+inline constexpr OscKnobs additiveKnobs{{
+    {"Harmoniques", 1, 32, 1, 16, 1, OscUnit::Count},
+    {"Pente", 0, 1, .001f, .5f, 1, OscUnit::Percent},
+    {"Paires / impaires", -1, 1, .001f, 0, 1, OscUnit::Bipolar},
+    {"Bosse centre", 1, 32, .01f, 8, 1, OscUnit::Ratio},
+    {"Bosse largeur", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Étirement", -1, 1, .001f, 0, 1, OscUnit::Bipolar},
+    {"Trous", 1, 8, 1, 1, 1, OscUnit::Count},
+    {"Niveau du fondamental", 0, 1, .001f, 1, 1, OscUnit::Percent},
+    {"Balayage bosse vitesse", .02f, 10, .01f, .3f, .3f, OscUnit::Hz},
+    {"Balayage bosse quantité", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Env vers Pente", -1, 1, .001f, 0, 1, OscUnit::Bipolar},
+    {"Env vers Bosse", -1, 1, .001f, 0, 1, OscUnit::Bipolar},
+    {"Phases", 0, 1, 1, 0, 1, OscUnit::Choice, oscnames::phases},
+    {"Scintillement", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Brillance", 0, 1, .001f, 1, 1, OscUnit::Percent},
+    {"Octave dessous", 0, 1, .001f, 0, 1, OscUnit::Percent},
+}};
+// 1.16.1, Corde : corde pincee ou frottee (Karplus-Strong, d'apres Pluck de RMC7), deuxieme corde.
+inline constexpr OscKnobs stringKnobs{{
+    {"Excitation", 0, 7, 1, 0, 1, OscUnit::Choice, oscnames::stringExcite},
+    {"Durée de l'excitation", .5f, 100, .1f, 5, .4f, OscUnit::Ms},
+    {"Brillance de l'excitation", 0, 1, .001f, .7f, 1, OscUnit::Percent},
+    {"Déclin", .05f, 20, .01f, 2, .4f, OscUnit::Seconds},
+    {"Raideur", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Position du pincement", 0, 1, .001f, .2f, 1, OscUnit::Percent},
+    {"Amortissement des aigus", 0, 1, .001f, .3f, 1, OscUnit::Percent},
+    {"Frottement continu", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"2e corde niveau", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"2e corde désaccord", -50, 50, .1f, 7, 1, OscUnit::Cents},
+    {"2e corde déclin", .25f, 2, .001f, 1, 1, OscUnit::Ratio},
+    {"Couplage", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Vélocité vers brillance", 0, 1, .001f, .3f, 1, OscUnit::Percent},
+    {"Saturation dans la boucle", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Hauteur instable", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Coupe-bas", 20, 2000, 1, 20, .3f, OscUnit::Hz},
+}};
+// 1.16.1, Metal : resonances modales, 8 modeles de RMC7 (cloche, gong, plaque, tuyau, barre, felee...).
+inline constexpr OscKnobs metalKnobs{{
+    {"Modèle", 0, 7, 1, 0, 1, OscUnit::Choice, oscnames::metalModel},
+    {"Déclin", .05f, 10, .01f, 1.5f, .4f, OscUnit::Seconds},
+    {"Brillance", 0, 1, .001f, .5f, 1, OscUnit::Percent},
+    {"Inharmonicité", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Résonances", 2, 8, 1, 8, 1, OscUnit::Count},
+    {"Excitation", 0, 2, 1, 0, 1, OscUnit::Choice, oscnames::metalExcite},
+    {"Dureté du coup", 0, 1, .001f, .6f, 1, OscUnit::Percent},
+    {"Amortissement des aigus", 0, 1, .001f, .3f, 1, OscUnit::Percent},
+    {"Étirement des rapports", -1, 1, .001f, 0, 1, OscUnit::Bipolar},
+    {"Battements", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Vélocité vers dureté", 0, 1, .001f, .3f, 1, OscUnit::Percent},
+    {"Tenue", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Position de frappe", 0, 1, .001f, .3f, 1, OscUnit::Percent},
+    {"Dérive lente", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Saturation", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Coupe-bas", 20, 2000, 1, 20, .3f, OscUnit::Hz},
+}};
+// 1.16.1, Machine a cordes : registres d'octaves (table de Plaits), accord fixe, ensemble facon Solina.
+inline constexpr OscKnobs machineKnobs{{
+    {"Registre", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Niveau 16'", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Niveau 8'", 0, 1, .001f, 1, 1, OscUnit::Percent},
+    {"Niveau 4'", 0, 1, .001f, .5f, 1, OscUnit::Percent},
+    {"Niveau 2'", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Largeur du carré", .05f, .95f, .001f, .5f, 1, OscUnit::Percent},
+    {"Brillance", 0, 1, .001f, .7f, 1, OscUnit::Percent},
+    {"Ensemble quantité", 0, 1, .001f, .6f, 1, OscUnit::Percent},
+    {"Ensemble vitesse", .1f, 8, .01f, .6f, .5f, OscUnit::Hz},
+    {"Attaque douce", 0, 2, .001f, 0, .4f, OscUnit::Seconds},
+    {"Paraphonie", 0, 6, 1, 0, 1, OscUnit::Choice, oscnames::chord},
+    {"Niveau de l'accord", 0, 1, .001f, .7f, 1, OscUnit::Percent},
+    {"Saturation", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Bruit d'archet", 0, 1, .001f, 0, 1, OscUnit::Percent},
+    {"Dérive", 0, 1, .001f, .2f, 1, OscUnit::Percent},
+    {"Coupe-bas", 20, 1000, 1, 40, .3f, OscUnit::Hz},
+}};
 // Reglages d'un type ; nullptr pour Historique (il garde ses anciens reglages).
 inline const OscKnobs* oscKnobs(OscType t) {
     switch (t) {
@@ -204,6 +354,20 @@ inline const OscKnobs* oscKnobs(OscType t) {
             return &dirtyKnobs;
         case OscType::Excitation:
             return &exciteKnobs;
+        case OscType::Super:
+            return &superKnobs;
+        case OscType::Replieur:
+            return &folderKnobs;
+        case OscType::DistorsionPhase:
+            return &phaseKnobs;
+        case OscType::Additif:
+            return &additiveKnobs;
+        case OscType::Corde:
+            return &stringKnobs;
+        case OscType::Metal:
+            return &metalKnobs;
+        case OscType::MachineCordes:
+            return &machineKnobs;
         case OscType::Historique:
             break;
     }
@@ -229,6 +393,20 @@ inline OscMainKnobs oscMainKnobs(OscType t) {
             return {1, 7};
         case OscType::Excitation:
             return {2, 1};
+        case OscType::Super:
+            return {2, 8};
+        case OscType::Replieur:
+            return {2, 3};
+        case OscType::DistorsionPhase:
+            return {1, 3};
+        case OscType::Additif:
+            return {1, 2};
+        case OscType::Corde:
+            return {2, 5};
+        case OscType::Metal:
+            return {3, 12};
+        case OscType::MachineCordes:
+            return {0, 5};
         case OscType::Historique:
             break;
     }

@@ -1,5 +1,6 @@
-// MODULAR 1.16.0 : emplacements d'oscillateur a types (passe 1 : Historique, Analogique, Table d'onde, FM,
-// Formant, Bruit, Numerique sale, Excitation), page Melange (sync dosable corrigee, FM de B vers A, anneau,
+// MODULAR 1.16.0 / 1.16.1 : emplacements d'oscillateur a types (15 types : Historique, Analogique, Table
+// d'onde, FM, Formant, Bruit, Numerique sale, Excitation, Super, Replieur, Distorsion de phase, Additif,
+// Corde, Metal, Machine a cordes), page Melange (sync dosable corrigee, FM de B vers A, anneau,
 // Poly Mod, B en mode lent), sous-oscillateur (formes, octaves), anciens projets intacts.
 #include "Engine.h"
 #include <complex>
@@ -141,10 +142,21 @@ static void testEveryKnob() {
 }
 // Les reglages de la page Forme changent le son (Analogique, Table d'onde, FM).
 static void testKnobsMatter() {
-    const std::pair<OscType, int> cases[] = {{OscType::Analogique, 0}, {OscType::Analogique, 1},
-                                             {OscType::TableOnde, 0},  {OscType::TableOnde, 1},
-                                             {OscType::Fm, 2},         {OscType::Formant, 3},
-                                             {OscType::Bruit, 2},      {OscType::NumeriqueSale, 1}};
+    const std::pair<OscType, int> cases[] = {{OscType::Analogique, 0},
+                                             {OscType::Analogique, 1},
+                                             {OscType::TableOnde, 0},
+                                             {OscType::TableOnde, 1},
+                                             {OscType::Fm, 2},
+                                             {OscType::Formant, 3},
+                                             {OscType::Bruit, 2},
+                                             {OscType::NumeriqueSale, 1},
+                                             {OscType::Super, 2},
+                                             {OscType::Replieur, 2},
+                                             {OscType::DistorsionPhase, 1},
+                                             {OscType::Additif, 1},
+                                             {OscType::Corde, 2},
+                                             {OscType::Metal, 0},
+                                             {OscType::MachineCordes, 0}};
     for (auto [type, knob] : cases) {
         auto a = oscillators(), b = oscillators();
         for (auto* e : {a.get(), b.get()}) {

@@ -380,18 +380,22 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
         const auto& f = anks::chassisFields[i];
         add(f.id, f.label, f.min, f.max, f.step, anks::newProjectValue(i), f.skew);
     }
-    // 1.16.0 : les 16 reglages de chaque type d'oscillateur, pour A puis pour B.
-    for (int slot = 0; slot < 2; ++slot)
-        for (int t = 1; t < anks::oscTypeCount; ++t) {
-            const auto& knobs = *anks::oscKnobs(anks::OscType(t));
-            const auto prefix = juce::String(slot == 0 ? "Oscillateur A " : "Oscillateur B ") +
-                                juce::String::fromUTF8(anks::oscInfo(anks::OscType(t)).name) + " ";
-            for (int k = 0; k < anks::oscKnobCount; ++k) {
-                const auto& f = knobs[size_t(k)];
-                add(oscKnobId(slot, anks::OscType(t), k), prefix + juce::String::fromUTF8(f.label), f.min,
-                    f.max, f.step, f.initial, f.skew);
+    // 1.16.0 : les 16 reglages de chaque type d'oscillateur, pour A puis pour B. Les types de la 1.16.1
+    // viennent apres tous ceux de la 1.16.0, pour que les reglages deja automatises gardent leur place.
+    const std::pair<int, int> passes[] = {{1, anks::oscFirstPass2},
+                                          {anks::oscFirstPass2, anks::oscTypeCount}};
+    for (auto [first, last] : passes)
+        for (int slot = 0; slot < 2; ++slot)
+            for (int t = first; t < last; ++t) {
+                const auto& knobs = *anks::oscKnobs(anks::OscType(t));
+                const auto prefix = juce::String(slot == 0 ? "Oscillateur A " : "Oscillateur B ") +
+                                    juce::String::fromUTF8(anks::oscInfo(anks::OscType(t)).name) + " ";
+                for (int k = 0; k < anks::oscKnobCount; ++k) {
+                    const auto& f = knobs[size_t(k)];
+                    add(oscKnobId(slot, anks::OscType(t), k), prefix + juce::String::fromUTF8(f.label), f.min,
+                        f.max, f.step, f.initial, f.skew);
+                }
             }
-        }
     return l;
 }
 juce::String ModularProcessor::oscKnobId(int slot, anks::OscType type, int knob) {

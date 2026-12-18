@@ -65,7 +65,7 @@ Références : https://github.com/surge-synthesizer/surge et
 https://github.com/jatinchowdhury18/AnalogTapeModel .
 Ces auteurs n'ont pas validé ces adaptations indépendantes.
 
-## Oscillateurs a types — Modular 1.16.0
+## Oscillateurs a types — Modular 1.16.0 et 1.16.1
 
 Les types d'oscillateur (src/osc/, src/OscillatorSlot.h) sont des implementations
 natives de Modular. Reprises et adaptations :
@@ -74,11 +74,14 @@ natives de Modular. Reprises et adaptations :
   (third_party/plaits/LICENSE) : fonctions de correction des sauts (polyblep.h,
   ThisBlep / NextBlep et versions integrees), principe de l'oscillateur a forme
   variable (triangle > scie > carre, largeur sur toute la course, sync corrigee),
-  oscillateur VOSIM. Reecrits en double precision, sans copie des moteurs.
+  oscillateur VOSIM ; 1.16.1 : idee de la table de registres de la machine a cordes et
+  du triangle qui module la phase. Reecrits en double precision, sans copie des moteurs.
 - Aniki Shad / ANKS Labs, RMC7 (AGPL, deja cite plus haut) : formules des douze
   tables d'onde (third_party/rmc/DSP/Wavetables.cpp), bruit (rose, brun, crepitement,
-  metal), rapports FM, excitations. Recalcules en double precision.
+  metal), rapports FM, excitations ; 1.16.1 : rapports des 8 modeles de Metal et
+  formules de leurs resonances, corde pincee (Pluck). Recalcules en double precision.
 - Surge XT (GPL 3, deja cite plus haut) : idees de l'oscillateur Alias (repli, masque
-  de bits, seuil) et des excitations de l'oscillateur String, reecrites sans copie.
+  de bits, seuil) et des excitations de l'oscillateur String ; 1.16.1 : idees du
+  supersaw et de la corde, reecrites sans copie.
 
 Ces auteurs n'ont pas valide ces adaptations.

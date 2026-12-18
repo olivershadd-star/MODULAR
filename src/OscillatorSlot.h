@@ -3,12 +3,19 @@
 // sonner celui qui est choisi. Le type Historique est l'ancien oscillateur (MorphSource) sans changement.
 #include "MorphSource.h"
 #include "OscSchema.h"
+#include "osc/OscAdditive.h"
 #include "osc/OscAnalog.h"
 #include "osc/OscDirty.h"
 #include "osc/OscExcite.h"
 #include "osc/OscFm.h"
+#include "osc/OscFolder.h"
 #include "osc/OscFormant.h"
+#include "osc/OscMachine.h"
+#include "osc/OscMetal.h"
 #include "osc/OscNoise.h"
+#include "osc/OscPhaseDist.h"
+#include "osc/OscString.h"
+#include "osc/OscSuper.h"
 #include "osc/OscWavetable.h"
 namespace anks {
 class OscillatorSlot {
@@ -23,6 +30,13 @@ public:
         noise.prepare(sr);
         dirty.prepare(sr);
         excite.prepare(sr);
+        superSaw.prepare(sr);
+        folder.prepare(sr);
+        phaseDist.prepare(sr);
+        additive.prepare(sr);
+        string.prepare(sr);
+        metal.prepare(sr);
+        machine.prepare(sr);
         pending = 0;
     }
     void setUserTable(const osc::WaveBank* user) { table.setUserTable(user); }
@@ -92,6 +106,13 @@ private:
     osc::NoiseOsc noise;
     osc::DirtyOsc dirty;
     osc::ExciteOsc excite;
+    osc::SuperOsc superSaw;
+    osc::FolderOsc folder;
+    osc::PhaseDistOsc phaseDist;
+    osc::AdditiveOsc additive;
+    osc::StringOsc string;
+    osc::MetalOsc metal;
+    osc::MachineOsc machine;
     osc::OscStart lastStart;
     OscType type = OscType::Historique;
     double rate = 48000, pending = 0, frequency = 220, morphTarget = 0;
@@ -118,6 +139,27 @@ private:
                 break;
             case OscType::Excitation:
                 excite.configure(k, hz);
+                break;
+            case OscType::Super:
+                superSaw.configure(k, hz);
+                break;
+            case OscType::Replieur:
+                folder.configure(k, hz);
+                break;
+            case OscType::DistorsionPhase:
+                phaseDist.configure(k, hz);
+                break;
+            case OscType::Additif:
+                additive.configure(k, hz);
+                break;
+            case OscType::Corde:
+                string.configure(k, hz);
+                break;
+            case OscType::Metal:
+                metal.configure(k, hz);
+                break;
+            case OscType::MachineCordes:
+                machine.configure(k, hz);
                 break;
             case OscType::Historique:
                 break;
@@ -150,6 +192,27 @@ private:
             case OscType::Excitation:
                 excite.start(s);
                 break;
+            case OscType::Super:
+                superSaw.start(s);
+                break;
+            case OscType::Replieur:
+                folder.start(s);
+                break;
+            case OscType::DistorsionPhase:
+                phaseDist.start(s);
+                break;
+            case OscType::Additif:
+                additive.start(s);
+                break;
+            case OscType::Corde:
+                string.start(s);
+                break;
+            case OscType::Metal:
+                metal.start(s);
+                break;
+            case OscType::MachineCordes:
+                machine.start(s);
+                break;
         }
     }
     double historic(const osc::OscIn& in) {
@@ -173,6 +236,20 @@ private:
                 return dirty.next(in);
             case OscType::Excitation:
                 return excite.next(in);
+            case OscType::Super:
+                return superSaw.next(in);
+            case OscType::Replieur:
+                return folder.next(in);
+            case OscType::DistorsionPhase:
+                return phaseDist.next(in);
+            case OscType::Additif:
+                return additive.next(in);
+            case OscType::Corde:
+                return string.next(in);
+            case OscType::Metal:
+                return metal.next(in);
+            case OscType::MachineCordes:
+                return machine.next(in);
             case OscType::Historique:
                 break;
         }
@@ -194,6 +271,20 @@ private:
                 return dirty.phaseCore();
             case OscType::Excitation:
                 return excite.phaseCore();
+            case OscType::Super:
+                return superSaw.phaseCore();
+            case OscType::Replieur:
+                return folder.phaseCore();
+            case OscType::DistorsionPhase:
+                return phaseDist.phaseCore();
+            case OscType::Additif:
+                return additive.phaseCore();
+            case OscType::Corde:
+                return string.phaseCore();
+            case OscType::Metal:
+                return metal.phaseCore();
+            case OscType::MachineCordes:
+                return machine.phaseCore();
             case OscType::Historique:
                 break;
         }
@@ -221,6 +312,16 @@ private:
                 return fm.peek(p);
             case OscType::NumeriqueSale:
                 return dirty.peek(p);
+            case OscType::Super:
+                return superSaw.peek(p);
+            case OscType::Replieur:
+                return folder.peek(p);
+            case OscType::DistorsionPhase:
+                return phaseDist.peek(p);
+            case OscType::Additif:
+                return additive.peek(p);
+            case OscType::MachineCordes:
+                return machine.peek(p);
             default:
                 return 0;
         }
@@ -244,6 +345,21 @@ private:
                 break;
             case OscType::NumeriqueSale:
                 dirty.setPhase(p);
+                break;
+            case OscType::Super:
+                superSaw.setPhase(p);
+                break;
+            case OscType::Replieur:
+                folder.setPhase(p);
+                break;
+            case OscType::DistorsionPhase:
+                phaseDist.setPhase(p);
+                break;
+            case OscType::Additif:
+                additive.setPhase(p);
+                break;
+            case OscType::MachineCordes:
+                machine.setPhase(p);
                 break;
             default:
                 break;

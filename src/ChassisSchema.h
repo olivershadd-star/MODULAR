@@ -134,8 +134,8 @@ inline constexpr std::array<ChassisFieldInfo, chassisFieldCount> chassisFields{{
     {"mod_wheel", "Molette de modulation (destination)", 0, 13, 1, 0, 1},
     // 1.16.0. osc_layout et sub_shape partent ici sur les valeurs d'avant (anciens projets, tests du moteur) ;
     // un nouveau projet prend newProjectValue (nouveau melange, sous-oscillateur sinus).
-    {"oa_type", "Oscillateur A type", 0, 7, 1, 0, 1},
-    {"ob_type", "Oscillateur B type", 0, 7, 1, 0, 1},
+    {"oa_type", "Oscillateur A type", 0, 14, 1, 0, 1},
+    {"ob_type", "Oscillateur B type", 0, 14, 1, 0, 1},
     {"oa_start", "Oscillateur A depart (fixe, libre, hasard)", 0, 2, 1, 0, 1},
     {"ob_start", "Oscillateur B depart (fixe, libre, hasard)", 0, 2, 1, 0, 1},
     {"oa_track", "Oscillateur A suit le clavier", 0, 1, 1, 1, 1},

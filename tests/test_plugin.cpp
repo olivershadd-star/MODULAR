@@ -330,10 +330,14 @@ void checkV17ParameterIndices(ModularProcessor& p) {
     // 1.16.0 : chassis des oscillateurs a types, puis les 16 reglages de chaque type pour A puis pour B.
     for (size_t i = size_t(anks::oa_type); i < anks::chassisFieldCount; ++i)
         expect(anks::chassisFields[i].id);
-    for (int slot = 0; slot < 2; ++slot)
-        for (int t = 1; t < anks::oscTypeCount; ++t)
-            for (int k = 0; k < anks::oscKnobCount; ++k)
-                expect(ModularProcessor::oscKnobId(slot, anks::OscType(t), k));
+    // 1.16.1 : les types de la passe 2 viennent apres tous ceux de la 1.16.0.
+    const std::pair<int, int> passes[] = {{1, anks::oscFirstPass2},
+                                          {anks::oscFirstPass2, anks::oscTypeCount}};
+    for (auto [first, last] : passes)
+        for (int slot = 0; slot < 2; ++slot)
+            for (int t = first; t < last; ++t)
+                for (int k = 0; k < anks::oscKnobCount; ++k)
+                    expect(ModularProcessor::oscKnobId(slot, anks::OscType(t), k));
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";

@@ -1,4 +1,4 @@
-# Modular 1.16.0 — Mode d'emploi
+# Modular 1.16.1 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -288,7 +288,7 @@ qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
 
 
-## Oscillateurs riches (1.16.0)
+## Oscillateurs riches (1.16.0 et 1.16.1)
 
 **Le principe.** On construit d'abord une oscillation riche, puis on la deforme dans
 le rack. Les deux emplacements d'oscillateur du chassis (A et B) choisissent chacun
@@ -324,6 +324,40 @@ Controle ne prennent jamais la ligne Type.
   reduction de bits et de frequence, marches, arpege facon chiptune.
 - **Excitation** : le marteau du Double corps. A chaque note : clic, impulsion, coup de
   bruit, coup de FM, balayage de hauteur ou claques facon clap ; tenue de bruit en option.
+
+**Les 7 types moyens et lourds (1.16.1).** Ils demandent un peu plus au processeur ;
+le menu des types l'indique.
+
+- **Super** : jusqu'a 7 voix desaccordees (scie, carre ou sinus). Ecart et courbe de
+  l'ecart (voix serrees au centre ou reparties), niveau du centre et des cotes, derive
+  des voix, phases au hasard, mouvement de l'ecart, octave une voix sur deux, brillance,
+  saturation, et **essaim** : les voix apparaissent et disparaissent au hasard (densite,
+  duree des grains).
+- **Replieur** : triangle a pente, sinus ou scie plie sur lui-meme (facon Buchla 259),
+  symetrie, decalage, puis un faconneur (tanh, doux asymetrique, dur, sinus, plis
+  multiples, redresseur, bits). Enveloppe et mouvement vers le repli. **Limite
+  automatique** : moins de repli dans les aigus pour rester propre ; **Grave protege** :
+  rend le fondamental ; suréchantillonnage x2.
+- **Distorsion de phase** : un cosinus lu avec une phase tordue, comme le Casio CZ : scie,
+  carre, impulsion, double sinus, scie-impulsion, et les 3 resonances (fenetre scie,
+  triangle, trapeze). Quantite, resonance, asymetrie, enveloppe vers les deux, un
+  triangle qui pousse la phase, unisson 1 a 4 voix.
+- **Additif** : jusqu'a 32 harmoniques sinus. Pente (doux ou brillant), paires /
+  impaires, une **bosse** qui renforce une zone et peut balayer, etirement (son de
+  cloche), trous (une harmonique sur 2, 3...), niveau du fondamental, phases alignees ou
+  dispersees, scintillement, octave dessous.
+- **Corde** : une corde pincee ou frottee. 8 excitations (bruit, clic, doux, frottement,
+  salves sinus / scie / carre, balayage), declin, raideur, position du pincement,
+  amortissement des aigus, frottement continu, **deuxieme corde** (niveau, desaccord,
+  declin) et couplage entre les deux, saturation dans la boucle, hauteur instable.
+- **Metal** : jusqu'a 8 resonances accordees selon un modele : cloche, gong, plaque,
+  tuyau, barre, felee, fer-blanc, enclume. Coup (clic, bruit, doux) et sa durete,
+  inharmonicite, etirement des rapports, **battements** (chaque resonance a une jumelle
+  un peu desaccordee), tenue, position de frappe, derive lente.
+- **Machine a cordes** : scies et carres en octaves 16', 8', 4', 2' ; le **Registre**
+  passe d'un melange doux a un melange brillant. Largeur du carre, **Paraphonie** (quinte,
+  octave, accords mineur ou majeur, quarte ajoutes a la note), **ensemble** facon Solina,
+  attaque douce, bruit d'archet, derive.
 
 **Page Base** (A sur l'ecran 1, B sur l'ecran 2) : octave, accord, accord fin, niveau,
 phase, **Depart** (fixe : l'onde repart a chaque note ; libre : elle continue ; au hasard),
