@@ -37,7 +37,11 @@ class SubOscillator {
 public:
     void reset(double start) { phase = start - std::floor(start); }
     void setIncrement(double value) { increment = std::clamp(value, 0., .45); }
+    // 1.16.0 : forme (0 sinus, 1 carre = forme d'avant, 2 impulsion etroite a 25 %).
+    void setShape(int value) { shape = std::clamp(value, 0, 2); }
     double next() {
+        if (shape != 1)
+            return nextShaped();
         double y = phase < .5 ? 1. : -1.;
         y += blep(phase);
         y -= blep(std::fmod(phase + .5, 1.));
@@ -48,6 +52,21 @@ public:
 
 private:
     double phase = 0, increment = 0;
+    int shape = 1;
+    double nextShaped() {
+        double y = 0;
+        if (shape == 0)
+            y = std::sin(6.283185307179586 * phase);
+        else {
+            y = phase < .25 ? 1. : -1.;
+            y += blep(phase);
+            y -= blep(std::fmod(phase + .75, 1.));
+            y += .5;
+        }
+        phase += increment;
+        phase -= std::floor(phase);
+        return y * .25;
+    }
     double blep(double t) const {
         if (increment <= 0)
             return 0;

@@ -45,4 +45,14 @@ inline juce::String decodeSample(const juce::MemoryBlock& bytes, std::unique_ptr
     result = std::move(s);
     return {};
 }
+// 1.16.0 : note d'origine ecrite dans un WAV (bloc smpl, MidiUnityNote), -1 si absente.
+inline int waveRootNote(const juce::MemoryBlock& bytes) {
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatReader> reader(
+        wav.createReaderFor(new juce::MemoryInputStream(bytes, false), true));
+    if (!reader || !reader->metadataValues.containsKey("MidiUnityNote"))
+        return -1;
+    const int note = reader->metadataValues.getValue("MidiUnityNote", "-1").getIntValue();
+    return note >= 0 && note <= 127 ? note : -1;
+}
 } // namespace anks

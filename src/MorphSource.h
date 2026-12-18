@@ -24,17 +24,19 @@ public:
         increment = hz / rate;
         target = std::clamp(morph, 0., 1.);
     }
-    double next() {
+    // 1.16.0 : pm = modulation de phase recue (en cycles), 0 = lecture d'avant, au point pres.
+    double next(double pm = 0) {
         position += slew * (target - position);
-        double y = table->read(phase, position, hz, rate) * .25;
+        const double read = phase + pm;
+        double y = table->read(read, position, hz, rate) * .25;
         // 1.14.0 : largeur d'impulsion. A 50 %, rien ne change : le carre de la table est exactement
         // scie(phase) - scie(phase + 0,5). Une autre largeur remplace ce carre par
         // scie(phase) - scie(phase + l).
         if (width != .5 && position > 2. / 3) {
             const double t = std::min(1., position * 3 - 2);
             const double pulse =
-                table->read(phase, 2. / 3, hz, rate) - table->read(phase + width, 2. / 3, hz, rate);
-            y += t * (pulse - table->read(phase, 1., hz, rate)) * .25;
+                table->read(read, 2. / 3, hz, rate) - table->read(read + width, 2. / 3, hz, rate);
+            y += t * (pulse - table->read(read, 1., hz, rate)) * .25;
         }
         phase += increment;
         wrapped = phase >= 1;
@@ -46,5 +48,10 @@ public:
     bool cycled() const { return wrapped; }
     void resetPhase() { phase = 0; }
     double frequency() const { return hz; }
+    // 1.16.0 : lecture de la phase pour la sync dosable des emplacements d'oscillateur.
+    double currentPhase() const { return phase; }
+    double step() const { return increment; }
+    void setPhase(double p) { phase = p - std::floor(p); }
+    double peek(double p) const { return table->read(p, position, hz, rate) * .25; }
 };
 } // namespace anks

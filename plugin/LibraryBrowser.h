@@ -9,6 +9,11 @@ public:
         juce::PropertiesFile file(modular_ui::zoomSettings());
         libraries = juce::StringArray::fromTokens(file.getValue("libraries"), "|", "");
         libraries.removeEmptyStrings();
+        // 1.16.0 : le dossier ANKS Labs / MODULAR (sources figees, oscillateurs, sources, Ma table) est
+        // toujours une bibliotheque.
+        const auto own = ModularProcessor::ankSFolder().getFullPathName();
+        if (!libraries.contains(own))
+            libraries.insert(0, own);
         juce::File last(file.getValue("libraryFolder"));
         if (last.isDirectory() && rootOf(last) >= 0)
             folder = last;
@@ -82,6 +87,8 @@ public:
         return folders;
     }
     static bool isSound(const juce::File& f) { return f.hasFileExtension("wav;aif;aiff"); }
-    static bool isPreset(const juce::File& f) { return f.hasFileExtension("anksres;ankschain;anksmod"); }
+    static bool isPreset(const juce::File& f) {
+        return f.hasFileExtension("anksres;ankschain;anksmod;anksosc;ankssrc");
+    }
 };
 } // namespace modular_screens

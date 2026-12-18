@@ -317,9 +317,9 @@ void checkV17ParameterIndices(ModularProcessor& p) {
         for (const auto& f : anks::lifeFields)
             expect(pre + f.id);
     }
-    // 1.14.0 : reglages du chassis (sources), en fin de liste.
-    for (const auto& f : anks::chassisFields)
-        expect(f.id);
+    // 1.14.0 : reglages du chassis (sources), en fin de liste (jusqu'aux reglages 1.15).
+    for (size_t i = 0; i < size_t(anks::oa_type); ++i)
+        expect(anks::chassisFields[i].id);
     // 1.15.2 : pistes de boucles 7 a 16, puis Play / Stop des 16 pistes.
     for (int i = 7; i <= 16; ++i) {
         expect("loop" + juce::String(i) + "_mute");
@@ -327,6 +327,13 @@ void checkV17ParameterIndices(ModularProcessor& p) {
     }
     for (int i = 1; i <= 16; ++i)
         expect("loop" + juce::String(i) + "_play");
+    // 1.16.0 : chassis des oscillateurs a types, puis les 16 reglages de chaque type pour A puis pour B.
+    for (size_t i = size_t(anks::oa_type); i < anks::chassisFieldCount; ++i)
+        expect(anks::chassisFields[i].id);
+    for (int slot = 0; slot < 2; ++slot)
+        for (int t = 1; t < anks::oscTypeCount; ++t)
+            for (int k = 0; k < anks::oscKnobCount; ++k)
+                expect(ModularProcessor::oscKnobId(slot, anks::OscType(t), k));
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
@@ -557,23 +564,23 @@ void checkScreenScroll() {
     for (auto id : {"output", "release", "lr_amount", "transpose"})
         check(findControl(*brand, id) && !findControl(*engine, id), "direct knob not under the logo");
     auto& screen = engine->screen;
-    screen.showPage(0);
+    // 1.16.0 : la page Melange (ecran 2) a le plus de lignes.
+    screen.showPage(2);
     // Un petit ecran (5 lignes) : les autres lignes se cachent et les fleches doivent les montrer.
     screen.setSize(400, 130);
     const int count = int(screen.visibleRows().size());
-    check(count > 5, "Oscillateur B page has hidden rows");
+    check(count > 5, "Melange page has hidden rows");
     for (int i = 0; i < count; ++i)
         screen.scrollBy(1);
     check(screen.currentRow() >= count - 5, "down arrow does not reach the last rows");
     screen.selectRow(count - 1);
-    check(screen.visibleRows()[size_t(screen.currentRow())].name ==
-              juce::CharPointer_UTF8("\xc3\x89paisseur"),
-          "last row of Oscillateur B not reachable");
+    check(screen.visibleRows()[size_t(screen.currentRow())].name == "Enregistrer la source",
+          "last row of Melange not reachable");
     for (int i = 0; i < count; ++i)
         screen.scrollBy(-1);
     check(screen.currentRow() <= 4, "up arrow does not come back");
     screen.selectRow(1);
-    check(screen.visibleRows()[1].name == "Forme", "first rows lost after scrolling");
+    check(screen.visibleRows()[1].name == "Couleur du bruit", "first rows lost after scrolling");
 }
 void checkChassisScreens() {
     auto root =
@@ -627,17 +634,21 @@ void checkChassisScreens() {
     root.deleteRecursively();
     // Oscillateurs : A sur l'ecran 1, B sur l'ecran 2 ; le bouton de retour rend l'ecran 1.
     engine->screen.showPage(0);
-    check(screen.isBorrowed() && screen.visibleRows()[1].paramId == "oa_octave",
+    check(screen.isBorrowed() && screen.visibleRows()[0].paramId == "oa_type" &&
+              screen.visibleRows()[1].paramId == "osc_morph",
           "oscillator A not on screen 1");
+    // 1.16.0 : page Base, A sur l'ecran 1.
+    engine->screen.showPage(1);
+    check(screen.isBorrowed() && screen.visibleRows()[0].paramId == "oa_octave", "base of A not on screen 1");
     // Controle 2 suit l'ecran 2 : sur la page Niveaux, ses potards sont Entree, Sortie, Polyphonie.
-    engine->screen.showPage(3);
+    engine->screen.showPage(4);
     check(!screen.isBorrowed(), "screen 1 kept after leaving the oscillators");
     auto* slot = dynamic_cast<RackSlot*>(findAny(*editor, "module_slot_0"));
     check(slot != nullptr, "slot missing");
     slot->followScreen();
     check(findControl(*slot, "input") && findControl(*slot, "output") && findControl(*slot, "polyphony"),
           "control module does not follow its screen");
-    engine->screen.showPage(2);
+    engine->screen.showPage(3);
     slot->followScreen();
     check(findControl(*slot, "env_decay") && findControl(*slot, "env_sustain"),
           "control module missed a page change");
@@ -1185,8 +1196,8 @@ void checkNewCatalog(ModularProcessor& p, ModularProcessor& q) {
         auto* engineCase = dynamic_cast<modular_screens::ScreenCase*>(findAny(*editor, "engine_case"));
         engineCase->screen.showPage(0);
         check(engineCase->screen.current().tab == "Oscill" && files->screen.isBorrowed() &&
-                  files->screen.current().rows[0].name == "Forme" &&
-                  files->screen.current().rows[0].paramId == "osc_morph",
+                  files->screen.current().rows[1].name == "Forme" &&
+                  files->screen.current().rows[1].paramId == "osc_morph",
               "morph command missing");
         engineCase->screen.showPage(3);
         check(!files->screen.isBorrowed(), "screen 1 not given back");
@@ -1672,8 +1683,154 @@ void checkBounce() {
     check(offsetFound, "two-bar bounce phase not persisted");
 }
 
+// 1.16.0 : oscillateurs a types (passe 1), page Base, Melange, Figer, presets d'oscillateur et de source,
+// anciens projets, deuxieme module Controle.
+float renderEnergy(ModularProcessor& p, int note = 57) {
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, note, 1.f), 0);
+    double energy = 0;
+    for (int b = 0; b < 8; ++b) {
+        audio.clear();
+        p.processBlock(audio, midi);
+        midi.clear();
+        energy += audio.getMagnitude(0, 0, 512);
+    }
+    p.processBlock(audio, midi);
+    juce::MidiBuffer off;
+    off.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+    p.processBlock(audio, off);
+    return float(energy);
+}
+std::vector<float> renderBlock(ModularProcessor& p) {
+    juce::AudioBuffer<float> audio(2, 4096);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 57, 1.f), 0);
+    p.processBlock(audio, midi);
+    juce::MidiBuffer off;
+    off.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+    juce::AudioBuffer<float> rest(2, 4096);
+    p.processBlock(rest, off);
+    return {audio.getReadPointer(0), audio.getReadPointer(0) + 4096};
+}
+void checkOscillatorTypes() {
+    // Nouveau projet : melange 1.16 et sous-oscillateur sinus ; types sur Historique.
+    auto p = std::make_unique<ModularProcessor>();
+    check(get(*p, "osc_layout") == 1 && get(*p, "sub_shape") == 0 && get(*p, "oa_type") == 0 &&
+              get(*p, "ob_type") == 0,
+          "new project does not start on the 1.16 oscillators");
+    // Ancien projet (sans les reglages 1.16) : melange d'avant, sous-oscillateur carre, sync a fond conservee.
+    set(*p, "osc_sync", 1);
+    juce::MemoryBlock data;
+    p->getStateInformation(data);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(data.getData(), int(data.getSize()));
+    for (auto* e = xml->getFirstChildElement(); e;) {
+        auto* next = e->getNextElement();
+        const auto id = e->getStringAttribute("id");
+        bool newer = id.startsWith("oa_an_") || id.startsWith("ob_an_") || id.startsWith("oa_wt_");
+        for (size_t i = size_t(anks::oa_type); i < anks::chassisFieldCount; ++i)
+            newer = newer || id == anks::chassisFields[i].id;
+        if (newer)
+            xml->removeChildElement(e, true);
+        e = next;
+    }
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary(*xml, old);
+    auto q = std::make_unique<ModularProcessor>();
+    q->setStateInformation(old.getData(), int(old.getSize()));
+    check(get(*q, "osc_layout") == 0 && get(*q, "sub_shape") == 1 && get(*q, "sync_amount") == 1,
+          "old project did not keep the 1.15 oscillator mix");
+    // Les reglages d'un type changent le son ; chaque type garde ses valeurs quand on change de type.
+    auto r = std::make_unique<ModularProcessor>();
+    set(*r, "source_mode", 1);
+    set(*r, "rack_on", 0);
+    set(*r, "oa_type", float(int(anks::OscType::Analogique)));
+    r->prepareToPlay(48000, 4096);
+    const auto first = renderBlock(*r);
+    set(*r, "oa_an_01", 0);
+    const auto second = renderBlock(*r);
+    double change = 0;
+    for (size_t i = 0; i < first.size(); ++i)
+        change = std::max(change, double(std::abs(first[i] - second[i])));
+    check(change > .01, "Analogique shape setting does nothing in the plug-in");
+    set(*r, "oa_type", float(int(anks::OscType::Fm)));
+    set(*r, "oa_type", float(int(anks::OscType::Analogique)));
+    check(get(*r, "oa_an_01") == 0, "type change lost the values of a type");
+    for (int t = 1; t < anks::oscTypeCount; ++t) {
+        set(*r, "oa_type", float(t));
+        check(renderEnergy(*r) > (t == int(anks::OscType::Excitation) ? .001f : .05f), "a type is silent");
+    }
+    // Ecran 2 : la page Oscill suit le type ; deux modules Controle 2 se partagent les 16 reglages.
+    set(*r, "ob_type", float(int(anks::OscType::TableOnde)));
+    r->setModuleType(0, Module::Control2);
+    r->setModuleType(1, Module::Control2);
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor(r->createEditor());
+        auto* engine = dynamic_cast<modular_screens::EngineCase*>(findAny(*editor, "engine_case"));
+        check(engine != nullptr, "engine screen missing");
+        engine->followTypes();
+        engine->screen.showPage(0);
+        check(engine->screen.visibleRows()[2].paramId == "ob_wt_01",
+              "Oscill page does not follow the type of B");
+        auto* one = dynamic_cast<RackSlot*>(findAny(*editor, "module_slot_0"));
+        auto* two = dynamic_cast<RackSlot*>(findAny(*editor, "module_slot_1"));
+        check(one && two, "control slots missing");
+        one->followScreen();
+        two->followScreen();
+        check(findControl(*one, "ob_wt_01") && findControl(*one, "ob_wt_08") &&
+                  !findControl(*one, "ob_wt_09"),
+              "first control module does not take settings 1-8");
+        check(findControl(*two, "ob_wt_09") && findControl(*two, "ob_wt_16") &&
+                  !findControl(*two, "ob_wt_01"),
+              "second control module does not take settings 9-16");
+        check(!findControl(*one, "ob_type"), "control module took the type choice");
+    }
+    // Presets : un oscillateur passe de B a A ; une source revient entiere.
+    set(*r, "ob_wt_02", .75f);
+    const auto osc = r->saveOscillator(1);
+    check(osc.existsAsFile() && r->loadOscillator(osc, 0), "oscillator preset save / load");
+    check(get(*r, "oa_type") == float(int(anks::OscType::TableOnde)) &&
+              std::abs(get(*r, "oa_wt_02") - .75f) < 1e-3f,
+          "oscillator preset did not land in A");
+    set(*r, "fm_amount", .4f);
+    const auto src = r->saveSource();
+    set(*r, "fm_amount", 0);
+    set(*r, "ob_type", 0);
+    check(src.existsAsFile() && r->loadSource(src) && std::abs(get(*r, "fm_amount") - .4f) < 1e-3f &&
+              get(*r, "ob_type") == float(int(anks::OscType::TableOnde)),
+          "source preset save / load");
+    // Figer : la note ecrite dans le WAV devient la racine au chargement ; boucle ; cycle dans Ma table.
+    set(*r, "oa_type", float(int(anks::OscType::Analogique)));
+    set(*r, "fz_note", 52);
+    set(*r, "fz_mode", 0);
+    r->freezeSource(true);
+    check(r->freezeMessage().startsWith("Fig") && get(*r, "source_mode") == 0 && get(*r, "root") == 52,
+          "frozen note did not load with its written root");
+    check(renderEnergy(*r, 52) > .05f, "frozen note is silent");
+    set(*r, "source_mode", 1);
+    set(*r, "fz_mode", 1);
+    set(*r, "fz_length", 1);
+    r->freezeSource(true);
+    check(get(*r, "loop") == 1 && get(*r, "root") == 52, "frozen loop did not load as a loop");
+    set(*r, "source_mode", 1);
+    set(*r, "fz_mode", 2);
+    r->freezeSource(true);
+    const auto table = ModularProcessor::ankSRoot().getChildFile("Mes tables").getChildFile("Ma table.wav");
+    check(table.existsAsFile() && get(*r, "oa_type") == float(int(anks::OscType::TableOnde)) &&
+              get(*r, "oa_wt_01") == 13,
+          "single cycle did not reach Ma table");
+    check(renderEnergy(*r) > .05f, "Ma table is silent");
+}
 int runTests() {
     juce::ScopedJuceInitialiser_GUI init;
+    // 1.16.0 : Figer, presets et Ma table ecrivent dans un dossier temporaire, pas dans les Documents.
+    const auto ankS =
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("modular-anks", "");
+#ifdef _WIN32
+    _putenv_s("ANKS_MODULAR_FOLDER", ankS.getFullPathName().toRawUTF8());
+#else
+    setenv("ANKS_MODULAR_FOLDER", ankS.getFullPathName().toRawUTF8(), 1);
+#endif
     auto p = std::make_unique<ModularProcessor>();
     checkV17ParameterIndices(*p);
     checkLifeModules();
@@ -1683,6 +1840,7 @@ int runTests() {
     checkKickModule();
     checkTenSlots();
     checkChassisScreens();
+    checkOscillatorTypes();
     check(get(*p, "source_stereo") == 1 && get(*p, "m1_dsp_v2") == 1 && get(*p, "m1_grain_mode") == 1 &&
               get(*p, "m8_dsp_v2") == 1 && get(*p, "m8_grain_mode") == 1,
           "fresh instrument lost modern defaults");
@@ -2144,6 +2302,12 @@ int runTests() {
             q->setModuleType(0, Module::Control1);
             q->setModuleType(1, Module::Control2);
         }
+        // 1.16.0 : apercu des oscillateurs a types (A Analogique, B Table d'onde).
+        if (std::getenv("ANKS_UI_OSC")) {
+            set(*q, "source_mode", 1);
+            set(*q, "oa_type", float(int(anks::OscType::Analogique)));
+            set(*q, "ob_type", float(int(anks::OscType::TableOnde)));
+        }
         for (int i = 0; i < 8; ++i) {
             auto m = q->macroInfo(i).settings;
             m.module = i;
@@ -2151,6 +2315,10 @@ int runTests() {
             q->setMacro(i, m);
         }
         std::unique_ptr<juce::AudioProcessorEditor> editor(q->createEditor());
+        if (std::getenv("ANKS_UI_OSC")) {
+            set(*q, "oa_type", 0);
+            set(*q, "ob_type", 0);
+        }
         editor->setSize(std::getenv("ANKS_UI_MINIMUM") ? 960 : modular_ui::designWidth,
                         std::getenv("ANKS_UI_MINIMUM") ? 600 : modular_ui::designHeight);
         editor->setVisible(true);

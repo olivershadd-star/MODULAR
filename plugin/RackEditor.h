@@ -673,6 +673,17 @@ private:
     juce::Slider browse;
     juce::TextButton openButton, upButton;
     juce::String prefix() const { return "m" + juce::String(identity + 1) + "_"; }
+    // Rang de ce module parmi les modules Controle du meme ecran, dans l'ordre de la chaine (0 = premier).
+    int controlRank() const {
+        int rank = 0;
+        for (int id : processor.rackChain()) {
+            if (id == identity)
+                return rank;
+            if (processor.moduleType(id) == lastType)
+                ++rank;
+        }
+        return 0;
+    }
     modular_screens::ScreenDisplay* controlScreen() const {
         return lastType == Module::Control1   ? screens[0]
                : lastType == Module::Control2 ? screens[1]
@@ -697,9 +708,19 @@ private:
                                                                "coute")}};
             return true;
         }
-        for (const auto& row : screen->visibleRows())
-            if (row.paramId.isNotEmpty() && !row.toggle && fields.size() < 8)
+        // 1.16.0 : un deuxieme module Controle du meme ecran prend les reglages suivants (9 a 16), et ainsi
+        // de suite, dans l'ordre de la chaine.
+        int skip = 8 * controlRank();
+        for (const auto& row : screen->visibleRows()) {
+            if (row.paramId.isEmpty() || row.toggle || !row.knob)
+                continue;
+            if (skip > 0) {
+                --skip;
+                continue;
+            }
+            if (fields.size() < 8)
                 fields.emplace_back(row.paramId, row.name);
+        }
         return true;
     }
     void setupControlButtons() {

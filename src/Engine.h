@@ -13,6 +13,7 @@
 #include "DriftDsp.h"
 #include "ChassisSchema.h"
 #include "ChassisSource.h"
+#include "OscillatorSlot.h"
 namespace anks {
 constexpr double pi = 3.14159265358979323846;
 inline double midiHz(double n) {
@@ -55,6 +56,14 @@ struct Parameters {
     bool noSource = false;
     // 1.14.0 : sources du chassis (oscillateur B, bruit, sous-oscillateur, wave, enveloppe complete).
     std::array<double, chassisFieldCount> chassis = chassisDefaults();
+    // 1.16.0 : les 16 reglages du type choisi pour A (0) et B (1), et la table de l'utilisateur (Ma table).
+    std::array<OscValues, 2> oscKnobs{};
+    const osc::WaveBank* userTable = nullptr;
+    // Choisit le type d'un emplacement (0 = A, 1 = B) avec les reglages de depart de ce type.
+    void setOscType(int slot, OscType t) {
+        chassis[size_t(slot == 0 ? oa_type : ob_type)] = double(int(t));
+        oscKnobs[size_t(slot)] = oscDefaults(t);
+    }
 };
 // Orders refer to real signal flow: filter, saturation, double resonator.
 inline constexpr std::array<std::array<int, 3>, 6> routes{
@@ -163,6 +172,8 @@ struct Voice {
         fm.prepare(sr);
         morphSource.prepare(sr);
         oscB.prepare(sr);
+        slotA.prepare(sr);
+        slotB.prepare(sr);
         slew = 1 - std::exp(-1 / (rate * 0.01));
         for (auto& r : bodies)
             r.prepare(sr);
@@ -213,6 +224,7 @@ struct Voice {
                 external->start(note, velocity, bend + shift, p.tonePreset, p.rack.bpm);
         }
         startGlide(p);
+        newPath = oscNewPath(p);
         const double hz = midiHz(pitchNow());
         const double startPhase = driftActive ? driftStartPhase(life, drift) : 0;
         const double phaseA = startPhase + randomPhase(p, 1), phaseB = startPhase + randomPhase(p, 2);
@@ -259,6 +271,8 @@ struct Voice {
             sourceCents.fill(0);
         const bool shifted = transposeOf(p) + sourceCents[0] / 100 != shift;
         shift = transposeOf(p) + sourceCents[0] / 100;
+        if (p.morphSource)
+            switchPath(p);
         if (p.morphSource)
             configureOscillators(p);
         bool dirty = !(params.body[0] == p.body[0]) || !(params.body[1] == p.body[1]) ||
@@ -487,6 +501,7 @@ private:
         gainB = levelOf(c[ob_level]);
         gainSub = levelOf(c[sub_level]);
         gainNoise = levelOf(c[noise_level]);
+        mixTargets(c, changedRate);
         sustainLevel = std::clamp(c[env_sustain], 0., 1.);
         decayFactor = std::exp(std::log(0.001) / (rate * std::max(0.001, c[env_decay]) * envScale[1]));
         if (changedRate || params.cutoff != cachedCutoff)
@@ -584,9 +599,15 @@ private:
         sub.reset(p.oscPhase + phaseA);
         noise.reset(uint32_t(note + 1) * 2654435761u + uint32_t(serial));
         configureOscillators(p, false);
+        if (newPath)
+            startSlots(p, p.oscPhase + phaseA, c[ob_phase] + phaseB);
     }
     // Oscillateur A (reglages historiques + 1.14.0), oscillateur B, sous-oscillateur.
     void configureOscillators(const Parameters& p, bool withA = true) {
+        if (newPath) {
+            configureSlots(p);
+            return;
+        }
         const auto& c = p.chassis;
         const double base = pitchNow();
         if (withA)
@@ -603,6 +624,8 @@ private:
     }
     // Melange des sources du chassis. Avec les reglages de depart, seul l'oscillateur A sonne, comme avant.
     double chassisOscillators() {
+        if (newPath)
+            return slotOscillators();
         const auto& c = params.chassis;
         double y = morphSource.next();
         if (gainA != 1)
@@ -612,6 +635,133 @@ private:
                 oscB.resetPhase();
             y += gainB * oscB.next();
         }
+        if (gainSub > 0)
+            y += gainSub * sub.next();
+        if (gainNoise > 0)
+            y += gainNoise * .25 * noise.next(c[noise_color]);
+        return y;
+    }
+    // 1.16.0 : le melange des oscillateurs d'avant (1.14 / 1.15) est garde tel quel tant qu'un ancien projet
+    // n'utilise aucun reglage nouveau ; sinon les emplacements a types prennent le relais.
+    static bool oscNewPath(const Parameters& p) {
+        if (!p.morphSource)
+            return false;
+        const auto& c = p.chassis;
+        const double oldSync = c[osc_sync] > .5 ? 1. : 0.;
+        const bool legacy = c[osc_layout] < .5 && c[oa_type] < .5 && c[ob_type] < .5 &&
+                            (c[sync_amount] == oldSync || c[sync_amount] == 0) && c[fm_amount] <= 0 &&
+                            c[ring_level] <= offDb && c[pm_amount] == 0 && c[b_lfo] < .5 &&
+                            c[glide_target] < .5 && c[sub_shape] > .5 && c[sub_shape] < 1.5 &&
+                            c[sub_octave] < .5 && c[sub_follow] < .5 && c[oa_start] < .5 &&
+                            c[ob_start] < .5 && c[oa_track] > .5 && c[ob_track] > .5;
+        return !legacy;
+    }
+    // Passage d'un melange a l'autre pendant une note : les emplacements repartent de la phase courante.
+    void switchPath(const Parameters& p) {
+        const bool next = oscNewPath(p);
+        if (next == newPath)
+            return;
+        newPath = next;
+        if (newPath)
+            startSlots(p, morphSource.currentPhase(), oscB.currentPhase());
+    }
+    // Depart de la note pour un emplacement : fixe (phase reglee), libre (phase gardee), au hasard.
+    osc::OscStart slotStart(double mode, double phase, int key) const {
+        osc::OscStart s;
+        const int m = int(mode + .5);
+        s.keepPhase = m == 1;
+        s.phase =
+            m == 2 ? osc::wrap(double(serial) * .6180339887 + double(note) * .1234 + key * .377) : phase;
+        s.seed = uint32_t(note + 1) * 747796405u + uint32_t(serial) * 2891336453u + uint32_t(key);
+        s.velocity = velocity;
+        s.note = double(note);
+        return s;
+    }
+    void startSlots(const Parameters& p, double phaseA, double phaseB) {
+        const auto& c = p.chassis;
+        configureSlots(p);
+        slotA.start(slotStart(c[oa_start], phaseA, 1));
+        slotB.start(slotStart(c[ob_start], phaseB, 2));
+        menvLevel = 0;
+        menvRising = true;
+        lastB = 0;
+    }
+    // Hauteur, type et reglages des deux emplacements ; sous-oscillateur sur A ou B, une ou deux octaves dessous.
+    void configureSlots(const Parameters& p) {
+        const auto& c = p.chassis;
+        const double base = pitchNow();
+        const int glideOn = int(c[glide_target] + .5);
+        const double pitchA = glideOn == 2 ? base - glideSemis : base;
+        const double pitchB = glideOn == 1 ? base - glideSemis : base;
+        const double noteA = c[oa_track] > .5 ? pitchA : 60 + shift;
+        const double noteB = c[ob_track] > .5 ? pitchB : 60 + shift;
+        const bool thick = c[osc_layout] < .5 || (levelOf(c[ob_level]) > 0 && c[b_lfo] < .5);
+        const double half = thick ? c[osc_thick] / 200 : 0;
+        const double semisA = noteA + p.oscTune + 12 * c[oa_octave] + c[oa_fine] / 100 - half;
+        const double ownB = (sourceCents[1] - sourceCents[0]) / 100;
+        const double semisB = noteB + 12 * c[ob_octave] + c[ob_tune] + c[ob_fine] / 100 + half + ownB;
+        const double hzA = midiHz(semisA);
+        const double hzB = c[b_lfo] > .5 ? c[b_lfo_rate] : midiHz(semisB);
+        slotA.setUserTable(p.userTable);
+        slotB.setUserTable(p.userTable);
+        slotA.configure(oscTypeOf(c[oa_type]), p.oscKnobs[0], hzA, p.oscMorph, c[oa_width] / 100);
+        slotB.configure(oscTypeOf(c[ob_type]), p.oscKnobs[1], hzB, c[ob_morph], c[ob_width] / 100);
+        const double ownSub =
+            sourceCents[2] == sourceCents[0] ? 1. : std::exp2((sourceCents[2] - sourceCents[0]) / 1200);
+        const double subHz = (c[sub_follow] > .5 && c[b_lfo] < .5 ? hzB : hzA) * ownSub;
+        sub.setShape(int(c[sub_shape] + .5));
+        sub.setIncrement(subHz / (c[sub_octave] > .5 ? 4 : 2) / rate);
+    }
+    // Reglages de la page Melange qui ne changent pas a chaque echantillon.
+    void mixTargets(const std::array<double, chassisFieldCount>& c, bool changedRate) {
+        gainRing = levelOf(c[ring_level]);
+        bLfo = c[b_lfo] > .5;
+        polyDest = int(c[pm_dest] + .5);
+        polyFromB = c[pm_source] > .5;
+        bAudible = gainB > 0 && !bLfo;
+        bNeeded = bAudible || c[fm_amount] > 0 || gainRing > 0 || (polyFromB && c[pm_amount] != 0) ||
+                  c[sync_amount] > 0;
+        if (changedRate || c[menv_attack] != cachedMenvAttack || c[menv_decay] != cachedMenvDecay) {
+            menvAttackStep = c[menv_attack] <= 0 ? 1 : 1 / (rate * c[menv_attack]);
+            menvDecayFactor = std::exp(std::log(.001) / (rate * std::max(.005, c[menv_decay])));
+            cachedMenvAttack = c[menv_attack];
+            cachedMenvDecay = c[menv_decay];
+        }
+    }
+    double stepModEnvelope() {
+        if (menvRising) {
+            menvLevel = std::min(1., menvLevel + menvAttackStep);
+            menvRising = menvLevel < 1;
+        } else
+            menvLevel *= menvDecayFactor;
+        return menvLevel;
+    }
+    // Melange des emplacements (1.16.0) : FM de B vers A, sync dosable, anneau, Poly Mod, B en mode lent.
+    double slotOscillators() {
+        const auto& c = params.chassis;
+        osc::OscIn inA, inB;
+        inA.env = inB.env = stepModEnvelope();
+        if (c[pm_amount] != 0) {
+            const double v = c[pm_amount] * (polyFromB ? std::clamp(lastB * 4, -1., 1.) : inA.env);
+            if (polyDest == 0)
+                inA.pitchRatio = std::exp2(2 * v);
+            else if (polyDest == 1)
+                inA.shapeMod = v;
+            else
+                inA.widthMod = v;
+        }
+        if (c[fm_amount] > 0)
+            inA.pm = c[fm_amount] * 8 * std::clamp(lastB * 4, -1.5, 1.5) / osc::tau;
+        const double a = slotA.next(inA);
+        double b = 0;
+        if (bNeeded)
+            b = slotB.nextSynced(inB, slotA.wrapped(), slotA.wrapTime(), c[sync_amount]);
+        lastB = b;
+        double y = gainA * a;
+        if (bAudible)
+            y += gainB * b;
+        if (gainRing > 0)
+            y += gainRing * a * b * 4;
         if (gainSub > 0)
             y += gainSub * sub.next();
         if (gainNoise > 0)
@@ -731,6 +881,13 @@ private:
     bool legacyPending = false;
     double legacyNote = 60, oscIncrement = 0;
     MorphSource morphSource, oscB;
+    // 1.16.0 : emplacements a types et page Melange.
+    OscillatorSlot slotA, slotB;
+    bool newPath = false, bLfo = false, polyFromB = false, bAudible = false, bNeeded = false,
+         menvRising = false;
+    int polyDest = 0;
+    double gainRing = 0, lastB = 0, menvLevel = 0, menvAttackStep = 1, menvDecayFactor = .999;
+    double cachedMenvAttack = -1, cachedMenvDecay = -1;
     SubOscillator sub;
     ChassisNoise noise;
     double glideSemis = 0, glideFactor = 0, gainA = 1, gainB = 0, gainSub = 0, gainNoise = 0,

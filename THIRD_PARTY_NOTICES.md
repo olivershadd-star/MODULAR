@@ -64,3 +64,21 @@ la vitesse, wow et flutter, souffle, grave réinjecté intact).
 Références : https://github.com/surge-synthesizer/surge et
 https://github.com/jatinchowdhury18/AnalogTapeModel .
 Ces auteurs n'ont pas validé ces adaptations indépendantes.
+
+## Oscillateurs a types — Modular 1.16.0
+
+Les types d'oscillateur (src/osc/, src/OscillatorSlot.h) sont des implementations
+natives de Modular. Reprises et adaptations :
+
+- Emilie Gillet / Mutable Instruments, Plaits et stmlib, licence MIT
+  (third_party/plaits/LICENSE) : fonctions de correction des sauts (polyblep.h,
+  ThisBlep / NextBlep et versions integrees), principe de l'oscillateur a forme
+  variable (triangle > scie > carre, largeur sur toute la course, sync corrigee),
+  oscillateur VOSIM. Reecrits en double precision, sans copie des moteurs.
+- Aniki Shad / ANKS Labs, RMC7 (AGPL, deja cite plus haut) : formules des douze
+  tables d'onde (third_party/rmc/DSP/Wavetables.cpp), bruit (rose, brun, crepitement,
+  metal), rapports FM, excitations. Recalcules en double precision.
+- Surge XT (GPL 3, deja cite plus haut) : idees de l'oscillateur Alias (repli, masque
+  de bits, seuil) et des excitations de l'oscillateur String, reecrites sans copie.
+
+Ces auteurs n'ont pas valide ces adaptations.

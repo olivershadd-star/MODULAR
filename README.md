@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.15.2
+# ANKS LABS / MODULAR 1.16.0
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,18 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.16.0 : oscillateurs riches
+
+On construit d'abord une oscillation riche, puis on la déforme dans le rack. Les anciens projets sonnent exactement pareil.
+
+- **A et B choisissent chacun leur type** (écran 2, page Oscill, ligne Type) : Historique (l'oscillateur d'avant), Analogique, Table d'onde, FM, Formant, Bruit, Numérique sale, Excitation. Chaque type a **16 réglages** et garde ses valeurs quand on change de type.
+- **Deux modules Contrôle sous le même écran** : le premier prend les réglages 1 à 8, le deuxième les réglages 9 à 16.
+- **Page Base** : octave, accord, niveau, phase, départ (fixe, libre, au hasard), suit le clavier, enregistrer l'oscillateur.
+- **Page Mélange** : sync B sur A dosable et sans grésillement, FM de B vers A, anneau A × B, Poly Mod (enveloppe ou B vers la hauteur, la forme ou la largeur de A), B en mode lent, sous-oscillateur sinus / carré / impulsion à −1 ou −2 octaves sous A ou B, enregistrer la source.
+- **Page Figer** : la source seule devient un WAV avec sa note écrite dedans (note, boucle ou cycle unique). Le cycle unique s'ajoute à **Ma table**, une table d'onde faite de tes propres oscillations.
+- **Presets d'oscillateur (.anksosc) et de source (.ankssrc)** dans la bibliothèque « ANKS Labs / MODULAR » (dans tes Documents).
+- Les 7 types moyens et lourds (Super, Replieur, Distorsion de phase, Additif, Corde, Métal, Machine à cordes) arrivent en 1.16.1.
 
 ## Nouveau dans 1.15.2 : la fenêtre remplit l'écran, 16 boucles, macros dessinées
 

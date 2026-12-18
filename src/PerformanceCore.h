@@ -158,7 +158,8 @@ inline int index(const RackField* f) {
 inline constexpr int engineTarget = int(rackSlotCount);
 inline bool engineField(int field) {
     return field >= 0 && field < int(chassisFieldCount) && field != preview_level && field != preview_on &&
-           field != mod_wheel;
+           field != mod_wheel && field != osc_layout && field != fz_mode && field != fz_note &&
+           field != fz_length;
 }
 inline double chassisValue(const ChassisFieldInfo& f, double normalized) {
     double v = f.min + (f.max - f.min) * std::pow(std::clamp(normalized, 0., 1.), 1. / f.skew);

@@ -60,7 +60,10 @@ Ne livrer une version que lorsque tous les tests passent.
 | `TapeDsp.h` | BANDE : saturation douce, pertes d'aigus, wow et flutter, souffle, grave intact, usure |
 | `KickDsp.h` | KICK : corps de kick à chaque note (chute de hauteur, longueur, clic), la source se pose dessus |
 | `ChassisSchema.h` | Réglages du châssis (1.14.0) : oscillateur B, bruit, sous-oscillateur, wave, enveloppe, pré-écoute ; 1.15.0 : page Vie, transposition, plage du bend, molette de modulation |
-| `ChassisSource.h` | Bruit (blanc → rose) et sous-oscillateur du châssis |
+| `ChassisSource.h` | Bruit (blanc → rose) et sous-oscillateur du châssis (1.16.0 : sinus, carré, impulsion) |
+| `OscTypes.h`, `OscSchema.h` | 1.16.0 : types d'oscillateur (`OscType::…`, ajout **à la fin** seulement), leurs 16 réglages (noms, plages, unités) |
+| `OscillatorSlot.h` | 1.16.0 : un emplacement d'oscillateur (A ou B) : fait sonner le type choisi, sync dosable corrigée ; Historique = `MorphSource` sans changement |
+| `osc/` | 1.16.0 : un fichier par type (`OscAnalog.h`, `OscWavetable.h` + `OscTables.h`, `OscFm.h`, `OscFormant.h`, `OscNoise.h`, `OscDirty.h`, `OscExcite.h`) et pièces communes (`OscCommon.h`, `OscEngine.h`) |
 | `PitchDetect.h` | Détection de la note d'un WAV (racine), hors du calcul du son |
 | `FxRackDsp.h`, `AirwindowsDsp.h` | Rack d'effets Airwindows (`AirwindowsDsp.h` est généré : ne pas modifier à la main) |
 | `ModulationTargets.h` | Cibles de modulation de chaque module |
@@ -83,8 +86,9 @@ Ne livrer une version que lorsque tous les tests passent.
 | `ToneSource.h` | Source TONE (RMC7) |
 | `WindowLayout.h` | Taille de la fenêtre, taille de l'interface (100 / 125 / 150 %) retenue |
 | `MainScreens.h` | Écrans du bandeau (onglets, lignes qui défilent, pages qui s'étendent sur l'autre écran, ◀ OK ▶), petits boutons directs, noms des modules |
-| `TopCases.h` | Les 4 cases du bandeau : logo et processeur, écran 1 (wave), écran 2 (moteur), Voix & Master |
+| `TopCases.h` | Les 4 cases du bandeau : logo et processeur, écran 1 (wave), écran 2 (moteur : Oscill, Base, Mélange, Envel., Niveaux, Hauteur, Vie, Figer), Voix & Master |
 | `LibraryBrowser.h` | Bibliothèque de l'écran 1 : dossiers de l'utilisateur, arborescence, liste retenue |
+| `FreezeIO.h` | 1.16.0 : Figer (source seule en WAV avec sa note), Ma table, presets d'oscillateur (.anksosc) et de source (.ankssrc), dossier Documents / ANKS Labs / MODULAR |
 
 ### Tests
 

@@ -63,6 +63,21 @@ public:
     juce::String loadSample(const juce::File&);
     void detectRoot();
     juce::String sampleLabel();
+    // 1.16.0 : oscillateurs a types. Reglage n (0..15) du type t de l'emplacement 0 (A) ou 1 (B).
+    static juce::String oscKnobId(int slot, anks::OscType type, int knob);
+    // Dossier ANKS Labs / MODULAR des documents (sous-dossier cree au besoin) ; ankSRoot ne cree rien.
+    static juce::File ankSFolder(const juce::String& sub = {});
+    static juce::File ankSRoot();
+    // Figer : calcule la source seule hors temps reel et l'enregistre en WAV ; load = la recharger aussitot.
+    juce::String freezeSource(bool load);
+    juce::String freezeMessage() const { return lastFreeze; }
+    // Presets d'un oscillateur (.anksosc) et de toute la source (.ankssrc), dans la bibliotheque.
+    juce::File saveOscillator(int slot);
+    bool loadOscillator(const juce::File&, int slot);
+    juce::File saveSource();
+    bool loadSource(const juce::File&);
+    // Ma table : relue au demarrage et apres chaque cycle fige.
+    void reloadUserTable();
 
     struct MacroInfo {
         anks::performance::Macro settings;
@@ -174,6 +189,20 @@ private:
     mutable std::atomic<int> chainLegacy{-1};
     void syncChain() const;
     std::array<std::atomic<float>*, anks::chassisFieldCount> chassisPointers{};
+    // 1.16.0 : reglages des types d'oscillateur [emplacement][type][reglage] ; Historique n'en a pas.
+    std::array<std::array<std::array<std::atomic<float>*, anks::oscKnobCount>, anks::oscTypeCount>, 2>
+        oscPointers{};
+    // Ma table : la table publiee pour le calcul du son ; les 4 dernieres restent en memoire le temps que le
+    // calcul du son lache l'ancienne (meme principe que la pre-ecoute).
+    std::array<std::unique_ptr<anks::osc::WaveBank>, 4> userTableKeep;
+    std::atomic<const anks::osc::WaveBank*> userTable{nullptr};
+    juce::String lastFreeze{juce::CharPointer_UTF8("Pr\xc3\xaat : r\xc3\xa9gler l'oscillateur, puis Figer")};
+    void putParameter(const juce::String& id, float v);
+    void fillSourceParameters(anks::Parameters&) const;
+    juce::ValueTree oscillatorTree(int slot) const;
+    void applyOscillatorTree(const juce::ValueTree&, int slot);
+    bool writeWave(const juce::File&, const std::vector<float>&, int root, int loopEnd) const;
+    juce::String appendCycle(const std::vector<float>& cycle);
     struct PreviewBuffer {
         std::vector<float> left, right;
         double rate = 48000;

@@ -6,7 +6,7 @@
 namespace modular_screens {
 inline const juce::Colour screenBack{0xff14100a}, screenEdge{0xff3a2c14}, amber{0xffffb347},
     amberLight{0xffffd08a}, panelBack{0xff17161a}, panelEdge{0xff3d3036}, red{0xffe33d49};
-inline constexpr const char* version = "1.15.2";
+inline constexpr const char* version = "1.16.0";
 inline juce::Font monoFont(float size) {
     return juce::Font{juce::FontOptions{juce::Font::getDefaultMonospacedFontName(), size, juce::Font::plain}};
 }
@@ -86,6 +86,8 @@ struct Row {
     juce::String paramId;
     bool toggle = false;
     std::function<void()> select;
+    // 1.16.0 : false = ligne que les modules Controle ne prennent pas (choix du type d'oscillateur).
+    bool knob = true;
 };
 // Une page. 1.14.0 : « lent » = lignes affichees sur l'autre ecran (la page s'etend sur deux ecrans) ;
 // « list » = liste a parcourir (molette : ligne suivante, double-clic : ouvrir / charger).

@@ -1,4 +1,4 @@
-# Modular 1.15.2 — Mode d'emploi
+# Modular 1.16.0 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
@@ -287,6 +287,78 @@ ne remplace ni l'accompagnement ni les macros. Apres le chargement d'une recette
 qui remplace les types, verifier les destinations encore affectees. Les anciens
 projets s'ouvrent avec accompagnement vide et macros non affectees.
 
+
+## Oscillateurs riches (1.16.0)
+
+**Le principe.** On construit d'abord une oscillation riche, puis on la deforme dans
+le rack. Les deux emplacements d'oscillateur du chassis (A et B) choisissent chacun
+leur type. Chaque type a ses 16 reglages ; chaque type garde ses valeurs quand on
+change de type et qu'on revient.
+
+**Ecran 2, page Oscill** (A sur l'ecran 1, B sur l'ecran 2) : la ligne **Type**, puis
+les 16 reglages du type. Un module **Controle 1** sous l'ecran 1 prend les reglages
+1 a 8 de A ; un deuxieme module Controle 1 plus loin dans la chaine prend les
+reglages 9 a 16. Meme chose pour B avec deux modules **Controle 2**. Les modules
+Controle ne prennent jamais la ligne Type.
+
+**Les 8 types (passe 1).**
+
+- **Historique** : l'oscillateur d'avant (4 formes en balayage, largeur). Les anciens
+  projets s'ouvrent sur ce type et sonnent exactement pareil.
+- **Analogique** : triangle > scie > carre en continu ; la largeur agit sur toute la
+  course (triangle penche, scie pliee, impulsion). PWM (vitesse, quantite, sinus ou
+  hasard doux), repli, asymetrie, brillance, saturation, unisson 1 a 4 voix, enveloppe
+  vers forme et largeur, instabilite (petits defauts propres a chaque note), derive de forme.
+- **Table d'onde** : 13 tables calculees (Classique, Scie > carre, Impulsion, Sync, Repli,
+  Formant, Growl, Metal, Digital, Creux, Crush, Reso, Bruit) et **Ma table**. Position,
+  mouvement (triangle, hasard, un passage), enveloppe vers position, lecture lissee ou en
+  escalier, inclinaisons, formant, saturation, repli, brillance, unisson.
+- **FM** : une porteuse et deux modulateurs (24 rapports), trois branchements, retour,
+  frequence fixe, enveloppe propre a l'intensite, velocite et suivi du clavier.
+- **Formant** : formant simple, VOSIM (deux formants) ou voyelles (a, e, i, o, u) ;
+  mouvement et enveloppe vers la voyelle, souffle, unisson.
+- **Bruit** : blanc, rose, brun, crepitement, metal (6 carres facon cymbale 808 qui
+  suivent la note) ; filtre (centre, largeur, resonance, suivi de la note), horloge
+  (bruit echantillonne), correlation, coupe-bas, coupe-haut.
+- **Numerique sale** : formes volontairement non lissees, repli, masque de bits, seuil,
+  reduction de bits et de frequence, marches, arpege facon chiptune.
+- **Excitation** : le marteau du Double corps. A chaque note : clic, impulsion, coup de
+  bruit, coup de FM, balayage de hauteur ou claques facon clap ; tenue de bruit en option.
+
+**Page Base** (A sur l'ecran 1, B sur l'ecran 2) : octave, accord, accord fin, niveau,
+phase, **Depart** (fixe : l'onde repart a chaque note ; libre : elle continue ; au hasard),
+**Suit le clavier** (eteint : hauteur fixe sur Do 3) et **Enregistrer l'oscillateur**.
+
+**Page Melange** : bruit, sous-oscillateur (sinus, carre ou impulsion, une ou deux
+octaves sous A ou sous B), **Sync B sur A** dosable de 0 a 100 % (corrigee : plus de
+gresillement aigu), **FM de B vers A**, **Anneau A x B**, **Poly Mod** (l'enveloppe de
+modulation ou l'oscillateur B agit sur la hauteur, la forme ou la largeur de A),
+enveloppe de modulation (attaque, declin), **B en mode lent** (B devient un modulateur
+lent propre a chaque note et ne s'entend plus), epaisseur, glisse (sur A et B, A ou B),
+niveaux, **Enregistrer la source**.
+
+**Page Figer.** Elle calcule la source seule (sans le rack), hors temps reel, et
+l'enregistre en WAV dans la bibliotheque « ANKS Labs / MODULAR / Sources figees ».
+La note jouee est ecrite dans le fichier : au chargement, la racine est juste.
+
+- **Note** : une note avec sa queue.
+- **Boucle** : un nombre entier de cycles, raccord fondu, rechargee en boucle.
+- **Cycle unique** : un cycle de 2048 points, ajoute a **Ma table** (16 cycles au plus).
+  « Figer et charger » met alors A sur Table d'onde / Ma table.
+
+« Figer et charger » recharge aussitot la wave : les oscillateurs s'arretent, le
+processeur est libre pour le rack.
+
+**Presets.** Un oscillateur (.anksosc, dossier Oscillateurs) se charge dans A ou dans
+B (menu au double-clic). Une source (.ankssrc, dossier Sources) remplace A, B et la
+page Melange. Le rack n'est jamais touche.
+
+**Processeur** (A et B du meme type, 8 voix qui sonnent, sans rack) : de 0,7 a 2,7 fois
+l'oscillateur d'avant selon le type, soit quelques pour cent d'un coeur. L'unisson
+multiplie le cout par le nombre de voix d'unisson.
+
+**Anciens projets.** Ils sonnent exactement comme avant tant qu'on ne touche aucun
+reglage 1.16. Leur sync tout-ou-rien devient la sync dosee a 100 %.
 
 ## Fenetre pleine, 16 boucles, macros dessinees (1.15.2)
 

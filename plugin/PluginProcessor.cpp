@@ -81,6 +81,12 @@ ModularProcessor::ModularProcessor()
         macroPointers[size_t(i)] = state.getRawParameterValue("macro" + juce::String(i + 1));
     for (size_t i = 0; i < anks::chassisFieldCount; ++i)
         chassisPointers[i] = state.getRawParameterValue(anks::chassisFields[i].id);
+    for (int slot = 0; slot < 2; ++slot)
+        for (int t = 1; t < anks::oscTypeCount; ++t)
+            for (int k = 0; k < anks::oscKnobCount; ++k)
+                oscPointers[size_t(slot)][size_t(t)][size_t(k)] =
+                    state.getRawParameterValue(oscKnobId(slot, anks::OscType(t), k));
+    reloadUserTable();
     for (int i = 0; i < slotCount; ++i) {
         auto n = juce::String(i + 1);
         const char* keys[] = {"fx_kind", "aw_a_kind", "aw_b_kind", "aw_a_on", "aw_b_on", "aw_reverse",
@@ -356,8 +362,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
     for (int i = 8; i < slotCount; ++i)
         addSlotParameters(l, i);
     // 1.14.0 : sources du chassis (oscillateur B, bruit, sous-oscillateur, wave, enveloppe, pre-ecoute).
-    for (const auto& f : anks::chassisFields)
+    // 1.16.0 : les reglages du chassis ajoutes en 1.16 viennent en fin de liste (plus bas).
+    for (size_t i = 0; i < size_t(anks::oa_type); ++i) {
+        const auto& f = anks::chassisFields[i];
         add(f.id, f.label, f.min, f.max, f.step, f.initial, f.skew);
+    }
     // 1.15.2 : pistes de boucles 7 a 16, puis Play / Stop des 16 pistes (allume au depart).
     for (int i = 6; i < loopCount; ++i) {
         auto pre = "loop" + juce::String(i + 1);
@@ -366,7 +375,28 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
     }
     for (int i = 0; i < loopCount; ++i)
         toggle("loop" + juce::String(i + 1) + "_play", "Boucle " + juce::String(i + 1) + " lecture", true);
+    // 1.16.0 : chassis (types, page Base, page Melange, Figer), valeurs d'un nouveau projet.
+    for (size_t i = size_t(anks::oa_type); i < anks::chassisFieldCount; ++i) {
+        const auto& f = anks::chassisFields[i];
+        add(f.id, f.label, f.min, f.max, f.step, anks::newProjectValue(i), f.skew);
+    }
+    // 1.16.0 : les 16 reglages de chaque type d'oscillateur, pour A puis pour B.
+    for (int slot = 0; slot < 2; ++slot)
+        for (int t = 1; t < anks::oscTypeCount; ++t) {
+            const auto& knobs = *anks::oscKnobs(anks::OscType(t));
+            const auto prefix = juce::String(slot == 0 ? "Oscillateur A " : "Oscillateur B ") +
+                                juce::String::fromUTF8(anks::oscInfo(anks::OscType(t)).name) + " ";
+            for (int k = 0; k < anks::oscKnobCount; ++k) {
+                const auto& f = knobs[size_t(k)];
+                add(oscKnobId(slot, anks::OscType(t), k), prefix + juce::String::fromUTF8(f.label), f.min,
+                    f.max, f.step, f.initial, f.skew);
+            }
+        }
     return l;
+}
+juce::String ModularProcessor::oscKnobId(int slot, anks::OscType type, int knob) {
+    return juce::String(slot == 0 ? "oa_" : "ob_") + anks::oscInfo(type).key + "_" +
+           juce::String(knob + 1).paddedLeft('0', 2);
 }
 // Tous les reglages d'un emplacement ajoute en 1.13.0 (I, J), memes noms et plages que A a H.
 void ModularProcessor::addSlotParameters(juce::AudioProcessorValueTreeState::ParameterLayout& l, int i) {
@@ -464,6 +494,14 @@ void ModularProcessor::updateParameters() {
     p.oscPhase = sourcePointers[3]->load();
     for (size_t i = 0; i < anks::chassisFieldCount; ++i)
         p.chassis[i] = chassisPointers[i]->load();
+    // 1.16.0 : reglages du type choisi pour A et B, et Ma table.
+    for (size_t slot = 0; slot < 2; ++slot) {
+        const auto type = anks::oscTypeOf(p.chassis[slot == 0 ? anks::oa_type : anks::ob_type]);
+        if (type != anks::OscType::Historique)
+            for (size_t k = 0; k < size_t(anks::oscKnobCount); ++k)
+                p.oscKnobs[slot][k] = oscPointers[slot][size_t(type)][k]->load();
+    }
+    p.userTable = userTable.load();
     if (sourceMode >= 0) {
         p.toneSource = false;
         p.fm.enabled = false;
@@ -671,8 +709,15 @@ juce::String ModularProcessor::loadSample(const juce::File& file) {
     juce::MemoryBlock bytes;
     if (!file.loadFileAsData(bytes))
         return "Lecture impossible.";
+    const int written = anks::waveRootNote(bytes);
     auto error = loadSampleBytes(std::move(bytes), file.getFileName());
-    if (error.isEmpty())
+    if (error.isNotEmpty())
+        return error;
+    // 1.16.0 : une wave figee par MODULAR porte sa note : la racine est juste, sans detection.
+    if (written >= 0) {
+        rootStatus.store(1);
+        putParameter("root", float(written));
+    } else
         detectRoot();
     return error;
 }
@@ -821,6 +866,22 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
 void ModularProcessor::setStateInformation(const void* data, int size) {
     restoreState(data, size);
 }
+// 1.16.0 : un ancien projet n'a pas les reglages du chassis 1.16 ; il prend les valeurs d'avant (melange
+// d'avant, sous-oscillateur carre), et sa sync tout-ou-rien devient la sync dosee a fond.
+static bool legacyValue(const juce::ValueTree&, const juce::String& id) {
+    for (size_t i = size_t(anks::oa_type); i < anks::chassisFieldCount; ++i)
+        if (id == anks::chassisFields[i].id)
+            return true;
+    return false;
+}
+static float legacyChassis(const juce::ValueTree& tree, const juce::String& id) {
+    if (id == "sync_amount")
+        return float(tree.getChildWithProperty("id", "osc_sync").getProperty("value", 0)) > .5f ? 1.f : 0.f;
+    for (size_t i = size_t(anks::oa_type); i < anks::chassisFieldCount; ++i)
+        if (id == anks::chassisFields[i].id)
+            return anks::chassisFields[i].initial;
+    return 0;
+}
 bool ModularProcessor::restoreState(const void* data, int size) {
     // Limit allocations from corrupt host state before parsing.
     if (size <= 0 || size > 320 * 1024 * 1024)
@@ -842,8 +903,9 @@ bool ModularProcessor::restoreState(const void* data, int size) {
                 juce::ValueTree v("PARAM");
                 v.setProperty("id", ranged->paramID, nullptr);
                 v.setProperty("value",
-                              (ranged->paramID == "source_stereo" || ranged->paramID.endsWith("_dsp_v2") ||
-                               ranged->paramID.endsWith("_grain_mode"))
+                              legacyValue(tree, ranged->paramID) ? legacyChassis(tree, ranged->paramID)
+                              : (ranged->paramID == "source_stereo" || ranged->paramID.endsWith("_dsp_v2") ||
+                                 ranged->paramID.endsWith("_grain_mode"))
                                   ? 0.f
                               : ranged->paramID == "source_mode" ? -1.f
                               : ranged->paramID == "rack_on"     ? 0.f
@@ -1596,3 +1658,4 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
 }
 
 #include "PerformanceIO.h"
+#include "FreezeIO.h"

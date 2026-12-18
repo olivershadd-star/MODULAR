@@ -234,7 +234,11 @@ inline std::vector<Row> FilesCase::libraryList() {
 }
 inline Row FilesCase::fileRow(const juce::File& f) {
     const bool directory = f.isDirectory();
-    const juce::String kind = directory ? "dossier" : LibraryBrowser::isSound(f) ? "WAV" : "preset";
+    const juce::String kind = directory                       ? "dossier"
+                              : LibraryBrowser::isSound(f)    ? "WAV"
+                              : f.hasFileExtension("anksosc") ? "oscillateur"
+                              : f.hasFileExtension("ankssrc") ? "source"
+                                                              : "preset";
     Row row{directory ? f.getFileName() + "/" : f.getFileName(), [kind] { return kind; }, nullptr,
             [this, f] {
                 open(f);
@@ -256,8 +260,23 @@ inline void FilesCase::open(const juce::File& f) {
         return;
     }
     processor.stopPreview();
+    // 1.16.0 : un oscillateur se charge dans A ou dans B ; une source remplace les deux oscillateurs.
+    if (f.hasFileExtension("anksosc")) {
+        juce::PopupMenu menu;
+        menu.addItem(1, "Charger dans l'oscillateur A");
+        menu.addItem(2, "Charger dans l'oscillateur B");
+        juce::Component::SafePointer<FilesCase> safe(this);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&screen), [safe, f](int choice) {
+            if (safe && choice > 0 && !safe->processor.loadOscillator(f, choice - 1))
+                juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon, "Fichier",
+                                                       "Lecture impossible : " + f.getFileName());
+        });
+        return;
+    }
     bool ok = true;
-    if (LibraryBrowser::isSound(f))
+    if (f.hasFileExtension("ankssrc"))
+        ok = processor.loadSource(f);
+    else if (LibraryBrowser::isSound(f))
         ok = processor.loadSample(f).isEmpty();
     else if (f.hasFileExtension("anksres"))
         ok = processor.loadPreset(f);
@@ -418,8 +437,66 @@ inline void FilesCase::choose(bool audio, bool saving) {
                                                    "Lecture ou ecriture impossible.");
     });
 }
-// Case 3 : ecran 2, Moteur (le chassis) : oscillateurs, melange, enveloppe, niveaux ; 4 boutons directs.
-class EngineCase final : public ScreenCase {
+// 1.16.0 : affichage d'un reglage de type d'oscillateur selon son unite.
+inline std::function<juce::String(float)> oscFormat(const anks::OscKnob& k) {
+    switch (k.unit) {
+        case anks::OscUnit::Percent:
+            return percentText;
+        case anks::OscUnit::Bipolar:
+            return [](float v) {
+                return (v > 0 ? "+" : "") + juce::String(juce::roundToInt(v * 100)) + " %";
+            };
+        case anks::OscUnit::Hz:
+            return [](float v) {
+                return v >= 1000 ? juce::String(v / 1000, 2) + " kHz"
+                                 : juce::String(v, v < 10 ? 2 : 0) + " Hz";
+            };
+        case anks::OscUnit::Cents:
+            return [](float v) {
+                return juce::String(v, 1) + " ct";
+            };
+        case anks::OscUnit::Ms:
+            return [](float v) {
+                return juce::String(v, v < 10 ? 1 : 0) + " ms";
+            };
+        case anks::OscUnit::Seconds:
+            return [](float v) {
+                return juce::String(v, 3) + " s";
+            };
+        case anks::OscUnit::Count:
+            return [](float v) {
+                return juce::String(juce::roundToInt(v));
+            };
+        case anks::OscUnit::Semis:
+            return [](float v) {
+                return (v > 0 ? "+" : "") + juce::String(v, 1) + " st";
+            };
+        case anks::OscUnit::Db:
+            return [](float v) {
+                return juce::String(v, 1) + " dB";
+            };
+        case anks::OscUnit::Ratio:
+            return [](float v) {
+                return juce::String(v, 2);
+            };
+        case anks::OscUnit::Choice:
+            break;
+    }
+    const auto* names = k.names;
+    const int last = juce::roundToInt(k.max);
+    return [names, last](float v) {
+        return juce::String::fromUTF8(names[juce::jlimit(0, last, juce::roundToInt(v))]);
+    };
+}
+inline juce::String oscTypeText(float v) {
+    const auto& info = anks::oscInfo(anks::oscTypeOf(v));
+    const char* cost = info.cost == anks::OscCost::Leger   ? ""
+                       : info.cost == anks::OscCost::Moyen ? " (moyen)"
+                                                           : " (lourd)";
+    return juce::String::fromUTF8(info.name) + cost;
+}
+// Case 3 : ecran 2, Moteur (le chassis) : oscillateurs, base, melange, enveloppe, niveaux, hauteur, vie, Figer.
+class EngineCase final : public ScreenCase, private juce::Timer {
 public:
     explicit EngineCase(ModularProcessor& p)
         : ScreenCase(juce::CharPointer_UTF8("\xc3\x89"
@@ -427,7 +504,20 @@ public:
                      "Moteur", "Moteur", 44, false),
           processor(p) {
         setComponentID("engine_case");
+        rebuildPages();
+        screen.showPage(4);
+        startTimerHz(8);
+    }
+
+private:
+    ModularProcessor& processor;
+    std::array<int, 2> shownTypes{{-1, -1}};
+    // 1.16.0 : les pages Oscill suivent le type choisi pour A et B ; elles sont refaites quand il change.
+    void rebuildPages() {
         auto& s = processor.state;
+        for (int slot = 0; slot < 2; ++slot)
+            shownTypes[size_t(slot)] =
+                juce::roundToInt(s.getRawParameterValue(slot == 0 ? "oa_type" : "ob_type")->load());
         auto db = [](float v) {
             return juce::String(v, 1) + " dB";
         };
@@ -439,19 +529,72 @@ public:
                                   db),
                      parameterRow(s, "output", juce::CharPointer_UTF8("Sortie synth\xc3\xa9"), db),
                      parameterRow(s, "polyphony", "Polyphonie")}};
-        screen.setPages({oscillatorPage(), mixPage(), envelope, levels, pitchPage(), lifePage()});
-        screen.showPage(3);
+        screen.setPages({oscillatorPage(), basePage(), mixPage(), envelope, levels, pitchPage(), lifePage(),
+                         freezePage()});
+    }
+    void timerCallback() override { followTypes(); }
+
+public:
+    // Refait les pages si le type de A ou de B a change (appele 8 fois par seconde).
+    void followTypes() {
+        auto& s = processor.state;
+        for (int slot = 0; slot < 2; ++slot)
+            if (juce::roundToInt(s.getRawParameterValue(slot == 0 ? "oa_type" : "ob_type")->load()) !=
+                shownTypes[size_t(slot)]) {
+                const int page = screen.currentPage();
+                rebuildPages();
+                screen.showPage(page);
+                return;
+            }
     }
 
 private:
-    ModularProcessor& processor;
+    std::vector<Row> formRows(int slot);
+    Row typeRow(int slot);
     Page oscillatorPage();
+    Page basePage();
     Page mixPage();
     Page pitchPage();
     Page lifePage();
+    Page freezePage();
 };
-// Oscillateurs : A sur l'ecran 1 (prete), B sur l'ecran 2.
+inline Row EngineCase::typeRow(int slot) {
+    auto row = parameterRow(processor.state, slot == 0 ? "oa_type" : "ob_type", "Type", oscTypeText);
+    row.knob = false;
+    return row;
+}
+// Page Forme d'un emplacement : les 16 reglages du type (Historique : forme et largeur d'avant).
+inline std::vector<Row> EngineCase::formRows(int slot) {
+    auto& s = processor.state;
+    std::vector<Row> rows{typeRow(slot)};
+    const auto type = anks::oscTypeOf(float(shownTypes[size_t(slot)]));
+    if (type == anks::OscType::Historique) {
+        rows.push_back(parameterRow(s, slot == 0 ? "osc_morph" : "ob_morph", "Forme", shapeText));
+        rows.push_back(parameterRow(s, slot == 0 ? "oa_width" : "ob_width", "Largeur",
+                                    [](float v) { return juce::String(juce::roundToInt(v)) + " %"; }));
+        return rows;
+    }
+    const auto& knobs = *anks::oscKnobs(type);
+    for (int k = 0; k < anks::oscKnobCount; ++k) {
+        const auto& knob = knobs[size_t(k)];
+        rows.push_back(parameterRow(s, ModularProcessor::oscKnobId(slot, type, k),
+                                    juce::String::fromUTF8(knob.label), oscFormat(knob)));
+    }
+    return rows;
+}
+// Oscillateurs : A sur l'ecran 1 (prete), B sur l'ecran 2. Les modules Controle prennent les 16 reglages.
 inline Page EngineCase::oscillatorPage() {
+    Page page;
+    page.tab = "Oscill";
+    page.title = "Oscillateur B";
+    page.lentTitle = "Oscillateur A";
+    page.lent = formRows(0);
+    page.rows = formRows(1);
+    page.rows.insert(page.rows.begin(), sourceRow(processor.state));
+    return page;
+}
+// Page Base : hauteur, niveau, phase, depart, suivi du clavier ; enregistrer l'oscillateur.
+inline Page EngineCase::basePage() {
     auto& s = processor.state;
     auto st = [](float v) {
         return juce::String(v, 2) + " st";
@@ -462,37 +605,40 @@ inline Page EngineCase::oscillatorPage() {
     auto octave = [](float v) {
         return (v > 0 ? "+" : "") + juce::String(juce::roundToInt(v));
     };
-    auto width = [](float v) {
-        return juce::String(juce::roundToInt(v)) + " %";
-    };
     auto phase = [](float v) {
         return juce::String(v, 3);
     };
+    auto start = [](float v) {
+        const int n = juce::roundToInt(v);
+        return juce::String(n == 0 ? "fixe" : n == 1 ? "libre" : "au hasard");
+    };
+    auto rows = [&](int slot) {
+        const juce::String o = slot == 0 ? "oa_" : "ob_";
+        std::vector<Row> r{parameterRow(s, o + "octave", "Octave", octave),
+                           parameterRow(s, slot == 0 ? "osc_tune" : "ob_tune", "Accord", st),
+                           parameterRow(s, o + "fine", "Accord fin", cents),
+                           parameterRow(s, o + "level", "Niveau", dbText),
+                           parameterRow(s, slot == 0 ? "osc_phase" : "ob_phase", "Phase", phase),
+                           parameterRow(s, o + "start", juce::CharPointer_UTF8("D\xc3\xa9part"), start),
+                           toggleRow(s, o + "track", "Suit le clavier")};
+        Row save{juce::String("Enregistrer l'oscillateur ") + (slot == 0 ? "A" : "B"),
+                 [] { return juce::String("OK"); }, nullptr,
+                 [this, slot] {
+                     const auto file = processor.saveOscillator(slot);
+                     juce::AlertWindow::showMessageBoxAsync(
+                         juce::AlertWindow::InfoIcon, "Oscillateur",
+                         file.existsAsFile() ? juce::String::fromUTF8("Enregistré : ") + file.getFileName()
+                                             : juce::String::fromUTF8("Écriture impossible."));
+                 }};
+        r.push_back(save);
+        return r;
+    };
     Page page;
-    page.tab = "Oscill";
-    page.title = "Oscillateur B";
-    page.lentTitle = "Oscillateur A";
-    page.lent = {parameterRow(s, "osc_morph", "Forme", shapeText),
-                 parameterRow(s, "oa_octave", "Octave", octave),
-                 parameterRow(s, "osc_tune", "Accord", st),
-                 parameterRow(s, "oa_fine", "Accord fin", cents),
-                 parameterRow(s, "oa_width", "Largeur", width),
-                 parameterRow(s, "oa_level", "Niveau", dbText),
-                 parameterRow(s, "osc_phase", "Phase", phase),
-                 parameterRow(s, "sub_level", "Sous-oscillateur", dbText)};
-    page.rows = {sourceRow(s),
-                 parameterRow(s, "ob_morph", "Forme", shapeText),
-                 parameterRow(s, "ob_octave", "Octave", octave),
-                 parameterRow(s, "ob_tune", "Accord", st),
-                 parameterRow(s, "ob_fine", "Accord fin", cents),
-                 parameterRow(s, "ob_width", "Largeur", width),
-                 parameterRow(s, "ob_level", "Niveau", dbText),
-                 parameterRow(s, "ob_phase", "Phase", phase),
-                 toggleRow(s, "osc_sync", "Sync B sur A"),
-                 parameterRow(s, "osc_thick",
-                              juce::CharPointer_UTF8("\xc3\x89"
-                                                     "paisseur"),
-                              cents)};
+    page.tab = "Base";
+    page.title = "Base B";
+    page.lentTitle = "Base A";
+    page.lent = rows(0);
+    page.rows = rows(1);
     return page;
 }
 inline Page EngineCase::mixPage() {
@@ -503,18 +649,88 @@ inline Page EngineCase::mixPage() {
     auto seconds = [](float v) {
         return v <= 0 ? juce::String("non") : juce::String(v, 3) + " s";
     };
+    auto names = [](std::initializer_list<const char*> list) {
+        std::vector<juce::String> n;
+        for (auto* x : list)
+            n.push_back(juce::String::fromUTF8(x));
+        return [n](float v) {
+            return n[size_t(juce::jlimit(0, int(n.size()) - 1, juce::roundToInt(v)))];
+        };
+    };
+    auto bipolar = [](float v) {
+        return (v > 0 ? "+" : "") + juce::String(juce::roundToInt(v * 100)) + " %";
+    };
+    auto hz = [](float v) {
+        return juce::String(v, 2) + " Hz";
+    };
+    Row save{"Enregistrer la source", [] { return juce::String("OK"); }, nullptr,
+             [this] {
+                 const auto file = processor.saveSource();
+                 juce::AlertWindow::showMessageBoxAsync(
+                     juce::AlertWindow::InfoIcon, "Source",
+                     file.existsAsFile() ? juce::String::fromUTF8("Enregistrée : ") + file.getFileName()
+                                         : juce::String::fromUTF8("Écriture impossible."));
+             }};
     return {
         juce::CharPointer_UTF8("M\xc3\xa9"
                                "lange"),
         {parameterRow(s, "noise_level", "Bruit", dbText),
          parameterRow(s, "noise_color", "Couleur du bruit", color),
-         parameterRow(s, "sub_level", "Sous-oscillateur", dbText), toggleRow(s, "osc_sync", "Sync B sur A"),
+         parameterRow(s, "sub_level", "Sous-oscillateur", dbText),
+         parameterRow(s, "sub_shape", "Sous-osc forme", names({"sinus", "carré", "impulsion"})),
+         parameterRow(s, "sub_octave", "Sous-osc octave", names({"-1", "-2"})),
+         parameterRow(s, "sub_follow", "Sous-osc suit", names({"A", "B"})),
+         parameterRow(s, "sync_amount", "Sync B sur A", percentText),
+         parameterRow(s, "fm_amount", "FM de B vers A", percentText),
+         parameterRow(s, "ring_level", juce::CharPointer_UTF8("Anneau A \xc3\x97 B"), dbText),
+         parameterRow(s, "pm_source", "Poly Mod source", names({"enveloppe", "oscillateur B"})),
+         parameterRow(s, "pm_dest", "Poly Mod vers", names({"hauteur de A", "forme de A", "largeur de A"})),
+         parameterRow(s, "pm_amount", juce::CharPointer_UTF8("Poly Mod quantit\xc3\xa9"), bipolar),
+         parameterRow(s, "menv_attack", "Env. mod attaque", seconds),
+         parameterRow(s, "menv_decay",
+                      juce::CharPointer_UTF8("Env. mod d\xc3\xa9"
+                                             "clin"),
+                      seconds),
+         toggleRow(s, "b_lfo", "B en mode lent"),
+         parameterRow(s, "b_lfo_rate", "Vitesse de B lent", hz),
          parameterRow(s, "osc_thick",
                       juce::CharPointer_UTF8("\xc3\x89"
                                              "paisseur"),
                       [](float v) { return juce::String(v, 1) + " ct"; }),
          parameterRow(s, "glide", juce::CharPointer_UTF8("Gliss\xc3\xa9"), seconds),
-         parameterRow(s, "oa_level", "Niveau A", dbText), parameterRow(s, "ob_level", "Niveau B", dbText)}};
+         parameterRow(s, "glide_target", juce::CharPointer_UTF8("Gliss\xc3\xa9 sur"),
+                      names({"A et B", "A", "B"})),
+         parameterRow(s, "oa_level", "Niveau A", dbText),
+         parameterRow(s, "ob_level", "Niveau B", dbText),
+         save}};
+}
+// 1.16.0 : Figer la source seule en WAV (note, boucle ou cycle unique), avec sa note ecrite dedans.
+inline Page EngineCase::freezePage() {
+    auto& s = processor.state;
+    auto mode = [](float v) {
+        const int n = juce::roundToInt(v);
+        return juce::String(n == 0 ? "note" : n == 1 ? "boucle" : "cycle unique");
+    };
+    auto seconds = [](float v) {
+        return juce::String(v, 2) + " s";
+    };
+    Row both{"Figer et charger", [] { return juce::String("OK"); }, nullptr,
+             [this] {
+                 processor.freezeSource(true);
+             }};
+    Row only{"Figer seulement", [] { return juce::String("OK"); }, nullptr,
+             [this] {
+                 processor.freezeSource(false);
+             }};
+    Row message{">", [this] { return processor.freezeMessage(); }, nullptr, nullptr};
+    return {"Figer",
+            {parameterRow(s, "fz_mode", "Mode", mode),
+             parameterRow(s, "fz_note", "Note", [](float v) { return noteName(juce::roundToInt(v)); }),
+             parameterRow(s, "fz_length",
+                          juce::CharPointer_UTF8("Dur\xc3\xa9"
+                                                 "e"),
+                          seconds),
+             both, only, message}};
 }
 // 1.15.0 : hauteur de tout le synthe (transposition, plage du bend) et molette de modulation.
 inline Page EngineCase::pitchPage() {
