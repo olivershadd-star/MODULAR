@@ -46,7 +46,9 @@ public:
     void quit() override {}
     bool isPlugin() const override { return false; } // Modular owns its internal audition transport.
 };
-class KinetaktPanel final : public juce::Component, private juce::Timer {
+class KinetaktPanel final : public juce::Component,
+                            public juce::FileDragAndDropTarget,
+                            private juce::Timer {
     ModularProcessor& processor;
     KinetaktHost host;
     trig::TrigUI ui;
@@ -130,6 +132,16 @@ public:
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& d) override {
         const auto p = local(e.position);
         ui.wheel(p.x, p.y, d.deltaY > 0 ? 1 : -1, modifiers(e.mods));
+        repaint();
+    }
+    bool isInterestedInFileDrag(const juce::StringArray& files) override {
+        return files.size() == 1 && files[0].endsWithIgnoreCase(".wav");
+    }
+    void filesDropped(const juce::StringArray& files, int x, int y) override {
+        if (!isInterestedInFileDrag(files))
+            return;
+        const auto p = local({float(x), float(y)});
+        ui.dropFile(p.x, p.y, files[0].toStdString());
         repaint();
     }
     bool keyPressed(const juce::KeyPress& key) override {

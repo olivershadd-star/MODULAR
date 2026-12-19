@@ -2126,7 +2126,7 @@ struct TrigUI::Impl {
         const int sel = ui.selectedTrack;
         if (ui.page == sharedPage(sel)) return "FX COMMUNS";
         if (ui.page == lfoPage(sel)) return "MOD";
-        if (isMidi(sel)) return ui.page == 0 ? "TRIG" : (ui.page == PageNotes ? "NOTES" : "CC");
+        if (isMidi(sel)) return ui.page == 0 ? "TRIG" : (ui.page == PageNotes ? "NOTES" : "MACROS");
         if (fxPage()) return "FX " + std::to_string(fxSlot() + 1);
         static const char* names[] = {"TRIG", "SRC", "FLTR", "AMP"};
         return ui.page < 4 ? names[ui.page] : "";

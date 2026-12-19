@@ -105,9 +105,28 @@ void checkKinetaktLegacyLane() {
     }
     check(found, "old lane 16 sample was discarded during state migration");
 }
+void checkKinetaktTransition() {
+    auto p = std::make_unique<ModularProcessor>();
+    p->prepareToPlay(48000, 512);
+    set(*p, "rack_on", 0);
+    set(*p, "source_mode", 1);
+    set(*p, "line_play", 1);
+    set(*p, "line_choke", 0);
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    for (int i = 0; i < 190; ++i)
+        p->processBlock(audio, midi);
+    p->enableKinetakt();
+    p->sequenceEditor().trigClearTrack(15);
+    p->processBlock(audio, midi);
+    for (int i = 0; i < 190; ++i)
+        p->processBlock(audio, midi);
+    check(p->activeVoiceCount.load() == 0, "legacy player left a held voice when enabling Kinetakt");
+}
 void checkKinetaktIntegration() {
     checkKinetaktPlayback();
     checkKinetaktState();
     checkKinetaktPage();
     checkKinetaktLegacyLane();
+    checkKinetaktTransition();
 }

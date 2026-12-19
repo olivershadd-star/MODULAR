@@ -603,6 +603,13 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
                     ppq = *beat;
         }
     kinetaktAudio = &kinetaktExchange.read();
+    if (kinetaktEnabled != kinetaktAudio->enabled) {
+        engine.chokeLine(16);
+        linePlayer.reset();
+        kinetaktPlayer.reset();
+        loopPlayer.stopSequence();
+        kinetaktMacros.fill(std::numeric_limits<double>::quiet_NaN());
+    }
     kinetaktEnabled = kinetaktAudio->enabled;
     const bool linePlay = lineParams[0]->load() > .5f;
     if (linePlay) {
