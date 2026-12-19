@@ -6,6 +6,7 @@
 #include "ToneSource.h"
 #include "PerformanceCore.h"
 #include "BounceCapture.h"
+#include "MixerCore.h"
 class ModularProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
     ModularProcessor();
@@ -59,6 +60,11 @@ public:
     void convertDrift();
     bool savePreset(const juce::File&);
     bool loadPreset(const juce::File&);
+    bool loadInstrumentPreset(const juce::File&);
+    bool saveInstrumentPreset(const juce::File&);
+    bool loadFactoryPreset(int);
+    bool exportFactoryBank(const juce::File&);
+    juce::String currentPresetName() const;
     juce::String loadSampleBytes(juce::MemoryBlock, const juce::String&);
     juce::String loadSample(const juce::File&);
     void detectRoot();
@@ -117,6 +123,7 @@ public:
     std::atomic<uint64_t> lateCallbacks{0}, blockedCallbacks{0};
     std::atomic<float> meterPeak{0};
     std::atomic<bool> clipLatch{false};
+    std::array<std::atomic<float>, 18> mixerPeaks{};
     void setRouteOrder(const std::array<int, 3>&);
     void editBodyParameter(size_t, float);
 
@@ -156,6 +163,16 @@ private:
     std::atomic<float>* waveLevelPointer = nullptr;
     static double dbLevel(float db);
     std::atomic<float>* loopLevel = nullptr;
+    std::array<std::atomic<float>*, loopCount> loopPan{};
+    std::atomic<float>* mixSynthDb = nullptr;
+    std::atomic<float>* mixSynthPan = nullptr;
+    std::atomic<float>* mixSynthSolo = nullptr;
+    std::atomic<float>* mixMasterDb = nullptr;
+    anks::performance::StereoGain synthBus, masterBus;
+    double synthBusPeak = 0;
+    void updateMixer();
+    void finishMixer(juce::AudioBuffer<float>&);
+    static void publishPeak(std::atomic<float>&, double);
     double controlSeconds = 0, loopGain = .25;
     void prepareFxBanks();
     void processMacros(const juce::MidiBuffer&, bool, double, int);
@@ -167,7 +184,7 @@ private:
     void readWheel(const juce::MidiMessage&);
     void applyWheel();
     juce::ValueTree savePerformance() const;
-    bool restorePerformance(const juce::ValueTree&, double tempo = 120);
+    bool restorePerformance(const juce::ValueTree&, double tempo = 120, bool keepLoops = false);
     mutable juce::SpinLock lineLock;
     anks::simple::Pattern lineEdit, lineAudio;
     anks::simple::Player linePlayer;
@@ -177,7 +194,8 @@ private:
     void restoreLine(const juce::ValueTree&);
     void timerCallback() override;
     void updateLatency();
-    bool restoreState(const void*, int);
+    bool restoreState(const void*, int, bool instrumentOnly = false);
+    void preserveAccompaniment(juce::ValueTree&);
     void readRack();
     std::array<std::atomic<float>*, 11> fmPointers{};
     std::atomic<float>*rackEnabled = nullptr, *rackOrder = nullptr, *wavePointer = nullptr,

@@ -166,7 +166,7 @@ struct Loop {
     // suivant de la boucle (son « 1 ») ; un Stop coupe tout de suite (avec le fondu habituel).
     bool armed = true, live = true;
     // 1.16.2 : volume de la piste (gain, 1 = 0 dB).
-    double level = 1;
+    double level = 1, pan = 0, panNow = 0, peak = 0;
     double cycle = 0;
     double gain = 0, beats = 0, offset = 0;
     SyncLoop sync;
@@ -202,11 +202,16 @@ public:
         running = previousPlay = pending = false;
         for (auto& l : lanes) {
             l.gain = 0;
+            l.panNow = l.pan;
+            l.peak = 0;
             l.wasAudible = false;
             l.sync.reset();
         }
     }
+    double peak(int id) const { return lanes[size_t(id)].peak; }
     void clock(double tempo, double position) {
+        for (auto& lane : lanes)
+            lane.peak = 0;
         if (std::isfinite(tempo))
             bpm = std::clamp(tempo, 20., 400.);
         if (std::isfinite(position)) {
@@ -215,9 +220,10 @@ public:
         }
     }
     void set(int id, const Sample* s, bool mute, bool solo, double beats = 0, double offset = 0,
-             bool play = true, double level = 1) {
+             bool play = true, double level = 1, double pan = 0) {
         auto& l = lanes[size_t(id)];
         l.level = std::max(0., level);
+        l.pan = std::clamp(pan, -1., 1.);
         if (!play)
             l.live = false;
         else if (!l.armed && !running)
@@ -277,8 +283,12 @@ public:
             l.gain += fade * ((audible ? l.level : 0.) - l.gain);
             if (l.sample && l.gain > 1e-8) {
                 auto y = l.sync.next(beat - l.offset, bpm);
-                out.left += y.left * l.gain;
-                out.right += y.right * l.gain;
+                l.panNow += fade * (l.pan - l.panNow);
+                const double left = y.left * l.gain * (l.panNow > 0 ? 1 - l.panNow : 1);
+                const double right = y.right * l.gain * (l.panNow < 0 ? 1 + l.panNow : 1);
+                l.peak = std::max({l.peak, std::abs(left), std::abs(right)});
+                out.left += left;
+                out.right += right;
             }
         }
         beat += bpm / (60 * rate);

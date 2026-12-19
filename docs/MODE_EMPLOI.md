@@ -1,7 +1,48 @@
-# Modular 1.16.2 — Mode d'emploi
+# Modular 1.16.3 — Mode d'emploi
+
+## Mixage et presets Atelier (1.16.3)
+
+Le bouton **Mixage**, dans Voix & Master, remplace le rack par une console. **Rack**
+revient aux modules. Les 16 boucles ont chacune un fader en dB, une balance stéréo,
+M (muet), S (solo) et un vumètre. Double-cliquer un fader ou une balance revient à zéro.
+Le synthé dispose de sa propre tranche ; le master règle la sortie de l'ensemble,
+pré-écoute comprise. Au centre, la balance conserve les deux canaux d'origine ; aux
+extrêmes elle atténue le canal opposé. Le niveau global des boucles reste sous le logo.
+Les changements de gain et de balance sont lissés. Un solo de boucle isole les boucles
+solo ; ajouter le solo du synthé permet de l'entendre avec elles. Couper le synthé avec M
+conserve le comportement de mise en veille existant. Les vumètres sont des crêtes, pas
+une mesure de loudness. Le rouge signale le plafond : réduire les gains en amont.
+Le bounce prend toujours le synthé après ses modules, avant le mixage et sans accompagnement.
+
+**Presets**, dans l'écran Wave, ouvre la banque **Atelier**. Sélectionner la ligne Famille
+puis utiliser ◀ / ▶ pour choisir Basses, Stabs et plucks, Nappes, Percussions, Textures ou
+Mes sons. La molette parcourt les lignes ; OK ou double-clic charge le son choisi.
+Le registre MIDI conseillé apparaît dans la liste ; la description s'affiche à la sélection.
+La banque est intégrée : pas de WAV externe ni de téléchargement nécessaire.
+Les 30 fichiers .anksres sont aussi présents dans le dossier Presets du ZIP.
+
+**Sauver mon son** enregistre un instrument, sans l'audio des boucles ni le motif du
+séquenceur. Le dossier proposé est Documents / ANKS Labs / MODULAR / Presets ; Mes sons
+le parcourt. **Ouvrir un son** accepte un fichier situé ailleurs. Le chargement depuis
+ce browser préserve boucles, tempo, motif, lecture, volumes, panoramiques, mute/solo et
+liaisons CC des huit macros. Il remplace la source, le rack et les gestes des macros :
+ce sont les composants du nouveau son. Les notes synthé en cours sont interrompues.
+Pour restaurer aussi l'accompagnement, utiliser l'ancienne page de sauvegarde **Création complète**.
+
+Les 30 sons sont des **points de départ évolutifs**, pas des sons définitifs. Huit macros
+par son permettent des mouvements mesurés ; les réglages détaillés restent accessibles.
+Le catalogue PRESETS_ATELIER.csv décrit familles et registres de départ. Le métal, les
+claques et le hat sont des percussions de couleur, sans promesse de justesse mélodique.
+Les autres registres sont des suggestions de jeu, pas des limites imposées ni une garantie
+musicale sur toutes les gammes. Le peigne de Tuyauterie est fixe en Hz, pas suivi au clavier.
+Les rendus de validation contrôlent signal fini, présence sonore et plafond ; l'écoute
+et les essais sur votre machine restent nécessaires. Commencer en polyphonie 8. La banque
+stockée ne consomme aucun calcul audio tant qu'un son n'est pas chargé ; le coût dépend
+alors des oscillateurs, modules, notes actives, fréquence et taille de tampon, pas du nom du preset.
+
 
 Modular est un instrument de sound design experimental. Une source traverse
-jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
+jusqu'a dix modules, dans l'ordre choisi. Quelques traitements bien associes
 peuvent produire un resultat plus lisible qu'un rack entier de moteurs complexes.
 La bibliotheque propose 22 types selectionnables, utilisables plusieurs fois. Deux traitements historiques restent lisibles en compatibilite.
 

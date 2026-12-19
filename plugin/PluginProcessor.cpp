@@ -104,6 +104,12 @@ ModularProcessor::ModularProcessor()
         loopVolume[size_t(i)] = state.getRawParameterValue(pre + "_level");
     }
     loopLevel = state.getRawParameterValue("loop_level");
+    for (int i = 0; i < loopCount; ++i)
+        loopPan[size_t(i)] = state.getRawParameterValue("loop" + juce::String(i + 1) + "_pan");
+    mixSynthDb = state.getRawParameterValue("mix_synth_db");
+    mixSynthPan = state.getRawParameterValue("mix_synth_pan");
+    mixSynthSolo = state.getRawParameterValue("mix_synth_solo");
+    mixMasterDb = state.getRawParameterValue("mix_master_db");
     synthMute = state.getRawParameterValue("synth_mute");
     lineChoke = state.getRawParameterValue("line_choke");
     startTimerHz(20);
@@ -125,6 +131,10 @@ void ModularProcessor::prepareToPlay(double sr, int) {
     lineDirty = true;
     controlSeconds = 0;
     loopPlayer.prepare(sr);
+    synthBus.prepare(sr, mixSynthDb->load(), mixSynthPan->load());
+    masterBus.prepare(sr, mixMasterDb->load(), 0);
+    for (auto& peak : mixerPeaks)
+        peak.store(0);
     updateParameters();
     updateLatency();
     toneBank.prepare(sr);
@@ -404,6 +414,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
     for (int i = 0; i < loopCount; ++i)
         add("loop" + juce::String(i + 1) + "_level", "Boucle " + juce::String(i + 1) + " volume dB",
             anks::offDb, 6, .1f, 0);
+    for (int i = 0; i < loopCount; ++i)
+        add("loop" + juce::String(i + 1) + "_pan", "Boucle balance stereo", -1, 1, .001f, 0);
+    add("mix_synth_db", "Mixage synthe volume dB", -60, 6, .1f, 0);
+    add("mix_synth_pan", "Mixage synthe balance stereo", -1, 1, .001f, 0);
+    toggle("mix_synth_solo", "Mixage synthe solo", false);
+    add("mix_master_db", "Mixage master volume dB", -60, 6, .1f, 0);
     return l;
 }
 juce::String ModularProcessor::oscKnobId(int slot, anks::OscType type, int knob) {
@@ -600,10 +616,7 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
     engine.parameters.rack.ppq = ppq;
     processMacros(midi, linePlay, linePlayer.playPosition(), out.getNumSamples());
     linePosition.store(linePlay ? float(linePlayer.playPosition()) : -1.f);
-    for (size_t i = 0; i < size_t(loopCount); ++i)
-        loopPlayer.set(int(i), loopFiles[i].sample.get(), loopMute[i]->load() > .5f,
-                       loopSolo[i]->load() > .5f, loopFiles[i].beats, loopFiles[i].offset,
-                       loopPlay[i]->load() > .5f, dbLevel(loopVolume[i]->load()));
+    updateMixer();
     loopPlayer.clock(bpm, linePlayer.playPosition());
     loopGain = std::pow(10., loopLevel->load() / 20.);
     freePpq += double(out.getNumSamples()) * bpm / (60 * audioRate);
@@ -658,11 +671,9 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
     }
     render(out, cursor, out.getNumSamples());
     mixPreview(out);
+    finishMixer(out);
     midi.clear();
     activeVoiceCount.store(engine.activeVoices(), std::memory_order_relaxed);
-    float candidate = float(engine.peak), previous = meterPeak.load();
-    while (previous < candidate && !meterPeak.compare_exchange_weak(previous, candidate)) {
-    }
     if (engine.clipped)
         clipLatch.store(true);
 }
@@ -706,10 +717,10 @@ void ModularProcessor::render(juce::AudioBuffer<float>& out, int start, int end)
         y.right *= synthGain;
         bounce.push(float(y.left), float(y.right), lineParams[0]->load() > .5f);
         auto loops = loopPlayer.next(lineParams[0]->load() > .5f);
-        engine.peak = std::max({engine.peak, std::abs(y.left + loops.left * loopGain),
-                                std::abs(y.right + loops.right * loopGain)});
-        out.setSample(0, i, float(std::clamp(y.left + loops.left * loopGain, -1., 1.)));
-        out.setSample(1, i, float(std::clamp(y.right + loops.right * loopGain, -1., 1.)));
+        y = synthBus.next(y);
+        synthBusPeak = std::max({synthBusPeak, std::abs(y.left), std::abs(y.right)});
+        out.setSample(0, i, float(y.left + loops.left * loopGain));
+        out.setSample(1, i, float(y.right + loops.right * loopGain));
     }
 }
 
@@ -920,7 +931,7 @@ static float legacyChassis(const juce::ValueTree& tree, const juce::String& id) 
             return anks::chassisFields[i].initial;
     return 0;
 }
-bool ModularProcessor::restoreState(const void* data, int size) {
+bool ModularProcessor::restoreState(const void* data, int size, bool instrumentOnly) {
     // Limit allocations from corrupt host state before parsing.
     if (size <= 0 || size > 320 * 1024 * 1024)
         return false;
@@ -953,8 +964,10 @@ bool ModularProcessor::restoreState(const void* data, int size) {
                               nullptr);
                 tree.addChild(v, -1, nullptr);
             }
+    if (instrumentOnly)
+        preserveAccompaniment(tree);
     const auto simple = tree.getChildWithName("SIMPLE_SEQUENCE");
-    if (!simple.isValid()) {
+    if (!instrumentOnly && !simple.isValid()) {
         auto play = tree.getChildWithProperty("id", "line_play");
         play.setProperty("value", 0.f, nullptr);
     }
@@ -962,7 +975,8 @@ bool ModularProcessor::restoreState(const void* data, int size) {
     if (oldLine.isValid())
         tree.removeChild(oldLine, nullptr);
     if (!restorePerformance(tree.getChildWithName("PERFORMANCE"),
-                            double(tree.getChildWithProperty("id", "line_bpm").getProperty("value", 120))))
+                            double(tree.getChildWithProperty("id", "line_bpm").getProperty("value", 120)),
+                            instrumentOnly))
         return false;
     const juce::ScopedLock lock(getCallbackLock());
     const juce::ScopedLock metadataLock(sampleStateLock);
@@ -971,7 +985,8 @@ bool ModularProcessor::restoreState(const void* data, int size) {
     source = std::move(s);
     hasWaveSource.store(source != nullptr);
     engine.sample = source.get();
-    freePpq = 0;
+    if (!instrumentOnly)
+        freePpq = 0;
     sourceBytes = std::move(bytes);
     sourceName = tree.getProperty("sourceName", "Importer un WAV pour commencer").toString();
     tree.removeProperty("audioBase64", nullptr);
@@ -981,8 +996,10 @@ bool ModularProcessor::restoreState(const void* data, int size) {
     state.replaceState(tree);
     restoreChain(savedChain);
     convertDrift();
-    restoreLine(simple);
-    linePlayer.reset();
+    if (!instrumentOnly) {
+        restoreLine(simple);
+        linePlayer.reset();
+    }
     prepareFxBanks();
     return true;
 }
@@ -1697,3 +1714,7 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
 
 #include "PerformanceIO.h"
 #include "FreezeIO.h"
+
+#include "MixerIO.h"
+
+#include "FactoryIO.h"

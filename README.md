@@ -1,4 +1,13 @@
-# ANKS LABS / MODULAR 1.16.2
+# ANKS LABS / MODULAR 1.16.3
+
+Nouveau : **Mixage** ouvre la console des 16 boucles, du synthé et du master (volume,
+balance stéréo, mute/solo, vumètres). **Presets**, dans l'écran Wave, ouvre les 30 sons
+Atelier classés en cinq familles. Chaque son offre huit macros avec des plages limitées.
+Le chargement d'un son conserve les boucles, le mixage, le séquenceur et les affectations
+MIDI des macros. La commande « Création complète » garde sa fonction de restauration du projet entier.
+Voir [la banque](docs/PRESETS_ATELIER.csv) et [le guide](docs/MODE_EMPLOI.md).
+Les moteurs existants et les identifiants historiques des paramètres sont conservés.
+
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 

@@ -291,7 +291,7 @@ juce::ValueTree ModularProcessor::savePerformance() const {
     }
     return t;
 }
-bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo) {
+bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo, bool keepLoops) {
     std::array<LoopFile, loopCount> loaded;
     std::array<anks::performance::Macro, 8> settings;
     int mi = 0, li = 0;
@@ -331,7 +331,7 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
             }
             if (!restoreDrawing(a, m.drawing))
                 return false;
-        } else if (a.hasType("LOOP")) {
+        } else if (a.hasType("LOOP") && !keepLoops) {
             if (li >= loopCount)
                 return false;
             auto& l = loaded[size_t(li++)];
@@ -356,16 +356,21 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
     const juce::ScopedLock lock(getCallbackLock());
     {
         const juce::SpinLock::ScopedLockType guard(performanceLock);
+        if (keepLoops)
+            for (size_t i = 0; i < settings.size(); ++i) {
+                settings[i].cc = macros[i].cc;
+                settings[i].channel = macros[i].channel;
+            }
         macros = settings;
         ++bounceGeneration;
         bounceReserved.store(-1);
         bounce.abort(anks::performance::BounceCapture::Interrupted);
     }
-    {
+    if (!keepLoops) {
         const juce::ScopedLock fileLock(loopFileLock);
         loopFiles = std::move(loaded);
+        loopPlayer.reset();
     }
-    loopPlayer.reset();
     for (auto& c : macroCache)
         c = {};
     midiLearn = -1;

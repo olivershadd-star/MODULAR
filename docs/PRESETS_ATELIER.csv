@@ -1,0 +1,31 @@
+Numero;Famille;Nom;MIDI bas;MIDI haut;Description
+01;Basses;Fondation;28;55;Basse triangle, sous-oscillateur sinus et saturation douce.
+02;Basses;Bielle EBM;28;60;Impulsion serrée et filtre semi-modulaire, attaque courte.
+03;Basses;Reese de cave;28;55;Trois scies désaccordées, grave sinus et affaissement léger.
+04;Basses;Morsure FM;28;60;Rapports harmoniques et modulation courte, basse lisible.
+05;Basses;Acide souple;32;64;Scie et enveloppe VCF dosée , couleur acide, pas une émulation 303.
+06;Basses;Cable grave;28;60;Corde pincée, double corps court et porte optique.
+07;Stabs et plucks;Lame sync;48;84;Deux analogiques avec sync partielle et harmoniques métalliques.
+08;Stabs et plucks;Prisme de phase;48;84;Distorsion de phase, porte optique et mouvement de phaser.
+09;Stabs et plucks;Voix froide;48;79;Voyelles tenues courtes et contour adouci.
+10;Stabs et plucks;Pincee de cuivre;43;79;Triangle replié, résonance dosée et attaque de cuivre.
+11;Stabs et plucks;Stab de beton;43;76;Machine à cordes sans accord fixe, filtre bande et mémoire de puissance.
+12;Stabs et plucks;Cloche sourde;48;84;FM inharmonique contrôlée et double corps sombre , couleur de cloche.
+13;Nappes;Cordes de nuit;43;79;Ensemble de cordes, triangle discret, filtre et phaser lent.
+14;Nappes;Choeur de cendre;48;79;Deux voyelles, nuage discret et registre médium.
+15;Nappes;Verre harmonique;48;84;Douze harmoniques accordées, sans étirement, mouvement doux.
+16;Nappes;Resonance fantome;43;79;Table formant, double corps et nuage au fond du son.
+17;Nappes;Membrane liquide;43;79;FM harmonique puis grains longs et double corps amorti.
+18;Nappes;Table crepusculaire;43;79;Growl doux et triangle, porte tenue puis granulaire Live.
+19;Percussions;Kick atelier;45;69;Clic puis corps de kick , MIDI 57 donne environ 55 Hz avec accord -24.
+20;Percussions;Tom rituel;36;72;Coup de bruit et résonateurs accordés, frappe ronde.
+21;Percussions;Bois electrique;43;84;Faible FM non entière, porte courte et aigu arrondi.
+22;Percussions;Tole vivante;36;79;Plaque métallique à six modes , objet inharmonique, pas une voix tonale.
+23;Percussions;Claques seches;48;79;Trois claques bruitées, écart 11 ms , percussion non mélodique.
+24;Percussions;Hat contenu;48;84;Bruit blanc filtré en aigu et porte optique très courte.
+25;Textures;Pilier sombre;28;67;Deux triangles, résonance sombre , fondation tonale pour les textures.
+26;Textures;Poussiere metallique;43;79;FM légère, nuage et décalage à zéro au départ pour garder la hauteur.
+27;Textures;Orgue fracture;36;79;Escalier numérique, douze bits, arpège coupé et grains synchronisés.
+28;Textures;Tuyauterie;36;72;Bruit dans le double corps , peigne fixe discret, sans suivi de clavier.
+29;Textures;Pluie accordee;43;84;Corde, petits grains et résonateurs accordés, sans transposition aléatoire.
+30;Textures;Rituel des debris;36;76;Bruit excité avec faible tenue, double corps et nuage percussif.

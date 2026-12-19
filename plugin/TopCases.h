@@ -1,4 +1,5 @@
 #pragma once
+#include "FactoryBank.h"
 // MODULAR 1.13.0 : contenu des 4 cases du bandeau du haut. Les reglages sont ceux de l'ancien bandeau,
 // ranges dans les pages des ecrans ; aucune fonction n'est retiree.
 namespace modular_screens {
@@ -113,7 +114,14 @@ public:
         setComponentID("files_case");
         addAndMakeVisible(import);
         // 1.16.2 : Clear vide la wave (silence ; sequenceur et boucles continuent).
-        headerReserve = 300;
+        headerReserve = 376;
+        addAndMakeVisible(presets);
+        presets.setComponentID("preset_browser");
+        presets.setButtonText("Presets");
+        presets.onClick = [this] {
+            refreshBank();
+            screen.showPage(4);
+        };
         addAndMakeVisible(clear);
         clear.setComponentID("clear_wav");
         clear.setButtonText("Clear");
@@ -127,7 +135,7 @@ public:
         import.onClick = [this] {
             choose(true, false);
         };
-        screen.setPages({libraryPage(), wavePage(), bouncePage(), presetPage()});
+        screen.setPages({libraryPage(), wavePage(), bouncePage(), presetPage(), bankPage()});
         refreshLibrary();
     }
     ~FilesCase() override { processor.stopPreview(); }
@@ -138,9 +146,17 @@ public:
 
 private:
     ModularProcessor& processor;
-    juce::TextButton import, clear;
+    juce::TextButton import, clear, presets;
+    int bankFamily = 0;
+    juce::String bankCaption;
+    Page bankPage();
+    void refreshBank();
+    void appendUserSounds(std::vector<Row>&);
+    void appendFactorySounds(std::vector<Row>&);
+    void chooseInstrument(bool saving);
     std::unique_ptr<juce::FileChooser> chooser;
     void layoutExtra(juce::Rectangle<int>, juce::Rectangle<int>) override {
+        presets.setBounds(getWidth() - 376, 8, 70, 22);
         import.setBounds(getWidth() - 12 - 96, 8, 96, 22);
         clear.setBounds(getWidth() - 12 - 96 - 6 - 110 - 6 - 64, 8, 64, 22);
         back.setBounds(getWidth() - 12 - 96 - 6 - 110, 8, 110, 22);
@@ -392,6 +408,7 @@ inline Page FilesCase::presetPage() {
                 }};
     return {"Presets", {kind, load, save, migrate}};
 }
+#include "PresetBrowser.h"
 // Ouvre la fenetre de fichiers : import d'un WAV, ou chargement / sauvegarde du type de preset choisi.
 inline void FilesCase::choose(bool audio, bool saving) {
     const int kind = presetKind, pos = juce::jlimit(0, ModularProcessor::slotCount - 1, kind - 3);
@@ -839,8 +856,8 @@ public:
         extraBelow = 14;
         addAndMakeVisible(mixer);
         mixer.setButtonText("Mixage");
-        mixer.setEnabled(false);
-        mixer.setTooltip("Table de mixage synthe + boucles : version 1.14.0");
+        mixer.setComponentID("show_mixer");
+        mixer.setTooltip("Table de mixage : synthe, 16 boucles et master");
         Row voices{"Voix actives",
                    [this] {
                        return juce::String(processor.activeVoiceCount.load()) + " / " +
@@ -856,10 +873,10 @@ public:
         startTimerHz(15);
     }
     void paint(juce::Graphics& g) override;
+    juce::TextButton mixer;
 
 private:
     ModularProcessor& processor;
-    juce::TextButton mixer;
     float meter = 0;
     juce::Rectangle<int> meterArea;
     void layoutExtra(juce::Rectangle<int>, juce::Rectangle<int> area) override {

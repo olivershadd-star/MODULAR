@@ -1901,6 +1901,7 @@ void checkOscillatorTypes() {
           "single cycle did not reach Ma table");
     check(renderEnergy(*r) > .05f, "Ma table is silent");
 }
+#include "test_factory_plugin.h"
 int runTests() {
     juce::ScopedJuceInitialiser_GUI init;
     // 1.16.0 : Figer, presets et Ma table ecrivent dans un dossier temporaire, pas dans les Documents.
@@ -2403,6 +2404,12 @@ int runTests() {
         editor->setSize(std::getenv("ANKS_UI_MINIMUM") ? 960 : modular_ui::designWidth,
                         std::getenv("ANKS_UI_MINIMUM") ? 600 : modular_ui::designHeight);
         editor->setVisible(true);
+        if (std::getenv("ANKS_UI_MIXER"))
+            if (auto* b = dynamic_cast<juce::Button*>(findAny(*editor, "show_mixer")))
+                b->onClick();
+        if (std::getenv("ANKS_UI_PRESETS"))
+            if (auto* b = dynamic_cast<juce::Button*>(findAny(*editor, "preset_browser")))
+                b->onClick();
         // 1.15.2 : apercu de la fenetre de dessin (macro 1, quelques pas et des notes du sequenceur).
         if (std::getenv("ANKS_UI_DRAW")) {
             auto m = q->macroInfo(0).settings;
@@ -2695,6 +2702,7 @@ int runTests() {
     checkNewCatalog(*p, *q);
     checkSimpleLine(*p, *q);
     checkTone(*p, *q);
+    checkFactoryAndMixer(*p, *q);
     // Callback timing remains separate from the Windows all-core CPU percentage.
     p->prepareToPlay(48000, 128);
     juce::AudioBuffer<float> timed(2, 128);
@@ -2722,7 +2730,12 @@ int runTests() {
     return 0;
 }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 3 && juce::String(argv[1]) == "--export-presets") {
+        juce::ScopedJuceInitialiser_GUI gui;
+        auto p = std::make_unique<ModularProcessor>();
+        return p->exportFactoryBank(juce::File(juce::String(argv[2]))) ? 0 : 1;
+    }
     try {
         return runTests();
     } catch (const std::exception& e) {

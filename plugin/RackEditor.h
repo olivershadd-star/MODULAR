@@ -311,6 +311,7 @@ public:
 #include "MainScreens.h"
 #include "LibraryBrowser.h"
 #include "TopCases.h"
+#include "MixerPanel.h"
 class ModuleDetails final : public juce::Component {
 public:
     ModuleDetails(ModularProcessor& p, int identity, int type) {
@@ -1426,7 +1427,7 @@ public:
     static constexpr int designWidth = modular_ui::designWidth, designHeight = modular_ui::designHeight;
     RackEditor(ModularProcessor& p)
         : AudioProcessorEditor(p), processor(p), brand(p), files(p), engineScreen(p), voice(p), rack(p),
-          loops(p), macros(p), drawPanel(p) {
+          loops(p), macros(p), drawPanel(p), mixer(p) {
         setResizable(true, true);
         setLookAndFeel(&theme);
         zoom = modular_ui::savedZoom();
@@ -1439,6 +1440,12 @@ public:
             canvas.addAndMakeVisible(*c);
         // 1.15.2 : fenetre de dessin des macros, cachee, posee par-dessus le rack quand on l'ouvre.
         canvas.addChildComponent(drawPanel);
+        canvas.addChildComponent(mixer);
+        canvas.addChildComponent(mixerTitle);
+        mixerTitle.setText("MIXAGE\n16 boucles / Synthe / Master", juce::dontSendNotification);
+        mixerTitle.setFont(juce::Font{juce::FontOptions{26.f}});
+        mixerTitle.setJustificationType(juce::Justification::centred);
+        voice.mixer.onClick = [this] { showMixer(!mixer.isVisible()); };
         macros.setDrawCallback([this](int macro) { drawPanel.open(macro); });
         // 1.14.0 : les deux ecrans sont lies ; les modules Controle suivent chacun leur ecran.
         modular_screens::ScreenCase::link(files, engineScreen);
@@ -1471,6 +1478,8 @@ public:
         rack.setBounds(400, 318, 1080, 632);
         macros.setBounds(1490, 190, 380, 760);
         drawPanel.setBounds(400, 318, 1080, 632);
+        mixer.setBounds(10, 190, 1860, 760);
+        mixerTitle.setBounds(400, 10, 1080, 170);
         float scale = std::min({zoom / 100.f, float(juce::jmax(1, getWidth())) / designWidth,
                                 float(juce::jmax(1, getHeight())) / designHeight});
         float x = (getWidth() - designWidth * scale) * .5f, y = (getHeight() - designHeight * scale) * .5f;
@@ -1490,6 +1499,16 @@ private:
     LoopsPanel loops;
     MacrosPanel macros;
     MacroDrawPanel drawPanel;
+    MixerPanel mixer;
+    juce::Label mixerTitle;
+    void showMixer(bool enabled) {
+        drawPanel.setVisible(false);
+        for (auto* c : std::array<juce::Component*, 5>{{&rack, &loops, &macros, &files, &engineScreen}})
+            c->setVisible(!enabled);
+        mixer.setVisible(enabled);
+        mixerTitle.setVisible(enabled);
+        voice.mixer.setButtonText(enabled ? "Rack" : "Mixage");
+    }
     int zoom = 100;
     juce::Component::SafePointer<juce::DocumentWindow> configuredFrame;
     juce::Rectangle<int> lastWorkArea;

@@ -62,8 +62,10 @@ jobs:
           Copy-Item -Path (Join-Path $projectPath 'THIRD_PARTY_NOTICES.md') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'third_party/surge/licenses') -Destination (Join-Path $stagePath 'Licences') -Recurse
           Copy-Item -Path (Join-Path $projectPath 'docs') -Destination $stagePath -Recurse
+          Copy-Item -Path (Join-Path $projectPath 'build-win/Presets') -Destination $stagePath -Recurse
           $diagnosticsPath = Join-Path $stagePath 'Diagnostics'
           New-Item -ItemType Directory -Force $diagnosticsPath | Out-Null
+          Copy-Item -Path (Join-Path $projectPath 'build-win/factory-validation.csv') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_audio.exe') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_modules.exe') -Destination $diagnosticsPath
           Copy-Item -Path (Join-Path $projectPath 'build-win/Release/bench_granular_v2.exe') -Destination $diagnosticsPath
@@ -131,6 +133,8 @@ jobs:
           files: Livraison/*.zip
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
+
+            **Nouveau 1.16.3 :** vue Mixage (16 boucles, synthe et master), gains et panoramiques lisses, mute/solo et vumetres ; 30 presets Atelier evolutifs, cinq familles et huit macros par son ; bouton Presets, sons personnels et chargement qui conserve boucles, mixage et sequence. Les 30 fichiers de presets sont inclus dans le ZIP.
 
             **Nouveau 1.16.2 :** bouton Clear de la wave ; Play / Stop des oscillateurs (plus de ligne Source), wave et oscillateurs ensemble ; ecrans Oscillateur A / B face a face avec Retour ; depart en Analogique ; volume par piste de boucle. Anciens projets : meme son.
             **Nouveau 1.16.1 :** les 7 oscillateurs moyens et lourds, soit 15 types pour A et B. Super (jusqu'a 7 voix desaccordees, essaim), Replieur (onde pliee facon Buchla + 8 faconneurs), Distorsion de phase (formes et resonances du Casio CZ), Additif (32 harmoniques, bosse, etirement), Corde (pincee ou frottee, deuxieme corde couplee), Metal (cloche, gong, plaque, tuyau, barre, felee, fer-blanc, enclume), Machine a cordes (16' 8' 4' 2', accord, ensemble facon Solina). Les reglages de la 1.16.0 gardent leur place dans Ableton.
