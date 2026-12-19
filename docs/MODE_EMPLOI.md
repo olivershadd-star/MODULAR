@@ -1,4 +1,50 @@
-# Modular 1.16.3 — Mode d'emploi
+# Modular 1.16.4 — Mode d'emploi
+
+## Editeur de dessin des automations (1.16.4)
+
+Le bouton Dessin d'une macro ouvre un editeur commun a huit onglets, avec apercu de
+chaque dessin. Ouvrir ou consulter cette page ne change pas le mode de lecture.
+**Dessin actif** permet de choisir sa lecture ; une modification du trace active
+le dessin de cette macro. L'enregistrement par mouvement (REC) garde son contenu et
+son fonctionnement independants : il n'est pas converti ni retouche par cet editeur.
+
+Trois outils : **Paliers** conserve une hauteur par pas comme auparavant ; **Main levee**
+trace librement ; **Points** permet de placer et deplacer les points. Un carre entre
+les points sert a courber le segment. Double-cliquer cette poignee remet sa courbure
+a zero. Le menu Segment applique courbe, courbe en S, maintien, escalier, onde,
+triangle ou impulsion aux segments partant des points selectionnes.
+
+**Lisser** est cumulatif : la premiere pression adoucit les angles ; la deuxieme
+arrondit davantage ; a partir de la troisieme les variations diminuent aussi en
+amplitude. Les pressions suivantes rapprochent le trace d'une ligne plate autour
+de son niveau moyen. Le compteur Lissage indique le nombre de pressions appliquees.
+Annuler et Retablir permettent de retrouver les etapes. Dessin initial restaure
+le trace rencontre au debut de cette session d'edition de la macro ; cette action
+est annulable. L'historique (32 modifications par macro) reste propre a la fenetre,
+pas au fichier de projet. Le dessin final, son lissage et son verrouillage sont sauvegardes.
+
+Maj sur une zone vide permet une selection rectangulaire ; Maj sur un point ajoute
+a la selection. Glisser un point selectionne deplace le groupe. Alt ou clic droit
+sur un point interieur le supprime ; Supprimer points agit sur la selection.
+Les extremites restent aux bords du temps. L'aimantation horizontale est facultative,
+avec grille de 4, 8, 16, 32 ou 64 divisions. Les paliers restent fixes a 16 pas par mesure.
+
+Les pinceaux rampe, triangle et sinus remplissent une cellule de grille. Le menu
+Forme / niveau fournit des formes completes et les trois niveaux droits. Copier /
+Coller copie le dessin et sa duree sans changer la destination ni la liaison MIDI.
+Verrouiller protege le trace. Inverser, Raccorder, Varier 5 %, Reduire / Amplifier,
+Phase, Etirer et Incliner sont annulables. Etirer / Incliner concernent les points
+selectionnes. Une transformation qui ferait croiser les points est refusee.
+Reduire / Amplifier agit autour de 50 % ; Lisser conserve le niveau moyen du trace.
+Raccorder adoucit la jonction debut/fin ; une rampe sans raccord peut garder un saut volontaire.
+
+La duree reste de 1 a 4 mesures. Les reperes des notes et la tete de lecture suivent
+le sequenceur interne, comme auparavant. Les modifications a la souris sont
+previsualisees pendant le glisser, puis appliquees au relachement. Les dessins
+anciens gardent leur interpolation d'origine jusqu'a leur modification. Les nouveaux
+traces sont prepares hors du calcul audio puis lus par interpolation dans une table.
+Les menus Max, les ports loopMIDI et le traducteur textuel ne font pas partie de cette version.
+
 
 ## Mixage et presets Atelier (1.16.3)
 

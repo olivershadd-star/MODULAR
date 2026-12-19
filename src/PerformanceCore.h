@@ -1,55 +1,9 @@
 #pragma once
 #include "Engine.h"
 #include "LoopSync.h"
+#include "DrawingCurve.h"
 namespace anks::performance {
 constexpr int points = 512;
-// 1.15.2 : mode Dessin (mode 2). 16 pas par mesure, 1 a 4 mesures ; forme 0 = escalier, 1 = courbe
-// (escalier lisse), 2 = points relies.
-constexpr int drawStepsPerBar = 16, drawMaxBars = 4, drawSteps = drawStepsPerBar * drawMaxBars;
-enum DrawShape {
-    drawStairs = 0,
-    drawCurve = 1,
-    drawPoints = 2
-};
-struct Drawing {
-    std::array<float, drawSteps> value{};
-    std::array<bool, drawSteps> point{};
-    int bars = 1, shape = drawStairs;
-    int steps() const { return std::clamp(bars, 1, drawMaxBars) * drawStepsPerBar; }
-    // Points : un point relie au suivant (en boucle) ; aucun point = en bas.
-    double pointsAt(double x) const {
-        const int count = steps();
-        int before = -1, after = -1;
-        for (int k = 0; k < count; ++k) {
-            const int back = (int(x) - k + count) % count, ahead = (int(x) + 1 + k) % count;
-            if (before < 0 && point[size_t(back)])
-                before = back;
-            if (after < 0 && point[size_t(ahead)])
-                after = ahead;
-        }
-        if (before < 0)
-            return 0;
-        const double from = x - std::fmod(x - before + count, double(count));
-        const double span = std::fmod(after - before + count - 1, double(count)) + 1;
-        return value[size_t(before)] + (value[size_t(after)] - value[size_t(before)]) * (x - from) / span;
-    }
-    // pos = 0..1 sur toute la longueur du dessin.
-    double at(double pos) const {
-        const int count = steps();
-        const double x = std::clamp(pos, 0., 1.) * count;
-        const int i = std::min(count - 1, int(x));
-        if (shape == drawPoints)
-            return std::clamp(pointsAt(std::min(x, count - 1e-9)), 0., 1.);
-        if (shape == drawCurve) {
-            // La courbe passe par le milieu de chaque pas.
-            const double c = std::fmod(x - .5 + count, double(count));
-            const int j = std::min(count - 1, int(c));
-            const double a = value[size_t(j)], b = value[size_t((j + 1) % count)];
-            return a + (b - a) * (.5 - .5 * std::cos(3.141592653589793 * (c - j)));
-        }
-        return value[size_t(i)];
-    }
-};
 struct Macro {
     int module = -1, field = 1, mode = 0, shape = 0, cc = -1, channel = 0;
     Drawing drawing;

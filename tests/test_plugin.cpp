@@ -342,6 +342,10 @@ void checkV17ParameterIndices(ModularProcessor& p) {
     expect("wave_level");
     for (int i = 1; i <= 16; ++i)
         expect("loop" + juce::String(i) + "_level");
+    for (int i = 1; i <= 16; ++i)
+        expect("loop" + juce::String(i) + "_pan");
+    for (auto id : {"mix_synth_db", "mix_synth_pan", "mix_synth_solo", "mix_master_db"})
+        expect(id);
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
@@ -561,7 +565,8 @@ void checkLayoutAndDrawing() {
     auto* panel = findAny(*editor, "macro_draw_panel");
     check(draw && panel && !panel->isVisible(), "macro drawing button missing");
     draw->onClick();
-    check(panel->isVisible() && p->macroInfo(0).settings.mode == 2, "pencil does not open the drawing");
+    check(panel->isVisible() && p->macroInfo(0).settings.mode == 0,
+          "opening the editor changed the independent playback mode");
 }
 // 1.16.2 : la wave a cote des oscillateurs (a son niveau), Clear, volume d'une piste de boucle.
 float playEnergy(ModularProcessor& p) {
@@ -1902,6 +1907,7 @@ void checkOscillatorTypes() {
     check(renderEnergy(*r) > .05f, "Ma table is silent");
 }
 #include "test_factory_plugin.h"
+#include "test_drawing_plugin.h"
 int runTests() {
     juce::ScopedJuceInitialiser_GUI init;
     // 1.16.0 : Figer, presets et Ma table ecrivent dans un dossier temporaire, pas dans les Documents.
@@ -1919,6 +1925,10 @@ int runTests() {
     checkScreenScroll();
     checkClearAndWaveMix();
     checkLayoutAndDrawing();
+    checkDetailedDrawingState();
+    checkDrawingEditorActions();
+    checkDrawingMouse();
+    checkBadDrawingState();
     checkKickModule();
     checkTenSlots();
     checkChassisScreens();

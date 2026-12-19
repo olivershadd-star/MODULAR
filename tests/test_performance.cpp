@@ -77,8 +77,24 @@ static void testDrawing() {
     d.bars = 2;
     check(d.steps() == 32 && std::abs(m.evaluate(0, 4, 0, true) - d.at(.5)) < 1e-9, "two-bar drawing");
 }
+void checkDetailedCurvePlayback() {
+    std::array<anks::performance::Macro, 8> lanes;
+    for (auto& m : lanes) {
+        m.mode = 2;
+        m.drawing.preset(3);
+        m.drawing.smooth();
+    }
+    double sum = 0;
+    tracking = true;
+    for (int n = 0; n < 10000; ++n)
+        for (auto& m : lanes)
+            sum += m.evaluate(.5, double(n) / 300, n / 100., true);
+    tracking = false;
+    check(allocs == 0 && std::isfinite(sum) && sum > 1, "detailed curve playback allocated or failed");
+}
 int main() {
     try {
+        checkDetailedCurvePlayback();
         testLoopPlayStop();
         testDrawing();
         anks::performance::Macro m;

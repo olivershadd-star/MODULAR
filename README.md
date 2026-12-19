@@ -1,4 +1,10 @@
-# ANKS LABS / MODULAR 1.16.3
+# ANKS LABS / MODULAR 1.16.4
+
+Nouveau : **Dessin** dispose de huit onglets, des paliers historiques, du trait libre,
+des points avec courbures, d'une selection multiple et de pinceaux rythmiques.
+Le lissage est progressif : arrondir, puis attenuer vers le niveau moyen.
+Copier/coller, annuler/retablir, dessin initial, transformations et verrouillage.
+L'enregistrement au potard reste independant. Voir le [mode d'emploi](docs/MODE_EMPLOI.md).
 
 Nouveau : **Mixage** ouvre la console des 16 boucles, du synthé et du master (volume,
 balance stéréo, mute/solo, vumètres). **Presets**, dans l'écran Wave, ouvre les 30 sons

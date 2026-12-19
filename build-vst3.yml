@@ -134,6 +134,8 @@ jobs:
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
+            **Nouveau 1.16.4 :** editeur de dessin des huit automations : paliers conserves, lissage progressif vers le niveau moyen, main levee, points courbes, selection multiple, pinceaux, annulation et transformations. REC reste independant ; anciens dessins conserves.
+
             **Nouveau 1.16.3 :** vue Mixage (16 boucles, synthe et master), gains et panoramiques lisses, mute/solo et vumetres ; 30 presets Atelier evolutifs, cinq familles et huit macros par son ; bouton Presets, sons personnels et chargement qui conserve boucles, mixage et sequence. Les 30 fichiers de presets sont inclus dans le ZIP.
 
             **Nouveau 1.16.2 :** bouton Clear de la wave ; Play / Stop des oscillateurs (plus de ligne Source), wave et oscillateurs ensemble ; ecrans Oscillateur A / B face a face avec Retour ; depart en Analogique ; volume par piste de boucle. Anciens projets : meme son.

@@ -1,4 +1,5 @@
 #pragma once
+#include "DrawingIO.h"
 ModularProcessor::MacroInfo ModularProcessor::macroInfo(int i) const {
     const juce::SpinLock::ScopedLockType guard(performanceLock);
     return {macros[size_t(i)], macroPointers[size_t(i)]->load(), macroOutputs[size_t(i)].load()};
@@ -232,6 +233,7 @@ void ModularProcessor::saveDrawing(juce::ValueTree& a, const anks::performance::
     a.setProperty("drawPoints", points, nullptr);
     a.setProperty("drawBars", d.bars, nullptr);
     a.setProperty("drawShape", d.shape, nullptr);
+    modular_drawing::save(a, d);
 }
 bool ModularProcessor::restoreDrawing(const juce::ValueTree& a, anks::performance::Drawing& d) {
     d = {};
@@ -248,7 +250,7 @@ bool ModularProcessor::restoreDrawing(const juce::ValueTree& a, anks::performanc
     }
     for (int i = 0; i < juce::jmin(points.length(), anks::performance::drawSteps); ++i)
         d.point[size_t(i)] = points[i] == '1';
-    return true;
+    return modular_drawing::load(a, d);
 }
 juce::ValueTree ModularProcessor::savePerformance() const {
     juce::ValueTree t("PERFORMANCE");

@@ -92,6 +92,8 @@ public:
     };
     MacroInfo macroInfo(int) const;
     void setMacro(int, const anks::performance::Macro&);
+    void setMacroDrawing(int, const anks::performance::Drawing&, bool activate = true);
+    void activateDrawing(int, bool);
     void recordMacro(int);
     void clearMacro(int);
     void learnMacro(int);
