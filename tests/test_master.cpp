@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "MasterDynamics.h"
 #include <cassert>
 #include <cmath>
