@@ -3,7 +3,7 @@
 namespace modular_factory {
 inline bool accompanimentParameter(const juce::String& id) {
     return id.startsWith("loop") || id.startsWith("mix_") || id.startsWith("line_") ||
-           id.startsWith("seq_") || id == "synth_mute";
+           id.startsWith("seq_") || id.startsWith("master_") || id == "synth_mute";
 }
 inline void setValue(juce::ValueTree& tree, const juce::String& id, float value) {
     auto node = tree.getChildWithProperty("id", id);

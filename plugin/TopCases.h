@@ -878,19 +878,10 @@ public:
         addAndMakeVisible(mixer);
         mixer.setButtonText("Mixage");
         mixer.setComponentID("show_mixer");
-        mixer.setTooltip("Table de mixage : synthe, 16 boucles et master");
-        Row voices{"Voix actives",
-                   [this] {
-                       return juce::String(processor.activeVoiceCount.load()) + " / " +
-                              juce::String(int(processor.state.getRawParameterValue("polyphony")->load()));
-                   },
-                   nullptr, nullptr};
-        auto later = textRow("Arrive en", "1.14.0");
-        screen.setPages({{"Voix", {parameterRow(p.state, "polyphony", "Polyphonie"), voices}},
-                         {"Bande", {later}},
-                         {"Chorus", {later}},
-                         {"Comp", {later}},
-                         {"Lim", {later}}});
+        mixer.setTooltip("Table de mixage : synthe, 15 pistes audio et master");
+        const auto reserved = textRow("Etat", "Reserve / non actif");
+        screen.setPages({voicePage(), {"Bande", {reserved}}, {"Chorus", {reserved}},
+                         compressorPage(), limiterPage()});
         startTimerHz(15);
     }
     void paint(juce::Graphics& g) override;
@@ -899,6 +890,13 @@ public:
 private:
     ModularProcessor& processor;
     float meter = 0;
+    std::array<float, modular_master::MeterCount> levels{};
+    Page voicePage();
+    Page compressorPage();
+    Page limiterPage();
+    Row masterParameter(modular_master::Field, juce::String,
+                        std::function<juce::String(float)> format = nullptr);
+    Row masterMeter(juce::String, modular_master::Meter, bool reduction = false);
     juce::Rectangle<int> meterArea;
     void layoutExtra(juce::Rectangle<int>, juce::Rectangle<int> area) override {
         mixer.setBounds(getWidth() - 12 - 64, 8, 64, 22);
@@ -906,10 +904,13 @@ private:
     }
     void timerCallback() override {
         meter = std::max(processor.meterPeak.exchange(0), meter * .85f);
+        for (size_t i = 0; i < levels.size(); ++i)
+            levels[i] = std::max(processor.masterMeters[i].exchange(0), levels[i] * .85f);
         repaint(meterArea.expanded(2));
         repaint(0, 0, getWidth() - 80, 32);
     }
 };
+#include "MasterPages.h"
 inline void VoiceCase::paint(juce::Graphics& g) {
     ScreenCase::paint(g);
     auto bar = meterArea.toFloat();
@@ -917,7 +918,7 @@ inline void VoiceCase::paint(juce::Graphics& g) {
     g.fillRoundedRectangle(bar, 3);
     const float db = meter > 1e-5f ? 20 * std::log10(meter) : -90.f;
     const float fill = juce::jlimit(0.f, 1.f, (db + 60) / 60);
-    g.setColour(db > -1 ? red : db > -9 ? juce::Colour(0xffd7b75d) : juce::Colour(0xff6fae6a));
+    g.setColour(meter >= 1 ? red : db > -9 ? juce::Colour(0xffd7b75d) : juce::Colour(0xff6fae6a));
     g.fillRoundedRectangle(bar.withWidth(bar.getWidth() * fill), 3);
     g.setColour(juce::Colour(0xffd7b75d));
     g.setFont(10);

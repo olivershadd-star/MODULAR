@@ -8,6 +8,7 @@
 #include "PerformanceCore.h"
 #include "BounceCapture.h"
 #include "MixerCore.h"
+#include "MasterSchema.h"
 class ModularProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
     ModularProcessor();
@@ -142,6 +143,7 @@ public:
     std::atomic<float> meterPeak{0};
     std::atomic<bool> clipLatch{false};
     std::array<std::atomic<float>, 18> mixerPeaks{};
+    std::array<std::atomic<float>, modular_master::MeterCount> masterMeters{};
     void setRouteOrder(const std::array<int, 3>&);
     void editBodyParameter(size_t, float);
 
@@ -228,6 +230,10 @@ private:
     std::atomic<float>* mixSynthSolo = nullptr;
     std::atomic<float>* mixMasterDb = nullptr;
     anks::performance::StereoGain synthBus, masterBus;
+    anks::performance::MasterDynamics masterEffects;
+    std::array<std::atomic<float>*, modular_master::Count> masterPointers{};
+    anks::performance::MasterSettings readMasterSettings() const;
+    void publishMasterMeters();
     double synthBusPeak = 0;
     void updateMixer();
     void finishMixer(juce::AudioBuffer<float>&);

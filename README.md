@@ -1,4 +1,12 @@
-# ANKS LABS / MODULAR 1.16.6
+# ANKS LABS / MODULAR 1.16.7
+
+Nouveau 1.16.7 : **Voix & Master → Comp / Lim** pilote une compression et un
+limiteur stéréo sur le mix complet (synthé + pistes audio). Réglages automatisables,
+bypass général, mesures d'entrée/sortie et de réduction de gain. Sans latence ajoutée.
+Les deux traitements sont éteints par défaut pour préserver les anciens projets.
+Pour protéger la sortie : activer **Limiteur actif**, conserver le plafond à **−1 dBFS**
+et laisser **Bypass mastering** sur Off. Bande et Chorus restent réservés, sans traitement.
+Le bounce du synthé reste pris avant la console et le mastering.
 
 Nouveau : les deux écrans forment une seule zone de travail. Douze menus restent
 visibles : Bibliothèque, Wave, Bounce, Presets, Atelier, Oscillateurs à gauche ;

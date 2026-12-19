@@ -1,4 +1,47 @@
-# Modular 1.16.6 — Mode d'emploi
+# Modular 1.16.7 — Mode d'emploi
+
+## Compression et limiteur du master (1.16.7)
+
+Dans **Voix & Master**, les pages **Comp** et **Lim** sont maintenant actives.
+Elles traitent ensemble les canaux gauche et droit pour conserver l'image stéréo.
+Le chemin est : synthé et pistes audio → console et volume master → gain d'entrée
+mastering → compression → limiteur → sortie. La pré-écoute passe aussi dans cette sortie.
+Il s'agit d'un seul traitement global, pas d'un traitement par voix polyphonique.
+
+Les deux effets sont **éteints par défaut**. **Bypass mastering = On** contourne le gain
+d'entrée et les deux effets. Les interrupteurs sont lissés pour éviter les ruptures.
+Les anciens projets sans ces réglages gardent leur fonctionnement initial. Une création
+complète enregistre le mastering ; charger un preset d'instrument ne le remplace pas.
+Les réglages sont automatisables dans l'hôte.
+
+**Protection simple** : ouvrir Lim, mettre Bypass mastering sur Off et Limiteur actif
+sur On. Commencer avec un plafond de **−1 dBFS**, une entrée à **0 dB** et un relâchement
+à **100 ms**. La réduction indique de combien les crêtes sont atténuées. Une forte réduction
+permanente invite à baisser les pistes, plutôt qu'à pousser davantage le limiteur.
+Il protège les crêtes des échantillons, sans latence ajoutée ; ce n'est pas un limiteur
+true-peak avec suréchantillonnage et il ne répare pas une distorsion déjà présente en amont.
+Un relâchement trop court peut modifier les basses et une limitation forte peut s'entendre.
+
+**Compression** : activer Compression active dans Comp. Le seuil détermine à partir de
+quel niveau elle agit ; le ratio dose la réduction. L'attaque laisse passer plus ou moins
+les transitoires, le relâchement règle le retour au gain normal, et le coude doux adoucit
+l'entrée en compression. Compensation remonte le niveau, sans réglage automatique.
+Dose compression permet le mélange parallèle (0 % = signal sec, 100 % = compressé).
+Le coupe-bas du détecteur empêche les graves de trop commander la compression ; il
+ne coupe pas les graves du son. À 0 Hz il est désactivé. Pour démarrer : seuil −18 dB,
+ratio 3:1, attaque 10 ms, relâchement 150 ms, coude 6 dB, compensation 0 dB.
+
+Les mesures sont des **crêtes et réductions de gain**, pas des LUFS. Elles retombent
+progressivement à l'écran. Les lignes supplémentaires défilent à la molette ; Maj permet
+les changements fins. La page Voix conserve polyphonie, voix actives et volume master,
+et donne accès au gain d'entrée et au bypass général. Le rouge signale la saturation de
+sortie ; une réduction du limiteur n'est pas en elle-même une saturation.
+
+Le **bounce du synthé** reste enregistré après les modules et macros, mais **avant la
+console et le mastering**, sans les pistes d'accompagnement. Il n'imprime donc pas ces
+deux effets globaux : à sa lecture, la piste passe dans le même master que les autres.
+Les pages **Bande** et **Chorus** du master sont indiquées « Réservé / non actif ».
+Elles ne traitent pas le son ; les modules du rack portant ces noms sont indépendants.
 
 ## Deux écrans, douze menus communs (1.16.6)
 
@@ -782,7 +825,8 @@ retiree.
   arrivent avec l'etape suivante. Quatre boutons directs : Sortie, Accord, Vie,
   Relachement (Accord et Vie sont grises jusqu'a l'etape suivante).
 - **Voix & Master** : page Voix (Polyphonie, Voix actives) et niveau de sortie sous
-  l'ecran. Les pages Bande, Chorus, Comp, Lim et le bouton Mixage arrivent en 1.14.0.
+  l'ecran. Mixage ouvre la console ; Comp et Lim traitent le mix complet depuis 1.16.7.
+  Bande et Chorus restent reserves, sans traitement (voir la section mastering en debut de guide).
 
 **Se servir d'un ecran** : cliquer un onglet ou utiliser les fleches pour changer de
 page ; cliquer une ligne pour la choisir ; la molette ou un glisser vertical change sa

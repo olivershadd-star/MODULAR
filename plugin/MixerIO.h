@@ -12,6 +12,7 @@ void ModularProcessor::updateMixer() {
         || (!kinetaktAudio->mute[15] && (!sequenceSolo || kinetaktAudio->solo[15]));
     synthBus.target(mixSynthDb->load(), mixSynthPan->load(), (!anyLoopSolo || soloSynth) && sequenceSynth);
     masterBus.target(mixMasterDb->load(), 0);
+    masterEffects.beginBlock(readMasterSettings());
     synthBusPeak = 0;
     for (size_t i = 0; i < size_t(loopCount); ++i)
         loopPlayer.set(int(i), loopFiles[i].sample.get(),
@@ -29,11 +30,13 @@ void ModularProcessor::publishPeak(std::atomic<float>& meter, double value) {
 void ModularProcessor::finishMixer(juce::AudioBuffer<float>& out) {
     double peak = 0;
     for (int i = 0; i < out.getNumSamples(); ++i) {
-        const auto y = masterBus.next({out.getSample(0, i), out.getSample(1, i)});
+        const auto bus = masterBus.next({out.getSample(0, i), out.getSample(1, i)});
+        const auto y = masterEffects.next(bus);
         peak = std::max({peak, std::abs(y.left), std::abs(y.right)});
         out.setSample(0, i, float(std::clamp(y.left, -1., 1.)));
         out.setSample(1, i, float(std::clamp(y.right, -1., 1.)));
     }
+    publishMasterMeters();
     publishPeak(mixerPeaks[0], synthBusPeak);
     for (int i = 0; i < audioTrackCount; ++i)
         publishPeak(mixerPeaks[size_t(i + 1)], loopPlayer.peak(i) * loopGain);

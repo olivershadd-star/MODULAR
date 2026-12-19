@@ -99,3 +99,13 @@ sequence_facade.cpp adapte cette interface au transport, aux pistes et aux proje
 Modular. KinetaktSequence.h adapte le séquençage à une file d'événements bornée.
 Le moteur audio, les samples, les inserts et les effets partagés de Kinétakt ne sont
 pas embarqués : Modular produit l'audio avec son moteur et ses lecteurs existants.
+
+
+## Dynamique du master — Modular 1.16.7
+
+Le limiteur stereo sans latence reprend le principe de KICK Lab (ANKS Labs, AGPL),
+reference 88024788d42cdbe05f5eea4543e4578dabfe20b4,
+experiments/kicklab/source/src/engine.cpp : gain commun aux canaux, action immediate
+sur les cretes d'echantillons et retour progressif. Implementation propre a Modular
+dans src/MasterDynamics.h, avec compression douce et lecture des reglages en blocs.
+Source : https://github.com/olivershadd-star/KICK

@@ -347,6 +347,11 @@ void checkV17ParameterIndices(ModularProcessor& p) {
     for (auto id : {"mix_synth_db", "mix_synth_pan", "mix_synth_solo", "mix_master_db"})
         expect(id);
     expect("source_exclusive");
+    for (auto id : {"master_bypass", "master_input_db", "master_comp_on", "master_comp_threshold",
+                    "master_comp_ratio", "master_comp_attack", "master_comp_release", "master_comp_knee",
+                    "master_comp_makeup", "master_comp_mix", "master_comp_sidechain", "master_lim_on",
+                    "master_lim_input", "master_lim_ceiling", "master_lim_release"})
+        expect(id);
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
@@ -1838,6 +1843,7 @@ void checkOscillatorTypes() {
     check(renderEnergy(*r) > .05f, "Ma table is silent");
 }
 #include "test_factory_plugin.h"
+#include "test_master_plugin.h"
 #include "test_kinetakt_plugin.h"
 #include "test_drawing_plugin.h"
 int runTests() {
@@ -2645,6 +2651,7 @@ int runTests() {
     checkSimpleLine(*p, *q);
     checkTone(*p, *q);
     checkFactoryAndMixer(*p, *q);
+    checkMastering();
     checkKinetaktIntegration();
     // Callback timing remains separate from the Windows all-core CPU percentage.
     p->prepareToPlay(48000, 128);

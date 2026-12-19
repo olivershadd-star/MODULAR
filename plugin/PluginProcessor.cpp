@@ -112,6 +112,8 @@ ModularProcessor::ModularProcessor()
     mixSynthPan = state.getRawParameterValue("mix_synth_pan");
     mixSynthSolo = state.getRawParameterValue("mix_synth_solo");
     mixMasterDb = state.getRawParameterValue("mix_master_db");
+    for (size_t field = 0; field < masterPointers.size(); ++field)
+        masterPointers[field] = state.getRawParameterValue(modular_master::fields[field].id);
     synthMute = state.getRawParameterValue("synth_mute");
     lineChoke = state.getRawParameterValue("line_choke");
     startTimerHz(20);
@@ -140,6 +142,9 @@ void ModularProcessor::prepareToPlay(double sr, int) {
     loopPlayer.prepare(sr);
     synthBus.prepare(sr, mixSynthDb->load(), mixSynthPan->load());
     masterBus.prepare(sr, mixMasterDb->load(), 0);
+    masterEffects.prepare(sr, readMasterSettings());
+    for (auto& meter : masterMeters)
+        meter.store(0);
     for (auto& peak : mixerPeaks)
         peak.store(0);
     updateParameters();
@@ -428,6 +433,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
     toggle("mix_synth_solo", "Mixage synthe solo", false);
     add("mix_master_db", "Mixage master volume dB", -60, 6, .1f, 0);
     toggle("source_exclusive", "Source WAV ou oscillateurs", false);
+    for (const auto& field : modular_master::fields)
+        if (field.toggle)
+            toggle(field.id, field.name, field.initial > .5f);
+        else
+            add(field.id, field.name, field.minimum, field.maximum, field.step, field.initial);
     return l;
 }
 juce::String ModularProcessor::oscKnobId(int slot, anks::OscType type, int knob) {
@@ -1074,6 +1084,7 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
         linePlayer.reset();
         loopPlayer.stopSequence();
         kinetaktMacros.fill(std::numeric_limits<double>::quiet_NaN());
+        masterEffects.prepare(audioRate, readMasterSettings());
     }
     prepareFxBanks();
     return true;
@@ -1819,6 +1830,8 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
 
 #include "PerformanceIO.h"
 #include "FreezeIO.h"
+
+#include "MasterIO.h"
 
 #include "MixerIO.h"
 
