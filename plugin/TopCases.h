@@ -507,7 +507,7 @@ private:
     static constexpr int niveauxPage = 3;
     ModularProcessor& processor;
     std::array<int, 2> shownTypes{{-1, -1}};
-    // 1.16.2 : Play / Stop des oscillateurs (= le choix Source) et Retour vers la page d'avant les oscillateurs.
+    // 1.16.2 : Play / Stop des oscillateurs (= le choix Source) ; Retour vers la page d'avant.
     juce::TextButton play, retour;
     int lastPage = niveauxPage;
     bool oscillatorsOn() const { return processor.state.getRawParameterValue("source_mode")->load() > .5f; }

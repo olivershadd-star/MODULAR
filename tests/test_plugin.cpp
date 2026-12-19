@@ -617,7 +617,7 @@ void checkScreenScroll() {
     for (auto id : {"output", "release", "lr_amount", "transpose"})
         check(findControl(*brand, id) && !findControl(*engine, id), "direct knob not under the logo");
     auto& screen = engine->screen;
-    // 1.16.0 : la page Melange (ecran 2) a le plus de lignes (page 1 depuis 1.16.2 : la Base est dans Oscill).
+    // 1.16.0 : la page Melange (ecran 2) a le plus de lignes (page 1 depuis 1.16.2).
     screen.showPage(1);
     // Un petit ecran (5 lignes) : les autres lignes se cachent et les fleches doivent les montrer.
     screen.setSize(400, 130);
@@ -1499,7 +1499,7 @@ void checkTone(ModularProcessor& p, ModularProcessor& q) {
         std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
         auto* files = dynamic_cast<modular_screens::FilesCase*>(findAny(*editor, "files_case"));
         check(files != nullptr, "files screen missing");
-        // 1.16.2 : l'ancienne source reste telle quelle ; Play puis Stop osc. menent aux oscillateurs puis a la wave.
+        // 1.16.2 : l'ancienne source reste ; Play puis Stop osc. : oscillateurs, puis la wave.
         auto* play = dynamic_cast<juce::Button*>(findAny(*editor, "osc_play"));
         check(play && get(p, "source_mode") == -1 && !findAny(*editor, "tone_preset"),
               "legacy source exposed as a third new source");
