@@ -1,4 +1,16 @@
-# ANKS LABS / MODULAR 1.16.4
+# ANKS LABS / MODULAR 1.16.5
+
+Nouveau : **Kinetakt**, dans le bandeau des pas, ouvre le séquenceur original de
+Kinétakt à la place du rack central. **Rack** ramène aux modules, sans arrêter la lecture.
+Les pistes **1–15** commandent les pistes audio ; la **16** joue le synthé de Modular.
+64 pas par piste, longueurs et vitesses indépendantes, notes et accords, vélocités,
+conditions, micro-timing, retriggers, locks, slides, LFO, scènes, patterns A–P et Song.
+Les huit commandes de la piste synthé pilotent les huit macros de Modular.
+Un seul moteur audio : celui de Modular. Les samples, filtres et effets audio de
+Kinétakt ne sont pas ajoutés. Le bandeau reste utilisable comme résumé du séquençage.
+Les anciens projets conservent leur lecture simple jusqu'à l'ouverture de Kinetakt.
+Les données de l'ancienne boucle 16 sont archivées dans le projet, sans être jouées.
+Voir le [mode d'emploi](docs/MODE_EMPLOI.md).
 
 Nouveau : **Dessin** dispose de huit onglets, des paliers historiques, du trait libre,
 des points avec courbures, d'une selection multiple et de pinceaux rythmiques.
@@ -6,7 +18,7 @@ Le lissage est progressif : arrondir, puis attenuer vers le niveau moyen.
 Copier/coller, annuler/retablir, dessin initial, transformations et verrouillage.
 L'enregistrement au potard reste independant. Voir le [mode d'emploi](docs/MODE_EMPLOI.md).
 
-Nouveau : **Mixage** ouvre la console des 16 boucles, du synthé et du master (volume,
+Nouveau : **Mixage** ouvre la console des 15 pistes audio, du synthé et du master (volume,
 balance stéréo, mute/solo, vumètres). **Presets**, dans l'écran Wave, ouvre les 30 sons
 Atelier classés en cinq familles. Chaque son offre huit macros avec des plages limitées.
 Le chargement d'un son conserve les boucles, le mixage, le séquenceur et les affectations

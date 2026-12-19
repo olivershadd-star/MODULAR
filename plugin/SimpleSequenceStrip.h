@@ -65,7 +65,7 @@ class SimpleSequenceStrip final : public juce::Component, private juce::Timer {
     ModularProcessor& processor;
     int selected = 0;
     bool updating = false;
-    juce::TextButton play, original;
+    juce::TextButton play, original, expand;
     juce::ToggleButton enabled, choke;
     SequenceValue tempo, value, velocity;
     juce::Label tempoLabel, selection, valueLabel, velocityLabel, hint;
@@ -88,13 +88,14 @@ class SimpleSequenceStrip final : public juce::Component, private juce::Timer {
         updating = true;
         auto p = processor.sequencePattern();
         const auto& s = p.steps[size_t(selected)];
-        selection.setText("Pas " + juce::String(selected + 1), juce::dontSendNotification);
+        selection.setText("Pas " + juce::String(processor.sequenceFirstStep() + selected + 1), juce::dontSendNotification);
         value.setValue(s.transpose, juce::dontSendNotification);
         velocity.setValue(s.velocity, juce::dontSendNotification);
         enabled.setToggleState(s.on, juce::dontSendNotification);
         play.setButtonText(processor.state.getRawParameterValue("line_play")->load() > .5f ? "STOP" : "PLAY");
         for (int i = 0; i < 16; ++i) {
             auto& b = pads[size_t(i)];
+            b.number = processor.sequenceFirstStep() + i;
             b.active = p.steps[size_t(i)].on;
             b.selected = i == selected;
             b.playing = i == processor.lineCursor.load();
@@ -194,6 +195,10 @@ public:
                 edit([n](auto& s) { s.transpose = juce::jlimit(-12, 12, s.transpose + n); });
             };
         }
+        addAndMakeVisible(expand);
+        expand.setButtonText("Kinetakt");
+        expand.setComponentID("open_kinetakt");
+        expand.onClick = [this] { processor.sequencerViewRequested.store(true); };
         refresh();
         startTimerHz(15);
     }
@@ -214,7 +219,8 @@ public:
         enabled.setBounds(634, 4, 65, 24);
         original.setBounds(707, 4, 122, 24);
         choke.setBounds(838, 4, 82, 24);
-        hint.setBounds(926, 4, getWidth() - 934, 24);
+        expand.setBounds(getWidth() - 110, 4, 102, 24);
+        hint.setVisible(false);
         // 1.13.0 : 16 pas sur toute la largeur du bandeau (1080 px).
         const int pad = (getWidth() - 16) / 16;
         for (int i = 0; i < 16; ++i)

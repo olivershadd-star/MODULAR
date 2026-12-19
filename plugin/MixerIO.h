@@ -1,16 +1,24 @@
 #pragma once
 void ModularProcessor::updateMixer() {
     bool anyLoopSolo = false;
-    for (int i = 0; i < loopCount; ++i)
+    bool sequenceSolo = false;
+    if (kinetaktEnabled)
+        for (bool solo : kinetaktAudio->solo)
+            sequenceSolo |= solo;
+    for (int i = 0; i < audioTrackCount; ++i)
         anyLoopSolo |= loopFiles[size_t(i)].sample && loopSolo[size_t(i)]->load() > .5f;
     const bool soloSynth = mixSynthSolo->load() > .5f;
-    synthBus.target(mixSynthDb->load(), mixSynthPan->load(), !anyLoopSolo || soloSynth);
+    const bool sequenceSynth = !kinetaktEnabled
+        || (!kinetaktAudio->mute[15] && (!sequenceSolo || kinetaktAudio->solo[15]));
+    synthBus.target(mixSynthDb->load(), mixSynthPan->load(), (!anyLoopSolo || soloSynth) && sequenceSynth);
     masterBus.target(mixMasterDb->load(), 0);
     synthBusPeak = 0;
     for (size_t i = 0; i < size_t(loopCount); ++i)
         loopPlayer.set(int(i), loopFiles[i].sample.get(),
-                       loopMute[i]->load() > .5f || (soloSynth && !anyLoopSolo),
-                       loopSolo[i]->load() > .5f, loopFiles[i].beats, loopFiles[i].offset,
+                       i >= size_t(audioTrackCount) || loopMute[i]->load() > .5f || (soloSynth && !anyLoopSolo)
+                           || (kinetaktEnabled && (kinetaktAudio->mute[i]
+                               || (sequenceSolo && !kinetaktAudio->solo[i]))),
+                       i < size_t(audioTrackCount) && loopSolo[i]->load() > .5f, loopFiles[i].beats, loopFiles[i].offset,
                        loopPlay[i]->load() > .5f, dbLevel(loopVolume[i]->load()), loopPan[i]->load());
 }
 void ModularProcessor::publishPeak(std::atomic<float>& meter, double value) {
@@ -27,7 +35,7 @@ void ModularProcessor::finishMixer(juce::AudioBuffer<float>& out) {
         out.setSample(1, i, float(std::clamp(y.right, -1., 1.)));
     }
     publishPeak(mixerPeaks[0], synthBusPeak);
-    for (int i = 0; i < loopCount; ++i)
+    for (int i = 0; i < audioTrackCount; ++i)
         publishPeak(mixerPeaks[size_t(i + 1)], loopPlayer.peak(i) * loopGain);
     publishPeak(mixerPeaks[17], peak);
     publishPeak(meterPeak, peak);

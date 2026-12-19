@@ -3,6 +3,7 @@
 #include "Engine.h"
 #include "RackSchema.h"
 #include "SimpleSequencer.h"
+#include "KinetaktCodec.h"
 #include "ToneSource.h"
 #include "PerformanceCore.h"
 #include "BounceCapture.h"
@@ -17,6 +18,7 @@ public:
         bounce.abort(anks::performance::BounceCapture::Interrupted);
         engine.panic();
         linePlayer.reset();
+        kinetaktPlayer.reset();
         loopPlayer.reset();
         lineCursor = -1;
         activeVoiceCount.store(0);
@@ -43,6 +45,17 @@ public:
     bool moduleHasInput(int identity) const;
     static constexpr int slotCount = int(anks::rackSlotCount);
     static constexpr int loopCount = anks::performance::loopLanes;
+    static constexpr int audioTrackCount = anks::kinetakt::audioTracks;
+    lab::Engine& sequenceEditor() { return kinetakt; }
+    void enableKinetakt();
+    bool sequenceController(unsigned&);
+    int sequenceFirstStep() const;
+    std::atomic<int> kinetaktSummaryPage{0};
+    std::atomic<bool> kinetaktRecordChanged{false};
+    std::atomic<bool> sequencerViewRequested{false};
+    std::atomic<bool> kinetaktLiveRecord{false}, kinetaktPadMode{false};
+    std::atomic<int> kinetaktLiveTrack{15};
+
     // 1.14.0 : pre-ecoute de la bibliotheque (jouee a cote du synthe, jamais enregistree dans le bounce).
     juce::String previewFile(const juce::File&);
     void stopPreview();
@@ -130,6 +143,44 @@ public:
     void editBodyParameter(size_t, float);
 
 private:
+    lab::Engine kinetakt;
+    anks::kinetakt::Exchange kinetaktExchange;
+    anks::kinetakt::Player kinetaktPlayer;
+    std::array<anks::kinetakt::Event, 8704> kinetaktEvents;
+    const anks::kinetakt::Project* kinetaktAudio = nullptr;
+    std::array<std::atomic<int>, 16> kinetaktHeads{};
+    std::atomic<uint64_t> kinetaktSelectionSeen{0};
+    std::atomic<int> kinetaktSequence{0}, kinetaktSongPosition{-1};
+    std::atomic<bool> kinetaktFinished{false};
+    std::array<double, 8> kinetaktMacros{};
+    struct LiveEvent {
+        anks::kinetakt::Event event;
+        int step = -1, sequence = 0;
+    };
+    std::array<LiveEvent, 256> kinetaktLive{}, kinetaktRecorded{};
+    std::array<unsigned, 256> kinetaktControllers{};
+    std::atomic<unsigned> controllerWrite{0}, controllerRead{0};
+    std::atomic<unsigned> liveWrite{0}, liveRead{0}, recordWrite{0}, recordRead{0};
+    bool kinetaktEnabled = false;
+    int kinetaktChokeOffset = -1;
+    void initKinetakt();
+    void kinetaktCommand(int, int, double);
+    bool kinetaktFile(int, const std::string&, std::string&);
+    void kinetaktFeedback(lab::Snapshot&);
+    void sequenceAudioFeedback(lab::Snapshot&);
+    std::array<const anks::Sample*, audioTrackCount> kinetaktWaveformSources{};
+    void applySequenceParameter(const anks::kinetakt::Event&);
+    void applySequenceEvent(const anks::kinetakt::Event&);
+    void serviceSequence();
+    double kinetaktMidiBeat = 0;
+    bool routeSequenceMidi(const juce::MidiMessage&);
+    void recordSequenceMidi(const juce::MidiMessage&);
+    void prepareSequenceLoops();
+    void configureSequenceLoops(int);
+    void queueSequenceLive(int, int, double);
+    double sequenceBeat() const;
+    juce::ValueTree saveKinetakt();
+    bool readKinetakt(const juce::ValueTree&, anks::kinetakt::Project&);
     anks::performance::BounceCapture bounce;
     std::atomic<int> bounceReserved{-1};
     std::atomic<uint64_t> bounceGeneration{0};
@@ -141,6 +192,8 @@ private:
     struct CachedMacro {
         int module = -1, field = 1;
         double output = 0;
+        double low = 0, high = 1;
+        bool manual = true;
     };
     std::array<CachedMacro, 8> macroCache;
     mutable juce::SpinLock performanceLock;

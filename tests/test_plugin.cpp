@@ -551,16 +551,16 @@ void checkLayoutAndDrawing() {
     rack->showSlot(0);
     check(rack->firstShownRow() == 0, "chain bar does not bring module A back");
     auto* loops = dynamic_cast<LoopsPanel*>(findAny(*editor, "loops_panel"));
-    check(loops && findAny(*editor, "loop_lane_15"), "16 loop lanes missing");
+    check(loops && findAny(*editor, "loop_lane_14") && !findAny(*editor, "loop_lane_15"), "15 loop lanes missing");
     int shown = 0;
-    for (int i = 0; i < ModularProcessor::loopCount; ++i)
+    for (int i = 0; i < ModularProcessor::audioTrackCount; ++i)
         shown += findAny(*editor, "loop_lane_" + juce::String(i))->isVisible() ? 1 : 0;
     check(shown == 8, "loops column does not show 8 lanes");
     loops->showFrom(20);
-    check(loops->firstShown() == 8 && findAny(*editor, "loop_lane_15")->isVisible() &&
-              !findAny(*editor, "loop_lane_7")->isVisible(),
-          "loops arrows do not reach lanes 9-16");
-    check(findAny(*editor, "loop16_play"), "Play button of lane 16 missing");
+    check(loops->firstShown() == 7 && findAny(*editor, "loop_lane_14")->isVisible() &&
+              !findAny(*editor, "loop_lane_6")->isVisible(),
+          "loops arrows do not reach lanes 8-15");
+    check(findAny(*editor, "loop15_play") && !findAny(*editor, "loop16_play"), "reserved lane exposed");
     auto* draw = dynamic_cast<juce::Button*>(findAny(*editor, "macro_draw_0"));
     auto* panel = findAny(*editor, "macro_draw_panel");
     check(draw && panel && !panel->isVisible(), "macro drawing button missing");
@@ -1729,7 +1729,7 @@ void checkBounce() {
           "bounce/mute state did not survive restore");
     check(a->startBounce(1).isNotEmpty(), "muted synth allowed bounce");
     set(*a, "synth_mute", 0);
-    for (int i = 2; i < ModularProcessor::loopCount; ++i)
+    for (int i = 2; i < ModularProcessor::audioTrackCount; ++i)
         check(a->loadLoopBytes(i, backing, "Occupied.wav").isEmpty(), "fill loops fixture");
     check(a->startBounce(1).isNotEmpty(), "full looper allowed bounce overwrite");
     a->removeLoop(5);
@@ -1907,6 +1907,7 @@ void checkOscillatorTypes() {
     check(renderEnergy(*r) > .05f, "Ma table is silent");
 }
 #include "test_factory_plugin.h"
+#include "test_kinetakt_plugin.h"
 #include "test_drawing_plugin.h"
 int runTests() {
     juce::ScopedJuceInitialiser_GUI init;
@@ -2713,6 +2714,7 @@ int runTests() {
     checkSimpleLine(*p, *q);
     checkTone(*p, *q);
     checkFactoryAndMixer(*p, *q);
+    checkKinetaktIntegration();
     // Callback timing remains separate from the Windows all-core CPU percentage.
     p->prepareToPlay(48000, 128);
     juce::AudioBuffer<float> timed(2, 128);

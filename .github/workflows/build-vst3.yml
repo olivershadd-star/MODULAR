@@ -58,6 +58,7 @@ jobs:
           Copy-Item -Path (Join-Path $projectPath 'build-win/Mode_emploi.html') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'third_party/airwindows/LICENSE') -Destination (Join-Path $stagePath 'AIRWINDOWS-LICENSE.txt')
           Copy-Item -Path (Join-Path $projectPath 'build-win/performance-workspace.csv') -Destination $stagePath
+          Copy-Item -Path (Join-Path $projectPath 'third_party/kinetakt/UPSTREAM-LICENSE') -Destination (Join-Path $stagePath 'KINETAKT-LICENSE.txt')
           Copy-Item -Path (Join-Path $projectPath 'LICENSE') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'THIRD_PARTY_NOTICES.md') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'third_party/surge/licenses') -Destination (Join-Path $stagePath 'Licences') -Recurse
@@ -133,6 +134,8 @@ jobs:
           files: Livraison/*.zip
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
+
+            **Nouveau 1.16.5 :** sequenceur original Kinetakt dans la page centrale ; 15 pistes audio et piste 16 pour le synthe ; 64 pas, conditions, micro-timing, retriggers, accords, locks, slides, LFO, scenes et Song. Un seul moteur audio, celui de Modular. Bandeau resume conserve, anciens projets et parametres preserves.
 
             **Nouveau 1.16.4 :** editeur de dessin des huit automations : paliers conserves, lissage progressif vers le niveau moyen, main levee, points courbes, selection multiple, pinceaux, annulation et transformations. REC reste independant ; anciens dessins conserves.
 

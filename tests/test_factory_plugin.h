@@ -85,7 +85,9 @@ void checkMixerUi(ModularProcessor& p) {
     auto* panel = findAny(*editor, "mixer_view");
     check(panel && panel->isVisible(), "mixer view did not open");
     for (int i = 0; i < 18; ++i)
-        check(findAny(*panel, "mixer_strip_" + juce::String(i)), "missing mixer channel");
+        check(i == 16 ? !findAny(*panel, "mixer_strip_16")
+                      : findAny(*panel, "mixer_strip_" + juce::String(i)) != nullptr,
+              "mixer must expose 15 audio tracks, synth and master");
     button->onClick();
     check(!panel->isVisible(), "mixer view did not close");
     auto* presets = dynamic_cast<juce::Button*>(findAny(*editor, "preset_browser"));

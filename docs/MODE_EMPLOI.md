@@ -1,4 +1,101 @@
-# Modular 1.16.4 — Mode d'emploi
+# Modular 1.16.5 — Mode d'emploi
+
+## Séquençage Kinétakt dans Modular (1.16.5)
+
+### Ouvrir et revenir au rack
+
+Le bouton **Kinetakt** du bandeau ouvre la présentation et les outils du séquenceur
+Kinétakt dans le rectangle central. **Rack**, en haut à droite, retrouve les modules.
+Le transport et les automations continuent pendant le changement de vue.
+Le bandeau résume la piste synthé du pattern courant ; il suit sa page de 16 pas en lecture.
+Il permet toujours de changer l'activation, la hauteur et la vélocité d'un pas sans
+effacer ses conditions, ses locks, son micro-timing ou ses retriggers.
+
+### Une destination fixe par piste
+
+Les pistes **1 à 15** commandent les quinze lecteurs audio de Modular.
+La piste **16** commande la source du synthé puis sa chaîne de modules.
+Aucun second sampler, filtre, moteur d'effets ou moteur de synthèse n'est chargé.
+Les réglages audio globaux et les périphériques MIDI restent dans **Options** de Modular.
+Les pages FLTR, inserts FX, kits et exports de Kinétakt sont désactivées : utiliser
+les modules, la bibliothèque et le bounce de Modular.
+Le transport interne utilise les commandes PLAY / STOP et Tempo de Modular.
+Il ne suit pas automatiquement le transport de l'hôte ; dans Ableton, les notes MIDI
+de l'hôte restent utilisables. Il n'y a pas de sortie MIDI externe supplémentaire.
+
+### Les commandes de Kinétakt
+
+**TRK**, puis une des seize touches, choisit la piste. **REC** alterne l'édition de la
+grille et le jeu PADS ; **LIVE REC** enregistre les notes jouées pendant la lecture.
+Le clavier joue la piste sélectionnée. Dans **Réglages**, le mode pads associe les notes
+36–51 aux seize pistes. Les fichiers audio restent chargés depuis les pistes de Modular ;
+un clic droit sur une piste audio donne aussi accès au chargement.
+Un clic pose un trig ; le clic droit sélectionne les pas pour les locks. Les pages de
+seize touches donnent accès aux **64 pas**. Les huit commandes de **TRIG** éditent
+note, vélocité, longueur, probabilité, condition, micro-timing, retrigger et slide.
+**FUNC** active les commandes secondaires. **FILL** agit sur les conditions FILL / !FILL.
+Copier/coller, annuler/rétablir et les générateurs de pas de Kinétakt restent disponibles.
+
+Chaque piste possède une longueur de 1 à 64 pas et une vitesse indépendante.
+Le micro-timing va de -23 à +23 vingt-quatrièmes de pas ; le retrigger va de 1 à 8.
+Les conditions comprennent FIRST, PRE, NEI, FILL, leurs inverses et les cycles A:B.
+Un pas sans note peut porter des locks : il change les réglages sans rejouer le son.
+
+### Les pistes audio
+
+Une piste sans pas programmé conserve sa lecture de boucle d'accompagnement.
+Dès qu'elle contient des événements, Kinétakt la déclenche. Son mute, solo, niveau,
+panoramique et son bouton Play / Stop dans Modular restent actifs.
+Clic droit sur la piste, **Boucle / One-shot** : choisir boucle synchronisée avec gate,
+one-shot entier ou one-shot avec gate. Le one-shot entier ignore le Note Off et finit
+son sample ; le mode gate suit la longueur du trig. Une nouvelle frappe remplace
+la lecture précédente de cette piste : les quinze lecteurs ne deviennent pas des
+samplers polyphoniques supplémentaires.
+
+**SRC** règle hauteur, début, fin, niveau et panoramique. **AMP** règle attaque, déclin,
+sustain et relâchement. Les locks, slides compatibles, scènes et LFO utilisent ces
+commandes ; ils ne créent pas un filtre ou un effet supplémentaire.
+
+### La piste synthé et les macros
+
+La piste 16 propose **NOTES** pour les accords et l'arpégiateur de Kinétakt.
+Une note laissée à sa valeur par défaut conserve la racine actuelle de la source.
+La page **MACROS** (touche AMP sur cette piste) commande **Macro 1 à Macro 8** de
+Modular. Assigner d'abord ces macros aux réglages voulus dans les modules, puis
+utiliser les locks, slides, scènes ou le LFO de la piste pour les faire évoluer.
+Les valeurs internes des locks gardent 1001 positions, indépendamment des 128 valeurs MIDI.
+Les modes Dessin, LFO et les courbes enregistrées d'une macro gardent leur priorité de
+lecture ; choisir le mode manuel pour un pilotage direct par les locks de Kinétakt.
+Le bouton Coupe coupe la source du trig précédent, tout en conservant les notes d'un
+même accord et les queues des effets. Le nombre de voix reste limité par Polyphonie.
+
+### Patterns, scènes et Song
+
+**PTN** choisit les patterns A à P. Pendant la lecture, les changements mis en attente
+s'effectuent à la frontière du pattern ; une longueur maître nulle laisse tourner
+les longueurs de pistes indépendantes, avec une frontière de changement tous les 16 pas.
+**PERF** retrouve les scènes et leur crossfader. **SONG** enchaîne les patterns et
+leurs répétitions, puis arrête la lecture à la fin de la liste.
+Les fenêtres de fichiers enregistrent et chargent le **projet Modular complet**.
+Réinitialiser le séquençage efface les patterns et Song, en conservant les sons de Modular.
+
+### Compatibilité et ressources
+
+Les anciens projets restent sur leur lecteur simple jusqu'à l'ouverture de Kinetakt.
+Leur ligne est alors reprise sur la piste synthé. Les identifiants historiques des
+paramètres, y compris ceux de l'ancienne boucle 16, restent à leur place dans les hôtes.
+Cette boucle n'est plus affichée ni jouée, mais son audio reste conservé dans les
+sauvegardes complètes. La console affiche quinze pistes audio, le synthé et le master.
+Le chargement d'un preset d'instrument conserve le séquenceur en cours.
+
+Le calcul du séquenceur utilise des tableaux et files d'événements de capacité fixe.
+Il n'alloue pas de mémoire et n'ouvre pas de fichiers dans le traitement audio.
+La dépense principale reste celle des voix du synthé, de ses modules et des lecteurs
+audio actifs. Accords, longs gates, retriggers et arpèges peuvent augmenter le nombre
+de voix : commencer avec une polyphonie de 8 et écouter les indicateurs audio.
+Une combinaison extrême qui remplit la file d'événements provoque un arrêt sécurisé
+du séquenceur ; réduire la densité ou la longueur des gates avant de relancer.
+
 
 ## Editeur de dessin des automations (1.16.4)
 
@@ -49,7 +146,7 @@ Les menus Max, les ports loopMIDI et le traducteur textuel ne font pas partie de
 ## Mixage et presets Atelier (1.16.3)
 
 Le bouton **Mixage**, dans Voix & Master, remplace le rack par une console. **Rack**
-revient aux modules. Les 16 boucles ont chacune un fader en dB, une balance stéréo,
+revient aux modules. Les 15 pistes audio ont chacune un fader en dB, une balance stéréo,
 M (muet), S (solo) et un vumètre. Double-cliquer un fader ou une balance revient à zéro.
 Le synthé dispose de sa propre tranche ; le master règle la sortie de l'ensemble,
 pré-écoute comprise. Au centre, la balance conserve les deux canaux d'origine ; aux

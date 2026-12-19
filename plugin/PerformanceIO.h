@@ -122,9 +122,12 @@ void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, do
         double value = (midiVersion[size_t(i)].load() != midiApplied[size_t(i)].load())
                            ? midiValues[size_t(i)].load()
                            : macroPointers[size_t(i)]->load();
+        if (std::isfinite(kinetaktMacros[size_t(i)]))
+            value = kinetaktMacros[size_t(i)];
         double output = m.evaluate(value, beat, controlSeconds, play);
         macroOutputs[size_t(i)].store(float(output));
-        macroCache[size_t(i)] = {m.module, m.field, output};
+        macroCache[size_t(i)] = {m.module, m.field, output, m.low, m.high,
+                               m.mode == 0 && !m.hasCurve && !m.record && !m.recording};
         applyMacro(m.module, m.field, output);
     }
     applyWheel();
@@ -194,7 +197,7 @@ juce::String ModularProcessor::loadLoop(int id, const juce::File& file) {
     return loadLoopBytes(id, std::move(bytes), file.getFileName());
 }
 juce::String ModularProcessor::loadLoopBytes(int id, juce::MemoryBlock bytes, const juce::String& name) {
-    if (id < 0 || id >= loopCount)
+    if (id < 0 || id >= audioTrackCount)
         return "Position invalide.";
     std::unique_ptr<anks::Sample> s;
     auto error = anks::decodeSample(bytes, s, 60, 32 * 1024 * 1024);
@@ -209,7 +212,7 @@ juce::String ModularProcessor::loadLoopBytes(int id, juce::MemoryBlock bytes, co
     return {};
 }
 void ModularProcessor::removeLoop(int id) {
-    if (id < 0 || id >= loopCount)
+    if (id < 0 || id >= audioTrackCount)
         return;
     const juce::ScopedLock lock(getCallbackLock());
     const juce::ScopedLock fileLock(loopFileLock);
@@ -391,7 +394,7 @@ double ModularProcessor::loopSourceBpm(int id) const {
     return l.sample ? l.beats * 60 * l.sample->rate / l.sample->mono.size() : 0;
 }
 void ModularProcessor::setLoopBeats(int id, double beats) {
-    if (id < 0 || id >= loopCount || !std::isfinite(beats) || beats < .25 || beats > 256)
+    if (id < 0 || id >= audioTrackCount || !std::isfinite(beats) || beats < .25 || beats > 256)
         return;
     const juce::ScopedLock lock(getCallbackLock());
     const juce::ScopedLock fileLock(loopFileLock);

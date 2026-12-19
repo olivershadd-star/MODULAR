@@ -384,9 +384,9 @@ public:
         addAndMakeVisible(title);
         title.setText("BOUCLES / ACCOMPAGNEMENT", juce::dontSendNotification);
         addAndMakeVisible(hint);
-        hint.setText("16 pistes - sync au tempo, hauteur conservee", juce::dontSendNotification);
+        hint.setText("15 pistes - sync au tempo, hauteur conservee", juce::dontSendNotification);
         hint.setFont(11.f);
-        for (int i = 0; i < ModularProcessor::loopCount; ++i) {
+        for (int i = 0; i < ModularProcessor::audioTrackCount; ++i) {
             lanes[size_t(i)] = std::make_unique<LoopLane>(p, i);
             addChildComponent(*lanes[size_t(i)]);
         }
@@ -406,7 +406,7 @@ public:
     }
     int firstShown() const { return first; }
     void showFrom(int lane) {
-        first = juce::jlimit(0, ModularProcessor::loopCount - shown, lane);
+        first = juce::jlimit(0, ModularProcessor::audioTrackCount - shown, lane);
         resized();
     }
     void paint(juce::Graphics& g) override {
@@ -428,21 +428,21 @@ public:
         up.setBounds(getWidth() - 62, 8, 26, 34);
         down.setBounds(getWidth() - 32, 8, 26, 34);
         const int h = (getHeight() - top - 6) / shown;
-        for (int i = 0; i < ModularProcessor::loopCount; ++i) {
+        for (int i = 0; i < ModularProcessor::audioTrackCount; ++i) {
             const bool visible = i >= first && i < first + shown;
             lanes[size_t(i)]->setVisible(visible);
             if (visible)
                 lanes[size_t(i)]->setBounds(6, top + (i - first) * h, getWidth() - 12, h - 4);
         }
         up.setEnabled(first > 0);
-        down.setEnabled(first < ModularProcessor::loopCount - shown);
+        down.setEnabled(first < ModularProcessor::audioTrackCount - shown);
         repaint();
     }
 
 private:
     juce::Label title, hint;
     juce::TextButton up, down;
-    std::array<std::unique_ptr<LoopLane>, ModularProcessor::loopCount> lanes;
+    std::array<std::unique_ptr<LoopLane>, ModularProcessor::audioTrackCount> lanes;
     int first = 0;
     void timerCallback() override {
         if (!isShowing())

@@ -16,7 +16,7 @@ juce::String ModularProcessor::startBounce(int bars) {
             for (const auto& l : loopFiles)
                 empty |= !l.sample;
             if (!empty)
-                return "Les 16 pistes sont occupees. Liberer une piste avant le bounce.";
+                return "Les 15 pistes sont occupees. Liberer une piste avant le bounce.";
         }
         rate = audioRate;
         tempo = lineParams[1]->load();
@@ -37,16 +37,16 @@ juce::String ModularProcessor::startBounce(int bars) {
     if (rate != audioRate || tempo != lineParams[1]->load() || synthMute->load() > .5f)
         return "Reglages modifies : relancer le bounce.";
     int target = -1;
-    for (int i = 0; i < loopCount; ++i)
+    for (int i = 0; i < audioTrackCount; ++i)
         if (!loopFiles[size_t(i)].sample) {
             target = i;
             break;
         }
     if (target < 0)
-        return "Les 16 pistes sont occupees. Liberer une piste avant le bounce.";
+        return "Les 15 pistes sont occupees. Liberer une piste avant le bounce.";
     ++bounceGeneration;
     bounceReserved.store(target);
-    bounce.arm(std::move(prepared), rate, tempo, bars, linePlayer.playPosition(),
+    bounce.arm(std::move(prepared), rate, tempo, bars, sequenceBeat(),
                lineParams[0]->load() > .5f);
     return {};
 }

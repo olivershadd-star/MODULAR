@@ -85,3 +85,17 @@ natives de Modular. Reprises et adaptations :
   supersaw et de la corde, reecrites sans copie.
 
 Ces auteurs n'ont pas valide ces adaptations.
+
+
+## Séquenceur Kinétakt — Modular 1.16.5
+
+Présentation, modèle de patterns, fonctions de conditions et de valeurs : KINETAKT,
+ANKS Labs / Aniki Shad, AGPL-3.0-or-later.
+Source : https://github.com/olivershadd-star/KINETAKT
+Référence : c6cc6903a2018aeece4c55e0fb92da176384021a.
+Fichiers conservés/adaptés : third_party/kinetakt/engine.hpp, ui.hpp, ui.cpp,
+JucePainter.h et sequence_helpers.cpp. Licence : third_party/kinetakt/UPSTREAM-LICENSE.
+sequence_facade.cpp adapte cette interface au transport, aux pistes et aux projets
+Modular. KinetaktSequence.h adapte le séquençage à une file d'événements bornée.
+Le moteur audio, les samples, les inserts et les effets partagés de Kinétakt ne sont
+pas embarqués : Modular produit l'audio avec son moteur et ses lecteurs existants.

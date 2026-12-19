@@ -86,19 +86,19 @@ class MixerPanel final : public juce::Component {
 public:
     explicit MixerPanel(ModularProcessor& p) : sequence(p) {
         setComponentID("mixer_view");
-        for (int i = 0; i < 18; ++i) {
-            strips[size_t(i)] = std::make_unique<MixerStrip>(p, i);
+        for (int i = 0; i < 17; ++i) {
+            strips[size_t(i)] = std::make_unique<MixerStrip>(p, i == 16 ? 17 : i);
             addAndMakeVisible(*strips[size_t(i)]);
         }
         addAndMakeVisible(sequence);
     }
     void resized() override {
-        const int w = getWidth() / 18;
-        for (int i = 0; i < 18; ++i)
+        const int w = getWidth() / 17;
+        for (int i = 0; i < 17; ++i)
             strips[size_t(i)]->setBounds(i * w, 0, w, getHeight() - 120);
         sequence.setBounds(4, getHeight() - 110, getWidth() - 8, 102);
     }
 private:
-    std::array<std::unique_ptr<MixerStrip>, 18> strips;
+    std::array<std::unique_ptr<MixerStrip>, 17> strips;
     SimpleSequenceStrip sequence;
 };

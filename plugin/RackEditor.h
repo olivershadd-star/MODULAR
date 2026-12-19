@@ -2,6 +2,7 @@
 #include "PluginProcessor.h"
 #include "WindowLayout.h"
 #include "SimpleSequenceStrip.h"
+#include "KinetaktPanel.h"
 inline constexpr int knobWidth = 70, knobHeight = 88;
 class KnobLook final : public juce::LookAndFeel_V4 {
 public:
@@ -1427,7 +1428,7 @@ public:
     static constexpr int designWidth = modular_ui::designWidth, designHeight = modular_ui::designHeight;
     RackEditor(ModularProcessor& p)
         : AudioProcessorEditor(p), processor(p), brand(p), files(p), engineScreen(p), voice(p), rack(p),
-          loops(p), macros(p), drawPanel(p), mixer(p) {
+          loops(p), macros(p), drawPanel(p), mixer(p), kinetaktPanel(p) {
         setResizable(true, true);
         setLookAndFeel(&theme);
         zoom = modular_ui::savedZoom();
@@ -1441,12 +1442,17 @@ public:
         // 1.15.2 : fenetre de dessin des macros, cachee, posee par-dessus le rack quand on l'ouvre.
         canvas.addChildComponent(drawPanel);
         canvas.addChildComponent(mixer);
+        canvas.addChildComponent(kinetaktPanel);
+        kinetaktPanel.onBack = [this] { showSequencer(false); };
         canvas.addChildComponent(mixerTitle);
-        mixerTitle.setText("MIXAGE\n16 boucles / Synthe / Master", juce::dontSendNotification);
+        mixerTitle.setText("MIXAGE\n15 boucles / Synthe / Master", juce::dontSendNotification);
         mixerTitle.setFont(juce::Font{juce::FontOptions{26.f}});
         mixerTitle.setJustificationType(juce::Justification::centred);
         voice.mixer.onClick = [this] { showMixer(!mixer.isVisible()); };
-        macros.setDrawCallback([this](int macro) { drawPanel.open(macro); });
+        macros.setDrawCallback([this](int macro) {
+            showSequencer(false);
+            drawPanel.open(macro);
+        });
         // 1.14.0 : les deux ecrans sont lies ; les modules Controle suivent chacun leur ecran.
         modular_screens::ScreenCase::link(files, engineScreen);
         rack.setScreens(&files.screen, &engineScreen.screen);
@@ -1478,6 +1484,7 @@ public:
         rack.setBounds(400, 318, 1080, 632);
         macros.setBounds(1490, 190, 380, 760);
         drawPanel.setBounds(400, 318, 1080, 632);
+        kinetaktPanel.setBounds(400, 318, 1080, 632);
         mixer.setBounds(10, 190, 1860, 760);
         mixerTitle.setBounds(400, 10, 1080, 170);
         float scale = std::min({zoom / 100.f, float(juce::jmax(1, getWidth())) / designWidth,
@@ -1500,14 +1507,27 @@ private:
     MacrosPanel macros;
     MacroDrawPanel drawPanel;
     MixerPanel mixer;
+    KinetaktPanel kinetaktPanel;
     juce::Label mixerTitle;
     void showMixer(bool enabled) {
+        kinetaktPanel.setVisible(false);
         drawPanel.setVisible(false);
         for (auto* c : std::array<juce::Component*, 5>{{&rack, &loops, &macros, &files, &engineScreen}})
             c->setVisible(!enabled);
         mixer.setVisible(enabled);
         mixerTitle.setVisible(enabled);
         voice.mixer.setButtonText(enabled ? "Rack" : "Mixage");
+    }
+    void showSequencer(bool enabled) {
+        if (enabled) {
+            showMixer(false);
+            processor.enableKinetakt();
+            drawPanel.setVisible(false);
+        }
+        rack.setVisible(!enabled);
+        kinetaktPanel.setVisible(enabled);
+        if (enabled)
+            kinetaktPanel.grabKeyboardFocus();
     }
     int zoom = 100;
     juce::Component::SafePointer<juce::DocumentWindow> configuredFrame;
@@ -1549,5 +1569,9 @@ private:
                 window->setBoundsConstrained(fitted);
         }
     }
-    void timerCallback() override { fitStandalone(); }
+    void timerCallback() override {
+        fitStandalone();
+        if (processor.sequencerViewRequested.exchange(false))
+            showSequencer(true);
+    }
 };

@@ -29,6 +29,7 @@ struct AudioBlockTimer {
 ModularProcessor::ModularProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "ANKS3", layout()) {
+    initKinetakt();
     const char* bodyIds[] = {"decay", "brightness", "position", "detune", "level", "on", "odd"};
     for (size_t i = 0; i < 2; ++i)
         for (size_t j = 0; j < 7; ++j)
@@ -127,6 +128,11 @@ void ModularProcessor::prepareToPlay(double sr, int) {
     freePpq = 0;
     audioRate = sr;
     linePlayer.reset();
+    kinetaktPlayer.reset();
+    liveRead.store(liveWrite.load());
+    recordRead.store(recordWrite.load());
+    controllerRead.store(controllerWrite.load());
+    kinetaktMacros.fill(std::numeric_limits<double>::quiet_NaN());
     lineCursor = -1;
     lineDirty = true;
     controlSeconds = 0;
@@ -596,13 +602,15 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
                 if (std::isfinite(*beat))
                     ppq = *beat;
         }
+    kinetaktAudio = &kinetaktExchange.read();
+    kinetaktEnabled = kinetaktAudio->enabled;
     const bool linePlay = lineParams[0]->load() > .5f;
     if (linePlay) {
         bpm = lineParams[1]->load();
-        ppq = linePlayer.playPosition();
+        ppq = sequenceBeat();
         playing = true;
     }
-    bounce.block(linePlay, double(lineParams[1]->load()), linePlayer.playPosition(), audioRate, synthMuted);
+    bounce.block(linePlay, double(lineParams[1]->load()), sequenceBeat(), audioRate, synthMuted);
     if (lineDirty.load()) {
         const juce::SpinLock::ScopedTryLockType guard(lineLock);
         if (guard.isLocked()) {
@@ -614,14 +622,16 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
     engine.parameters.rack.clockRunning = playing;
     engine.parameters.rack.bpm = bpm;
     engine.parameters.rack.ppq = ppq;
-    processMacros(midi, linePlay, linePlayer.playPosition(), out.getNumSamples());
-    linePosition.store(linePlay ? float(linePlayer.playPosition()) : -1.f);
+    processMacros(midi, linePlay, sequenceBeat(), out.getNumSamples());
+    linePosition.store(linePlay ? float(sequenceBeat()) : -1.f);
     updateMixer();
-    loopPlayer.clock(bpm, linePlayer.playPosition());
+    prepareSequenceLoops();
+    loopPlayer.clock(bpm, sequenceBeat());
     loopGain = std::pow(10., loopLevel->load() / 20.);
     freePpq += double(out.getNumSamples()) * bpm / (60 * audioRate);
     engine.beginBlock();
     int cursor = 0;
+    kinetaktChokeOffset = -1;
     const auto& params = engine.parameters;
     const bool oneShot = params.useSample && source && !params.toneSource && !params.fm.enabled &&
                          !params.noSource && !params.loop;
@@ -630,14 +640,37 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
     // Small chunks bound the generated event storage, including unusually large host blocks.
     for (int base = 0; base < out.getNumSamples(); base += 1024) {
         const int count = juce::jmin(1024, out.getNumSamples() - base);
-        std::array<anks::simple::Event, 64> events{};
+        auto& events = kinetaktEvents;
         int used = 0, next = 0;
-        linePlayer.process(lineAudio, count, audioRate, bpm, linePlay, int(std::lround(params.root)),
-                           sourceSeconds, [&](anks::simple::Event e) {
-                               jassert(used < int(events.size()));
-                               if (used < int(events.size()))
-                                   events[size_t(used++)] = e;
-                           });
+        auto sink = [&](anks::kinetakt::Event e) {
+            if (used < int(events.size()))
+                events[size_t(used++)] = e;
+        };
+        if (kinetaktEnabled) {
+            kinetaktPlayer.process(*kinetaktAudio, count, audioRate, bpm, linePlay,
+                                   int(std::lround(params.root)), sink);
+            while (liveRead.load() != liveWrite.load() && used < int(events.size())) {
+                const unsigned at = liveRead.load();
+                events[size_t(used++)] = kinetaktLive[at % kinetaktLive.size()].event;
+                liveRead.store(at + 1);
+            }
+            std::sort(events.begin(), events.begin() + used, [](const auto& a, const auto& b) {
+                if (a.offset != b.offset)
+                    return a.offset < b.offset;
+                return a.kind == b.kind ? a.serial < b.serial : a.kind < b.kind;
+            });
+        } else
+            linePlayer.process(lineAudio, count, audioRate, bpm, linePlay, int(std::lround(params.root)),
+                               sourceSeconds, [&](anks::simple::Event e) {
+                anks::kinetakt::Event event;
+                event.offset = e.offset;
+                event.track = anks::kinetakt::synthTrack;
+                event.note = e.note;
+                event.velocity = e.velocity;
+                event.origin = e.origin;
+                event.kind = e.velocity ? anks::kinetakt::Kind::On : anks::kinetakt::Kind::Off;
+                sink(event);
+            });
         while ((incoming != midi.end() && (*incoming).samplePosition < base + count) || next < used) {
             const bool external =
                 next == used ||
@@ -648,20 +681,26 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
             render(out, cursor, pos);
             cursor = pos;
             if (external) {
+                kinetaktMidiBeat = sequenceBeat() - (base + count - pos) * bpm / (60 * audioRate);
                 handle((*incoming).getMessage());
                 ++incoming;
             } else {
-                const auto& e = events[size_t(next++)];
-                if (e.velocity && !synthMuted) {
-                    if (lineChoke->load() > .5f)
-                        engine.chokeLine(16);
-                    engine.noteOn(e.note, 16, e.velocity / 127., e.origin);
-                } else if (!e.velocity)
-                    engine.noteOff(e.note, 16, e.origin);
+                auto event = events[size_t(next++)];
+                event.offset = pos;
+                applySequenceEvent(event);
             }
         }
     }
-    lineCursor.store(linePlay ? linePlayer.currentStep() : -1);
+    lineCursor.store(linePlay ? (kinetaktEnabled ? kinetaktPlayer.playhead(*kinetaktAudio, 15) % 16
+                                                : linePlayer.currentStep()) : -1);
+    if (kinetaktEnabled) {
+        kinetaktSelectionSeen.store(kinetaktAudio->selection);
+        kinetaktSequence.store(kinetaktPlayer.currentSequence());
+        kinetaktSongPosition.store(kinetaktPlayer.currentSongPosition());
+        kinetaktFinished.store(kinetaktPlayer.songFinished);
+        for (int t = 0; t < 16; ++t)
+            kinetaktHeads[size_t(t)].store(linePlay ? kinetaktPlayer.playhead(*kinetaktAudio, t) : -1);
+    }
     while (incoming != midi.end()) {
         const int pos = juce::jlimit(cursor, out.getNumSamples(), (*incoming).samplePosition);
         render(out, cursor, pos);
@@ -678,6 +717,9 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
         clipLatch.store(true);
 }
 void ModularProcessor::handle(const juce::MidiMessage& m) {
+    recordSequenceMidi(m);
+    if (routeSequenceMidi(m))
+        return;
     const int ch = m.getChannel();
     if (ch < 1 || ch > 16)
         return;
@@ -883,6 +925,8 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
     if (simple.isValid())
         snapshot.removeChild(simple, nullptr);
     snapshot.addChild(saveLine(), -1, nullptr);
+    snapshot.removeChild(snapshot.getChildWithName("KINETAKT"), nullptr);
+    snapshot.addChild(saveKinetakt(), -1, nullptr);
     auto perf = snapshot.getChildWithName("PERFORMANCE");
     if (perf.isValid())
         snapshot.removeChild(perf, nullptr);
@@ -964,6 +1008,9 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
                               nullptr);
                 tree.addChild(v, -1, nullptr);
             }
+    auto restoredSequence = std::make_unique<anks::kinetakt::Project>();
+    if (!instrumentOnly && !readKinetakt(tree.getChildWithName("KINETAKT"), *restoredSequence))
+        return false;
     if (instrumentOnly)
         preserveAccompaniment(tree);
     const auto simple = tree.getChildWithName("SIMPLE_SEQUENCE");
@@ -997,8 +1044,16 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
     restoreChain(savedChain);
     convertDrift();
     if (!instrumentOnly) {
+        kinetakt.modularRestore(anks::kinetakt::Project{});
         restoreLine(simple);
+        kinetakt.modularRestore(*restoredSequence);
+        kinetaktPlayer.reset();
+        liveRead.store(liveWrite.load());
+        recordRead.store(recordWrite.load());
+        controllerRead.store(controllerWrite.load());
         linePlayer.reset();
+        loopPlayer.stopSequence();
+        kinetaktMacros.fill(std::numeric_limits<double>::quiet_NaN());
     }
     prepareFxBanks();
     return true;
@@ -1668,14 +1723,42 @@ void ModularProcessor::timerCallback() {
             p->setValueNotifyingHost(midiValues[i].load());
             midiApplied[i].store(version);
         }
+    serviceSequence();
     updateLatency();
 }
 
 anks::simple::Pattern ModularProcessor::sequencePattern() const {
+    if (kinetakt.modularProject().enabled) {
+        anks::simple::Pattern result;
+        const auto& p = kinetakt.modularProject();
+        const auto& track = p.patterns[size_t(p.sequence)].tracks[15];
+        const int root = int(value("root"));
+        const int first = sequenceFirstStep();
+        for (int i = 0; i < 16; ++i) {
+            const auto& step = track.steps[size_t(first + i)];
+            result.steps[size_t(i)] = {step.trig, step.note < 0 ? 0 : step.note - root, step.velocity};
+        }
+        return result;
+    }
     const juce::SpinLock::ScopedLockType guard(lineLock);
     return lineEdit;
 }
 void ModularProcessor::setSequencePattern(const anks::simple::Pattern& p) {
+    if (kinetakt.modularProject().enabled) {
+        auto& project = kinetakt.modularProject();
+        auto& track = project.patterns[size_t(project.sequence)].tracks[15];
+        const int root = int(value("root"));
+        const int first = sequenceFirstStep();
+        for (int i = 0; i < 16; ++i) {
+            auto& target = track.steps[size_t(first + i)];
+            const auto& step = p.steps[size_t(i)];
+            target.trig = step.on;
+            target.velocity = std::clamp(step.velocity, 1, 127);
+            target.note = step.transpose == 0 ? -1 : std::clamp(root + step.transpose, 0, 127);
+        }
+        kinetakt.modularPublish();
+        return;
+    }
     const juce::SpinLock::ScopedLockType guard(lineLock);
     lineEdit = p;
     for (auto& s : lineEdit.steps) {
@@ -1711,6 +1794,8 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
     }
     setSequencePattern(p);
 }
+
+#include "KinetaktIO.h"
 
 #include "PerformanceIO.h"
 #include "FreezeIO.h"
