@@ -648,6 +648,7 @@ void checkChassisScreens() {
     writeSineWav(root.getChildFile("Kicks").getChildFile("sine.wav"), 220);
     root.getChildFile("notes.txt").replaceWithText("pas un son");
     auto p = std::make_unique<ModularProcessor>();
+    p->setModuleType(0, Module::Control1);
     std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
     editor->setSize(1880, 960);
     auto* files = dynamic_cast<modular_screens::FilesCase*>(findAny(*editor, "files_case"));

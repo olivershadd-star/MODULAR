@@ -66,7 +66,6 @@ void checkSharedControls(ModularProcessor& p, juce::Component& editor,
     check(get(p, "source_mode") == 1 && files.screen.currentPage() == 5, "Play did not select oscillators");
     play->onClick();
     check(get(p, "source_mode") == 0, "explicit Stop did not silence an empty source");
-    p.setModuleType(0, Module::Control1);
     auto* slot = dynamic_cast<RackSlot*>(findAny(editor, "module_slot_0"));
     right.screen.showPage(2);
     slot->followScreen();
