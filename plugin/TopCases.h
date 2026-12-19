@@ -342,7 +342,7 @@ inline void FilesCase::open(const juce::File& f) {
     else if (LibraryBrowser::isSound(f)) {
         if (selectedSound == f && processor.hasWave()) {
             processor.clearSample();
-            selectedSound = {};
+            selectedSound = juce::File{};
             return;
         }
         ok = processor.loadSample(f).isEmpty();

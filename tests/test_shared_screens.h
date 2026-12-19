@@ -32,7 +32,7 @@ void checkSharedMenus(ModularProcessor& p, modular_screens::FilesCase& files,
 void checkSharedLibrary(ModularProcessor& p, modular_screens::FilesCase& files,
                         modular_screens::ScreenCase& right, const juce::File& root) {
     files.library.add(root);
-    files.library.folder = {};
+    files.library.folder = juce::File{};
     files.refreshLibrary();
     files.screen.showPage(0);
     int index = -1;
