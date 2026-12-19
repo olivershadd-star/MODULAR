@@ -6,7 +6,7 @@
 namespace modular_screens {
 inline const juce::Colour screenBack{0xff14100a}, screenEdge{0xff3a2c14}, amber{0xffffb347},
     amberLight{0xffffd08a}, panelBack{0xff17161a}, panelEdge{0xff3d3036}, red{0xffe33d49};
-inline constexpr const char* version = "1.16.5";
+inline constexpr const char* version = "1.16.6";
 inline juce::Font monoFont(float size) {
     return juce::Font{juce::FontOptions{juce::Font::getDefaultMonospacedFontName(), size, juce::Font::plain}};
 }
@@ -88,6 +88,7 @@ struct Row {
     std::function<void()> select;
     // 1.16.0 : false = ligne que les modules Controle ne prennent pas (choix du type d'oscillateur).
     bool knob = true;
+    bool clickToOpen = false;
 };
 // Une page. 1.14.0 : « lent » = lignes affichees sur l'autre ecran (la page s'etend sur deux ecrans) ;
 // « list » = liste a parcourir (molette : ligne suivante, double-clic : ouvrir / charger).
@@ -156,6 +157,13 @@ public:
         changed();
     }
     // Remplace les lignes d'une page (bibliotheque : contenu du dossier ouvert).
+    int pageCount() const { return int(pages.size()); }
+    int capacity() const { return visible; }
+    void setMenuActive(bool active) { menuActive = active; repaint(); }
+    void replacePage(int index, Page value) {
+        pages.at(size_t(index)) = std::move(value);
+        changed();
+    }
     void setRows(int index, std::vector<Row> rows) {
         pages[size_t(index)].rows = std::move(rows);
         if (index == page && !borrowed) {
@@ -172,7 +180,7 @@ public:
     int revision() const { return changes; }
     void showPage(int index);
     // 1.14.0 : l'ecran est prete a la page d'un autre ecran (moitie de page), puis rendu.
-    void borrow(std::vector<Row> rows, const juce::String& title);
+    void borrow(std::vector<Row> rows, const juce::String& title, bool list = false);
     void release();
     void selectRow(int index);
     void step(int direction);
@@ -187,7 +195,7 @@ public:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseDoubleClick(const juce::MouseEvent& e) override {
-        if (rowAt(e.y) >= 0)
+        if (int row = rowAt(e.y); row >= 0 && !visibleRows()[size_t(row)].clickToOpen)
             ok();
     }
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override;
@@ -197,7 +205,7 @@ public:
 private:
     std::vector<Page> pages;
     Page borrowedPage;
-    bool borrowed = false;
+    bool borrowed = false, menuActive = true;
     int page = 0, row = 0, first = 0, dragAnchor = 0, changes = 0;
     float wheel = 0;
     // 1.15.2 : autant de lignes que la hauteur de l'ecran en permet (5 au minimum, 18 points par ligne).
@@ -232,10 +240,11 @@ inline void ScreenDisplay::showPage(int index) {
     if (onPageChange)
         onPageChange();
 }
-inline void ScreenDisplay::borrow(std::vector<Row> rows, const juce::String& title) {
+inline void ScreenDisplay::borrow(std::vector<Row> rows, const juce::String& title, bool list) {
     borrowedPage = {};
     borrowedPage.tab = title;
     borrowedPage.rows = std::move(rows);
+    borrowedPage.list = list;
     borrowed = true;
     row = first = 0;
     changed();
@@ -288,11 +297,6 @@ inline std::vector<juce::Rectangle<int>> ScreenDisplay::tabAreas() const {
     std::vector<juce::Rectangle<int>> areas;
     auto font = monoFont(10.5f);
     int x = 8;
-    if (borrowed) {
-        areas.emplace_back(x, 4, juce::GlyphArrangement::getStringWidthInt(font, borrowedPage.tab) + 8,
-                           tabHeight - 4);
-        return areas;
-    }
     for (auto& p : pages) {
         int w = juce::GlyphArrangement::getStringWidthInt(font, p.tab) + 8;
         areas.emplace_back(x, 4, w, tabHeight - 4);
@@ -311,14 +315,14 @@ inline void ScreenDisplay::paint(juce::Graphics& g) {
     g.setFont(monoFont(10.5f));
     auto tabs = tabAreas();
     for (size_t i = 0; i < tabs.size(); ++i) {
-        const bool active = borrowed || int(i) == page;
+        const bool active = menuActive && int(i) == page;
         if (active) {
             g.setColour(amber);
             g.fillRect(tabs[i]);
             g.setColour(screenBack);
         } else
             g.setColour(amber.withAlpha(.65f));
-        g.drawText(borrowed ? borrowedPage.tab : pages[i].tab, tabs[i], juce::Justification::centred);
+        g.drawText(pages[i].tab, tabs[i], juce::Justification::centred);
     }
     if (auto caption = current().caption) {
         g.setColour(amberLight);
@@ -356,8 +360,7 @@ inline void ScreenDisplay::mouseDown(const juce::MouseEvent& e) {
     auto tabs = tabAreas();
     for (size_t i = 0; i < tabs.size(); ++i)
         if (tabs[i].expanded(3).contains(e.getPosition())) {
-            if (!borrowed)
-                showPage(int(i));
+            showPage(int(i));
             return;
         }
     // 1.15.1 : bande des fleches, a droite : moitie haute = monter, moitie basse = descendre.
@@ -365,8 +368,11 @@ inline void ScreenDisplay::mouseDown(const juce::MouseEvent& e) {
         scrollBy(e.y < (tabHeight + getHeight()) / 2 ? -1 : 1);
         return;
     }
-    if (int r = rowAt(e.y); r >= 0)
+    if (int r = rowAt(e.y); r >= 0) {
         selectRow(r);
+        if (visibleRows()[size_t(r)].clickToOpen)
+            ok();
+    }
     dragAnchor = e.y;
 }
 inline void ScreenDisplay::scrollBy(int direction) {
@@ -452,6 +458,7 @@ public:
             screen.ok();
         };
         screen.onPageChange = [this] {
+            menuSelected();
             lendToPartner();
         };
         previous.setTooltip("Page precedente");
@@ -462,18 +469,33 @@ public:
     static void link(ScreenCase& a, ScreenCase& b) {
         a.partner = &b;
         b.partner = &a;
+        a.primary = b.primary = &a;
+        a.activeOwner = &a;
+        a.lendToPartner();
     }
     // L'autre case affiche-t-elle en ce moment la moitie d'une de mes pages ?
     bool lending() const { return partner && partner->screen.isBorrowed() && partner->borrower == this; }
+    bool menuIsActive() const { return primary && primary->activeOwner == this; }
+    void refreshShared() {
+        if (primary && primary->activeOwner)
+            primary->activeOwner->lendToPartner();
+    }
     void lendToPartner() {
-        if (!partner)
+        if (!primary || !primary->partner)
             return;
-        const auto& page = screen.ownPage();
-        if (!page.lent.empty()) {
-            partner->borrower = this;
-            partner->screen.borrow(page.lent, page.lentTitle);
-        } else if (lending())
-            partner->screen.release();
+        primary->activeOwner = this;
+        auto page = screen.ownPage();
+        auto* right = primary->partner;
+        if (page.lent.empty() && !page.list && page.rows.size() > size_t(primary->screen.capacity())) {
+            auto split = page.rows.begin() + primary->screen.capacity();
+            page.lent.assign(split, page.rows.end());
+            page.rows.erase(split, page.rows.end());
+        }
+        primary->screen.borrow(page.rows, page.title.isEmpty() ? page.tab : page.title, page.list);
+        right->screen.borrow(page.lent, page.lentTitle, page.list);
+        primary->screen.setMenuActive(this == primary);
+        right->screen.setMenuActive(this == right);
+        primary->borrower = right->borrower = this;
         refreshLinks();
     }
     void paint(juce::Graphics& g) override;
@@ -481,6 +503,7 @@ public:
     ScreenDisplay screen;
 
 protected:
+    virtual void menuSelected() {}
     virtual void layoutExtra(juce::Rectangle<int>, juce::Rectangle<int>) {}
     juce::TextButton previous, ok, next, back;
     juce::String heading, ownerName;
@@ -488,37 +511,26 @@ protected:
     // 1.16.2 : place gardee a droite du titre pour des boutons de la case (Play osc., Retour).
     int headerReserve = 0;
     bool across = false;
-    ScreenCase *partner = nullptr, *borrower = nullptr;
+    ScreenCase *partner = nullptr, *borrower = nullptr, *primary = nullptr, *activeOwner = nullptr;
     void refreshLinks() {
-        back.setVisible(screen.isBorrowed());
+        back.setVisible(false);
         repaint();
         if (partner) {
-            partner->back.setVisible(partner->screen.isBorrowed());
+            partner->back.setVisible(false);
             partner->repaint();
         }
     }
 };
 inline void ScreenCase::paint(juce::Graphics& g) {
     auto r = getLocalBounds().toFloat().reduced(.5f);
-    const bool lent = screen.isBorrowed(), lends = lending();
     g.setColour(panelBack);
     g.fillRoundedRectangle(r, 8);
-    g.setColour(lent || lends ? amber : panelEdge);
-    g.drawRoundedRectangle(r, 8, lent || lends ? 2.f : 1.f);
+    g.setColour(panelEdge);
+    g.drawRoundedRectangle(r, 8, 1);
     juce::String title = heading.toUpperCase();
-    if (lent && borrower)
-        title += utf8(" \xc2\xb7 pr\xc3\xaa"
-                      "t\xc3\xa9 au ");
-    if (lent && borrower)
-        title += borrower->ownerName.toUpperCase() + utf8(" \xc2\xb7 ") + screen.current().tab;
-    else if (lends)
-        title += (screen.ownPage().title.isNotEmpty() ? utf8(" \xc2\xb7 ") + screen.ownPage().title
-                                                      : juce::String()) +
-                 utf8(" \xc2\xb7 sur 2 \xc3\xa9"
-                      "crans");
-    else if (screen.ownPage().title.isNotEmpty())
-        title += utf8(" \xc2\xb7 ") + screen.ownPage().title;
-    g.setColour(lent || lends ? amber : red);
+    if (screen.current().tab.isNotEmpty())
+        title += " / " + screen.current().tab;
+    g.setColour(red);
     g.setFont(juce::Font{juce::FontOptions{11.f, juce::Font::bold}});
     g.drawText(title, 12, 12, getWidth() - 24 - juce::jmax(headerReserve, back.isVisible() ? 120 : 100), 18,
                juce::Justification::centredLeft);

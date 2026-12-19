@@ -1,4 +1,14 @@
-# ANKS LABS / MODULAR 1.16.5
+# ANKS LABS / MODULAR 1.16.6
+
+Nouveau : les deux écrans forment une seule zone de travail. Douze menus restent
+visibles : Bibliothèque, Wave, Bounce, Presets, Atelier, Oscillateurs à gauche ;
+Mélange, Enveloppe, Niveaux, Hauteur, Vie, Figer à droite. Chaque menu commence
+sur A puis utilise B si nécessaire. Une page courte laisse B vide.
+Bibliothèque : banques et dossiers sur A, contenu sur B. Clic sur un WAV pour le
+charger, nouveau clic pour le retirer. Oscillateurs : A et B face à face.
+Wave et Oscillateurs choisissent directement la source, sans effacer leurs réglages.
+Une page Wave vide laisse les oscillateurs actifs ; Stop osc. les arrête explicitement.
+Play / Stop osc., Clear et Importer sont regroupés côté A.
 
 Nouveau : **Kinetakt**, dans le bandeau des pas, ouvre le séquenceur original de
 Kinétakt à la place du rack central. **Rack** ramène aux modules, sans arrêter la lecture.

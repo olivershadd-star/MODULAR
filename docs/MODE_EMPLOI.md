@@ -1,4 +1,31 @@
-# Modular 1.16.5 — Mode d'emploi
+# Modular 1.16.6 — Mode d'emploi
+
+## Deux écrans, douze menus communs (1.16.6)
+
+Les deux barres restent visibles en permanence. Barre A : Bibliothèque, Wave,
+Bounce, Presets, Atelier, Oscillateurs. Barre B : Mélange, Enveloppe, Niveaux,
+Hauteur, Vie, Figer. Un menu de n'importe quelle barre affiche son début sur A et
+sa suite sur B. Si un seul écran suffit, B reste vide ; il ne garde pas une ancienne page.
+La séparation et les douze choix restent fixes, même pendant l'affichage d'une page double.
+Les modules Contrôle suivent les réglages réellement affichés sur leur écran.
+
+Bibliothèque affiche les banques et les dossiers à gauche, leur contenu à droite.
+Charger un WAV par clic (ou OK) en fait la source du synthé ; une nouvelle activation
+du même fichier le retire. Les dossiers de loops, one-shots et autres banques restent
+des bibliothèques de fichiers de l'utilisateur. Ajouter une bibliothèque permet d'en
+choisir une autre sur le disque. Les réglages du WAV occupent Wave : début, fin,
+boucle, reverse, stéréo, fondus et gain sur A ; hauteur, racine et enveloppe sur B.
+
+Oscillateurs ouvre A à gauche et B à droite et choisit leur son. Wave retrouve le WAV
+chargé et ses réglages et le choisit seul. S'il n'y a pas de WAV, ouvrir Wave laisse
+les oscillateurs actifs. Play / Stop osc., à côté de Clear dans l'écran A, permet un
+arrêt explicite, y compris sans WAV. Importer reste disponible au même endroit.
+Les choix Mélange, Enveloppe, Niveaux, Hauteur, Vie et Figer ne changent pas la source.
+
+Les créations complètes anciennes gardent leur mélange WAV/oscillateurs historique.
+Un choix explicite Wave ou Oscillateurs active la sélection exclusive des sources,
+conservée dans les sauvegardes suivantes. Les identifiants historiques des paramètres
+et leurs positions restent inchangés ; le nouveau réglage est ajouté à la fin.
 
 ## Séquençage Kinétakt dans Modular (1.16.5)
 

@@ -83,6 +83,9 @@ public:
     void detectRoot();
     juce::String sampleLabel();
     void clearSample();
+    bool hasWave() const { return hasWaveSource.load(); }
+    void chooseWaveSource(bool stopOscillator = false);
+    void chooseOscillatorSource();
     // 1.16.0 : oscillateurs a types. Reglage n (0..15) du type t de l'emplacement 0 (A) ou 1 (B).
     static juce::String oscKnobId(int slot, anks::OscType type, int knob);
     // Dossier ANKS Labs / MODULAR des documents (sous-dossier cree au besoin) ; ankSRoot ne cree rien.
@@ -216,6 +219,7 @@ private:
     anks::performance::Loops loopPlayer;
     std::array<std::atomic<float>*, loopCount> loopMute{}, loopSolo{}, loopPlay{}, loopVolume{};
     std::atomic<float>* waveLevelPointer = nullptr;
+    std::atomic<float>* sourceExclusive = nullptr;
     static double dbLevel(float db);
     std::atomic<float>* loopLevel = nullptr;
     std::array<std::atomic<float>*, loopCount> loopPan{};

@@ -50,6 +50,7 @@ ModularProcessor::ModularProcessor()
     wavePointer = state.getRawParameterValue("waveform");
     noSourcePointer = state.getRawParameterValue("source_none");
     waveLevelPointer = state.getRawParameterValue("wave_level");
+    sourceExclusive = state.getRawParameterValue("source_exclusive");
     rackOrder8 = state.getRawParameterValue("rack_order8");
     stereoPointer = state.getRawParameterValue("source_stereo");
     for (size_t i = 0; i < anks::rackSlotCount; ++i) {
@@ -426,6 +427,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
     add("mix_synth_pan", "Mixage synthe balance stereo", -1, 1, .001f, 0);
     toggle("mix_synth_solo", "Mixage synthe solo", false);
     add("mix_master_db", "Mixage master volume dB", -60, 6, .1f, 0);
+    toggle("source_exclusive", "Source WAV ou oscillateurs", false);
     return l;
 }
 juce::String ModularProcessor::oscKnobId(int slot, anks::OscType type, int knob) {
@@ -524,7 +526,8 @@ void ModularProcessor::updateParameters() {
     const int sourceMode = int(sourcePointers[0]->load());
     p.morphSource = sourceMode == 1;
     // 1.16.2 : la wave chargee joue aussi a cote des oscillateurs, a son niveau (page Melange).
-    p.waveMix = p.morphSource && source ? dbLevel(waveLevelPointer->load()) : 0;
+    p.waveMix = p.morphSource && source && sourceExclusive->load() < .5f
+                    ? dbLevel(waveLevelPointer->load()) : 0;
     p.waveChosen = sourceMode == 0;
     p.oscMorph = sourcePointers[1]->load();
     p.oscTune = sourcePointers[2]->load();
@@ -904,6 +907,16 @@ juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes, const ju
     return {};
 }
 // 1.16.2 : Clear : la wave est videe. Les notes du synthe s'arretent ; sequenceur et boucles continuent.
+void ModularProcessor::chooseOscillatorSource() {
+    putParameter("source_exclusive", 1);
+    putParameter("source_mode", 1);
+}
+void ModularProcessor::chooseWaveSource(bool stopOscillator) {
+    if (!hasWaveSource.load() && !stopOscillator)
+        return;
+    putParameter("source_exclusive", 1);
+    putParameter("source_mode", 0);
+}
 void ModularProcessor::clearSample() {
     const juce::ScopedLock lock(getCallbackLock());
     const juce::ScopedLock metadataLock(sampleStateLock);

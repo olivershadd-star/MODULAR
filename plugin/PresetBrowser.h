@@ -29,6 +29,8 @@ inline void FilesCase::refreshBank() {
     if (bankFamily == 0 || bankFamily == 6)
         appendUserSounds(rows);
     screen.setRows(4, std::move(rows));
+    if (menuIsActive() && screen.currentPage() == 4)
+        lendToPartner();
 }
 inline void FilesCase::appendFactorySounds(std::vector<Row>& rows) {
     const auto& bank = anks::factory::bank();

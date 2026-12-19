@@ -1454,6 +1454,8 @@ public:
             drawPanel.open(macro);
         });
         // 1.14.0 : les deux ecrans sont lies ; les modules Controle suivent chacun leur ecran.
+        files.connectOscillators([this] { return engineScreen.oscillatorPage(); });
+        engineScreen.onOscillatorsChanged = [this] { files.refreshOscillators(); };
         modular_screens::ScreenCase::link(files, engineScreen);
         rack.setScreens(&files.screen, &engineScreen.screen);
         brand.zoom.setSelectedId(zoom >= 150 ? 3 : zoom >= 125 ? 2 : 1, juce::dontSendNotification);
@@ -1479,6 +1481,7 @@ public:
         brand.setBounds(10, 10, 380, 170);
         files.setBounds(400, 10, 535, 298);
         engineScreen.setBounds(945, 10, 535, 298);
+        files.refreshShared();
         voice.setBounds(1490, 10, 380, 170);
         loops.setBounds(10, 190, 380, 760);
         rack.setBounds(400, 318, 1080, 632);

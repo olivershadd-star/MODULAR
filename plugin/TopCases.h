@@ -101,11 +101,11 @@ inline std::vector<Row> envelopeRows(juce::AudioProcessorValueTreeState& s) {
                          seconds)};
 }
 // Case 2 : ecran 1, la wave (le coffre) : bibliotheque, travail du sample, bounce, presets.
-class FilesCase final : public ScreenCase {
+class FilesCase final : public ScreenCase, private juce::Timer {
 public:
     explicit FilesCase(ModularProcessor& p)
         : ScreenCase(juce::CharPointer_UTF8("\xc3\x89"
-                                            "cran 1 \xc2\xb7 Wave"),
+                                            "cran A"),
                      "Wave",
                      juce::CharPointer_UTF8("Biblioth\xc3\xa8"
                                             "que"),
@@ -114,7 +114,7 @@ public:
         setComponentID("files_case");
         addAndMakeVisible(import);
         // 1.16.2 : Clear vide la wave (silence ; sequenceur et boucles continuent).
-        headerReserve = 376;
+        headerReserve = 384;
         addAndMakeVisible(presets);
         presets.setComponentID("preset_browser");
         presets.setButtonText("Presets");
@@ -135,18 +135,53 @@ public:
         import.onClick = [this] {
             choose(true, false);
         };
-        screen.setPages({libraryPage(), wavePage(), bouncePage(), presetPage(), bankPage()});
+        setupOscillatorPlay();
+        screen.setPages({libraryPage(), wavePage(), bouncePage(), presetPage(), bankPage(),
+                         Page{"Oscillateurs", {}}});
         refreshLibrary();
+        startTimerHz(8);
     }
     ~FilesCase() override { processor.stopPreview(); }
     void choose(bool audio, bool saving);
-    void refreshLibrary() { screen.setRows(0, libraryRows()); }
+    void refreshLibrary() {
+        auto page = libraryPage();
+        page.rows = libraryRows();
+        page.lent = libraryContents();
+        page.lentTitle = "Contenu / " + library.path();
+        screen.replacePage(0, std::move(page));
+        if (menuIsActive() && screen.currentPage() == 0)
+            lendToPartner();
+    }
+    void connectOscillators(std::function<Page()> provider) {
+        oscillatorProvider = std::move(provider);
+        refreshOscillators();
+    }
+    void refreshOscillators() {
+        if (!oscillatorProvider)
+            return;
+        screen.replacePage(5, oscillatorProvider());
+        if (menuIsActive() && screen.currentPage() == 5)
+            lendToPartner();
+    }
     int presetKind = 1, bounceBars = 0;
     LibraryBrowser library;
 
 private:
     ModularProcessor& processor;
-    juce::TextButton import, clear, presets;
+    juce::TextButton import, clear, presets, play;
+    std::function<Page()> oscillatorProvider;
+    juce::File selectedSound;
+    void setupOscillatorPlay();
+    void timerCallback() override {
+        const bool on = processor.state.getRawParameterValue("source_mode")->load() > .5f;
+        play.setButtonText(on ? "Stop osc." : "Play osc.");
+    }
+    void menuSelected() override {
+        if (screen.currentPage() == 1)
+            processor.chooseWaveSource();
+        if (screen.currentPage() == 5)
+            processor.chooseOscillatorSource();
+    }
     int bankFamily = 0;
     juce::String bankCaption;
     Page bankPage();
@@ -156,18 +191,19 @@ private:
     void chooseInstrument(bool saving);
     std::unique_ptr<juce::FileChooser> chooser;
     void layoutExtra(juce::Rectangle<int>, juce::Rectangle<int>) override {
-        presets.setBounds(getWidth() - 376, 8, 70, 22);
-        import.setBounds(getWidth() - 12 - 96, 8, 96, 22);
-        clear.setBounds(getWidth() - 12 - 96 - 6 - 110 - 6 - 64, 8, 64, 22);
-        back.setBounds(getWidth() - 12 - 96 - 6 - 110, 8, 110, 22);
+        presets.setBounds(140, 8, 62, 22);
+        play.setBounds(210, 8, 112, 22);
+        clear.setBounds(330, 8, 64, 22);
+        import.setBounds(402, 8, getWidth() - 414, 22);
     }
     Page libraryPage() {
-        Page page{"Biblio", {}, {}, {}, {}, true, [this] {
+        Page page{"Bibliotheque", {}, {}, {}, {}, true, [this] {
                       return library.path();
                   }};
         return page;
     }
     std::vector<Row> libraryRows();
+    std::vector<Row> libraryContents();
     std::vector<Row> libraryList();
     Row fileRow(const juce::File& f);
     void open(const juce::File& f);
@@ -185,9 +221,9 @@ private:
     }
 };
 // Premier niveau : les bibliotheques ; ensuite le contenu du dossier ouvert.
-inline std::vector<Row> FilesCase::libraryRows() {
+inline std::vector<Row> FilesCase::libraryContents() {
     if (library.folder == juce::File{} || !library.folder.isDirectory())
-        return libraryList();
+        return {};
     std::vector<Row> rows;
     rows.push_back({"..", [] { return juce::String("remonter"); }, nullptr,
                     [this] {
@@ -211,6 +247,27 @@ inline std::vector<Row> FilesCase::libraryRows() {
     }
     return rows;
 }
+inline void FilesCase::setupOscillatorPlay() {
+    addAndMakeVisible(play);
+    play.setComponentID("osc_play");
+    play.setButtonText("Play / Stop osc.");
+    play.onClick = [this] {
+        if (processor.state.getRawParameterValue("source_mode")->load() > .5f)
+            processor.chooseWaveSource(true);
+        else
+            screen.showPage(5);
+    };
+}
+inline std::vector<Row> FilesCase::libraryRows() {
+    auto rows = libraryList();
+    if (library.folder.isDirectory()) {
+        rows.push_back(textRow("Dossier", library.path()));
+        for (const auto& file : library.entries())
+            if (file.isDirectory())
+                rows.push_back(fileRow(file));
+    }
+    return rows;
+}
 inline std::vector<Row> FilesCase::libraryList() {
     std::vector<Row> rows;
     for (const auto& path : library.libraries) {
@@ -220,6 +277,7 @@ inline std::vector<Row> FilesCase::libraryList() {
                             library.enter(root);
                             refreshLibrary();
                         }});
+        rows.back().clickToOpen = true;
     }
     rows.push_back({"+ Ajouter une bibliotheque", [] { return juce::String("OK"); }, nullptr,
                     [this] {
@@ -252,12 +310,8 @@ inline Row FilesCase::fileRow(const juce::File& f) {
             [this, f] {
                 open(f);
             }};
-    row.select = [this, f] {
-        if (LibraryBrowser::isSound(f))
-            processor.previewFile(f);
-        else
-            processor.stopPreview();
-    };
+    row.clickToOpen = directory || LibraryBrowser::isSound(f);
+    row.select = [this] { processor.stopPreview(); };
     return row;
 }
 // Double-clic : entrer dans un dossier, charger un WAV (source WAV, racine detectee) ou un preset.
@@ -285,8 +339,18 @@ inline void FilesCase::open(const juce::File& f) {
     bool ok = true;
     if (f.hasFileExtension("ankssrc"))
         ok = processor.loadSource(f);
-    else if (LibraryBrowser::isSound(f))
+    else if (LibraryBrowser::isSound(f)) {
+        if (selectedSound == f && processor.hasWave()) {
+            processor.clearSample();
+            selectedSound = {};
+            return;
+        }
         ok = processor.loadSample(f).isEmpty();
+        if (ok) {
+            selectedSound = f;
+            processor.chooseWaveSource();
+        }
+    }
     else if (f.hasFileExtension("anksres"))
         ok = processor.loadPreset(f);
     else
@@ -509,64 +573,19 @@ class EngineCase final : public ScreenCase, private juce::Timer {
 public:
     explicit EngineCase(ModularProcessor& p)
         : ScreenCase(juce::CharPointer_UTF8("\xc3\x89"
-                                            "cran 2 \xc2\xb7 Moteur"),
+                                            "cran B"),
                      "Moteur", "Moteur", 44, false),
           processor(p) {
         setComponentID("engine_case");
-        setupPlay();
         rebuildPages();
         screen.showPage(niveauxPage);
         startTimerHz(8);
     }
 
 private:
-    // Pages : 0 Oscill, 1 Melange, 2 Envel., 3 Niveaux, 4 Hauteur, 5 Vie, 6 Figer.
-    static constexpr int niveauxPage = 3;
+    static constexpr int niveauxPage = 2;
     ModularProcessor& processor;
     std::array<int, 2> shownTypes{{-1, -1}};
-    // 1.16.2 : Play / Stop des oscillateurs (= le choix Source) ; Retour vers la page d'avant.
-    juce::TextButton play, retour;
-    int lastPage = niveauxPage;
-    bool oscillatorsOn() const { return processor.state.getRawParameterValue("source_mode")->load() > .5f; }
-    void setupPlay() {
-        headerReserve = 200;
-        addAndMakeVisible(play);
-        addChildComponent(retour);
-        play.setComponentID("osc_play");
-        retour.setComponentID("osc_back");
-        play.setTooltip("Play : les oscillateurs jouent (la wave aussi, a son niveau de la page Melange). "
-                        "Stop : la wave seule.");
-        retour.setButtonText(juce::CharPointer_UTF8("\xe2\x86\xa9 Retour"));
-        retour.setTooltip("Quitter les oscillateurs : revenir a la page d'avant");
-        play.onClick = [this] {
-            const bool on = !oscillatorsOn();
-            auto* mode = processor.state.getParameter("source_mode");
-            mode->beginChangeGesture();
-            mode->setValueNotifyingHost(mode->convertTo0to1(on ? 1.f : 0.f));
-            mode->endChangeGesture();
-            if (on)
-                screen.showPage(0);
-            followPlay();
-        };
-        retour.onClick = [this] {
-            screen.showPage(lastPage);
-            followPlay();
-        };
-        followPlay();
-    }
-    void followPlay() {
-        const bool on = oscillatorsOn();
-        play.setButtonText(on ? juce::CharPointer_UTF8("\xe2\x96\xa0 Stop osc.")
-                              : juce::CharPointer_UTF8("\xe2\x96\xb6 Play osc."));
-        play.setColour(juce::TextButton::buttonColourId, on ? red.darker(.35f) : panelEdge);
-        if (screen.currentPage() != 0)
-            lastPage = screen.currentPage();
-        retour.setVisible(screen.currentPage() == 0 && !screen.isBorrowed());
-    }
-    void layoutExtra(juce::Rectangle<int>, juce::Rectangle<int>) override {
-        play.setBounds(getWidth() - 12 - 110 - 6 - 96, 6, 96, 20);
-        retour.setBounds(getWidth() - 122, 6, 110, 20);
-    }
     // 1.16.0 : les pages Oscill suivent le type choisi pour A et B ; elles sont refaites quand il change.
     void rebuildPages() {
         auto& s = processor.state;
@@ -576,7 +595,7 @@ private:
         auto db = [](float v) {
             return juce::String(v, 1) + " dB";
         };
-        Page envelope{"Envel.", envelopeRows(s)};
+        Page envelope{"Enveloppe", envelopeRows(s)};
         Page levels{"Niveaux",
                     {parameterRow(s, "input",
                                   juce::CharPointer_UTF8("Entr\xc3\xa9"
@@ -585,23 +604,26 @@ private:
                      parameterRow(s, "output", juce::CharPointer_UTF8("Sortie synth\xc3\xa9"), db),
                      parameterRow(s, "polyphony", "Polyphonie")}};
         screen.setPages(
-            {oscillatorPage(), mixPage(), envelope, levels, pitchPage(), lifePage(), freezePage()});
+            {mixPage(), envelope, levels, pitchPage(), lifePage(), freezePage()});
     }
     void timerCallback() override {
         followTypes();
-        followPlay();
     }
 
 public:
+    std::function<void()> onOscillatorsChanged;
+    Page oscillatorPage();
     // Refait les pages si le type de A ou de B a change (appele 8 fois par seconde).
     void followTypes() {
         auto& s = processor.state;
         for (int slot = 0; slot < 2; ++slot)
             if (juce::roundToInt(s.getRawParameterValue(slot == 0 ? "oa_type" : "ob_type")->load()) !=
                 shownTypes[size_t(slot)]) {
-                const int page = screen.currentPage();
                 rebuildPages();
-                screen.showPage(page);
+                if (menuIsActive())
+                    lendToPartner();
+                if (onOscillatorsChanged)
+                    onOscillatorsChanged();
                 return;
             }
     }
@@ -610,7 +632,6 @@ private:
     std::vector<Row> formRows(int slot);
     std::vector<Row> baseRows(int slot);
     Row typeRow(int slot);
-    Page oscillatorPage();
     Page mixPage();
     Page pitchPage();
     Page lifePage();
@@ -648,14 +669,14 @@ inline Page EngineCase::oscillatorPage() {
                juce::String::fromUTF8(anks::oscInfo(anks::oscTypeOf(float(shownTypes[size_t(slot)]))).name);
     };
     Page page;
-    page.tab = "Oscill";
-    page.title = name(1);
-    page.lentTitle = name(0);
+    page.tab = "Oscillateurs";
+    page.title = name(0);
+    page.lentTitle = name(1);
     for (int slot = 0; slot < 2; ++slot) {
         auto rows = formRows(slot);
         for (auto& row : baseRows(slot))
             rows.push_back(row);
-        (slot == 0 ? page.lent : page.rows) = rows;
+        (slot == 0 ? page.rows : page.lent) = rows;
     }
     return page;
 }
