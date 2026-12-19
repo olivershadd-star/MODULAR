@@ -1,4 +1,4 @@
-# ANKS LABS / MODULAR 1.16.1
+# ANKS LABS / MODULAR 1.16.2
 
 **Instrument de sound design expérimental — Windows x64, portable et VST3.**
 
@@ -7,6 +7,16 @@
 [Versions](https://github.com/olivershadd-star/MODULAR/releases) · [Mode d’emploi](docs/MODE_EMPLOI.md) · [Compilation et tests](https://github.com/olivershadd-star/MODULAR/actions)
 
 Extraire entièrement le ZIP puis ouvrir **Standalone/Modular.exe**. Aucun installateur, hôte ou clavier MIDI n’est nécessaire. Choisir la sortie audio dans Options si nécessaire. Pour un hôte : copier le dossier Modular.vst3 dans `C:\Program Files\Common Files\VST3`, puis relancer son analyse des plugins.
+
+## Nouveau dans 1.16.2 : Clear, Play / Stop des oscillateurs, écrans A / B, volume des boucles
+
+- **Bouton Clear** (écran 1, à côté d'Importer) : la wave est vidée. Le synthé se tait ; le séquenceur et les boucles continuent.
+- **Play / Stop osc.** (écran 2, en haut) : la ligne Source disparaît. **Play** : les oscillateurs jouent, et les deux écrans passent sur les oscillateurs. **Stop** : la wave seule.
+- **Wave et oscillateurs ensemble** : avec Play, la wave chargée joue aussi, à son niveau (page Mélange, ligne **Niveau wave**, tout en bas = coupée).
+- **Oscillateur A / Oscillateur B face à face** : écran 1 = A, écran 2 = B, mêmes lignes dans le même ordre (Type, ses 16 réglages, puis octave, accord, niveau, phase, départ, suit le clavier, enregistrer). Le titre dit le type (« Oscillateur A · Super »). La page Base disparaît (elle est dans chaque oscillateur). **↩ Retour** ramène à la page d'avant.
+- **Un nouveau projet part en Analogique** (son riche). Les anciens projets restent en Historique et sonnent pareil.
+- **Volume par piste de boucle** : une glissière sur chacune des 16 lignes (double-clic = 0 dB), gardée dans le projet.
+- Corrections : plus de « clic » de l'ancienne source juste après Clear ; lecture hors table de l'unisson à 2 ou 3 voix (sans effet audible).
 
 ## Nouveau dans 1.16.1 : les 7 oscillateurs moyens et lourds
 

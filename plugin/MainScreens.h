@@ -6,7 +6,7 @@
 namespace modular_screens {
 inline const juce::Colour screenBack{0xff14100a}, screenEdge{0xff3a2c14}, amber{0xffffb347},
     amberLight{0xffffd08a}, panelBack{0xff17161a}, panelEdge{0xff3d3036}, red{0xffe33d49};
-inline constexpr const char* version = "1.16.1";
+inline constexpr const char* version = "1.16.2";
 inline juce::Font monoFont(float size) {
     return juce::Font{juce::FontOptions{juce::Font::getDefaultMonospacedFontName(), size, juce::Font::plain}};
 }
@@ -485,6 +485,8 @@ protected:
     juce::TextButton previous, ok, next, back;
     juce::String heading, ownerName;
     int columnWidth = 44, extraBelow = 0;
+    // 1.16.2 : place gardee a droite du titre pour des boutons de la case (Play osc., Retour).
+    int headerReserve = 0;
     bool across = false;
     ScreenCase *partner = nullptr, *borrower = nullptr;
     void refreshLinks() {
@@ -518,7 +520,7 @@ inline void ScreenCase::paint(juce::Graphics& g) {
         title += utf8(" \xc2\xb7 ") + screen.ownPage().title;
     g.setColour(lent || lends ? amber : red);
     g.setFont(juce::Font{juce::FontOptions{11.f, juce::Font::bold}});
-    g.drawText(title, 12, 12, getWidth() - 24 - (back.isVisible() ? 120 : 100), 18,
+    g.drawText(title, 12, 12, getWidth() - 24 - juce::jmax(headerReserve, back.isVisible() ? 120 : 100), 18,
                juce::Justification::centredLeft);
 }
 inline void ScreenCase::resized() {

@@ -483,9 +483,10 @@ class LoopLane final : public juce::Component {
 public:
     LoopLane(ModularProcessor& p, int i) : processor(p), index(i) {
         setComponentID("loop_lane_" + juce::String(i));
-        for (auto* c :
-             std::array<juce::Component*, 8>{{&load, &play, &mute, &solo, &remove, &name, &measures, &bpm}})
+        for (auto* c : std::array<juce::Component*, 9>{
+                 {&load, &play, &mute, &solo, &remove, &name, &measures, &bpm, &volume}})
             addAndMakeVisible(*c);
+        setupVolume(p, i);
         load.setButtonText("Charger " + juce::String(i + 1));
         remove.setButtonText("X");
         remove.onClick = [this] {
@@ -543,9 +544,10 @@ public:
         mute.setBounds(162, 4, 66, 24);
         solo.setBounds(232, 4, 62, 24);
         remove.setBounds(w - 30, 4, 24, 24);
-        name.setBounds(6, 31, w - 12, 22);
+        name.setBounds(6, 31, w - 132, 22);
+        bpm.setBounds(w - 126, 31, 120, 22);
         measures.setBounds(6, 56, 84, 24);
-        bpm.setBounds(98, 56, w - 104, 24);
+        volume.setBounds(96, 56, w - 102, 24);
     }
 
 private:
@@ -557,7 +559,26 @@ private:
     juce::ToggleButton mute, solo;
     juce::Label name, bpm;
     juce::ComboBox measures;
+    juce::Slider volume;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> volumeAttachment;
     std::array<std::unique_ptr<Attachment>, 3> attachments;
+    // 1.16.2 : volume de la piste (dB ; tout a gauche = coupe ; double-clic = 0 dB).
+    void setupVolume(ModularProcessor& p, int i) {
+        const auto id = "loop" + juce::String(i + 1) + "_level";
+        volume.setComponentID(id);
+        volume.setSliderStyle(juce::Slider::LinearHorizontal);
+        volume.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 20);
+        volume.setTooltip("Volume de la piste ; double-clic : 0 dB");
+        volumeAttachment =
+            std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.state, id, volume);
+        // Apres l'attache (qui pose son propre texte) : « off » tout en bas, sinon les dB.
+        volume.textFromValueFunction = [](double v) {
+            return v <= anks::offDb ? juce::String("off") : juce::String(v, 1) + " dB";
+        };
+        volume.setDoubleClickReturnValue(true, 0);
+        volume.updateText();
+        bpm.setJustificationType(juce::Justification::centredRight);
+    }
     std::unique_ptr<juce::FileChooser> chooser;
     bool updating = false;
     void choose() {

@@ -48,6 +48,7 @@ ModularProcessor::ModularProcessor()
     rackOrder = state.getRawParameterValue("rack_order");
     wavePointer = state.getRawParameterValue("waveform");
     noSourcePointer = state.getRawParameterValue("source_none");
+    waveLevelPointer = state.getRawParameterValue("wave_level");
     rackOrder8 = state.getRawParameterValue("rack_order8");
     stereoPointer = state.getRawParameterValue("source_stereo");
     for (size_t i = 0; i < anks::rackSlotCount; ++i) {
@@ -100,6 +101,7 @@ ModularProcessor::ModularProcessor()
         loopMute[size_t(i)] = state.getRawParameterValue(pre + "_mute");
         loopSolo[size_t(i)] = state.getRawParameterValue(pre + "_solo");
         loopPlay[size_t(i)] = state.getRawParameterValue(pre + "_play");
+        loopVolume[size_t(i)] = state.getRawParameterValue(pre + "_level");
     }
     loopLevel = state.getRawParameterValue("loop_level");
     synthMute = state.getRawParameterValue("synth_mute");
@@ -396,6 +398,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
                         f.max, f.step, f.initial, f.skew);
                 }
             }
+    // 1.16.2 : niveau de la wave a cote des oscillateurs, volume des 16 pistes. (Play / Stop des oscillateurs
+    // = le choix Source : 1 = oscillateurs, 0 = wave.)
+    add("wave_level", "Niveau wave avec les oscillateurs dB", anks::offDb, 6, .1f, 0);
+    for (int i = 0; i < loopCount; ++i)
+        add("loop" + juce::String(i + 1) + "_level", "Boucle " + juce::String(i + 1) + " volume dB",
+            anks::offDb, 6, .1f, 0);
     return l;
 }
 juce::String ModularProcessor::oscKnobId(int slot, anks::OscType type, int knob) {
@@ -493,6 +501,9 @@ void ModularProcessor::updateParameters() {
     p.route = int(get(14));
     const int sourceMode = int(sourcePointers[0]->load());
     p.morphSource = sourceMode == 1;
+    // 1.16.2 : la wave chargee joue aussi a cote des oscillateurs, a son niveau (page Melange).
+    p.waveMix = p.morphSource && source ? dbLevel(waveLevelPointer->load()) : 0;
+    p.waveChosen = sourceMode == 0;
     p.oscMorph = sourcePointers[1]->load();
     p.oscTune = sourcePointers[2]->load();
     p.oscPhase = sourcePointers[3]->load();
@@ -592,7 +603,7 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
     for (size_t i = 0; i < size_t(loopCount); ++i)
         loopPlayer.set(int(i), loopFiles[i].sample.get(), loopMute[i]->load() > .5f,
                        loopSolo[i]->load() > .5f, loopFiles[i].beats, loopFiles[i].offset,
-                       loopPlay[i]->load() > .5f);
+                       loopPlay[i]->load() > .5f, dbLevel(loopVolume[i]->load()));
     loopPlayer.clock(bpm, linePlayer.playPosition());
     loopGain = std::pow(10., loopLevel->load() / 20.);
     freePpq += double(out.getNumSamples()) * bpm / (60 * audioRate);
@@ -801,6 +812,10 @@ void ModularProcessor::mixPreview(juce::AudioBuffer<float>& out) {
         previewPosition += step;
     }
 }
+// Niveau en dB vers un gain ; tout en bas (offDb) = coupe.
+double ModularProcessor::dbLevel(float db) {
+    return db <= anks::offDb ? 0. : std::pow(10., double(db) / 20.);
+}
 juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes, const juce::String& name) {
     std::unique_ptr<anks::Sample> s;
     auto error = decode(bytes, s);
@@ -827,6 +842,18 @@ juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes, const ju
     state.getParameter("fm_on")->setValueNotifyingHost(0);
     state.getParameter("sample")->setValueNotifyingHost(1);
     return {};
+}
+// 1.16.2 : Clear : la wave est videe. Les notes du synthe s'arretent ; sequenceur et boucles continuent.
+void ModularProcessor::clearSample() {
+    const juce::ScopedLock lock(getCallbackLock());
+    const juce::ScopedLock metadataLock(sampleStateLock);
+    bounce.abort(anks::performance::BounceCapture::Interrupted);
+    engine.panic();
+    engine.sample = nullptr;
+    source.reset();
+    hasWaveSource.store(false);
+    sourceBytes.reset();
+    sourceName = juce::String::fromUTF8("Vide (Clear)");
 }
 juce::String ModularProcessor::sampleLabel() {
     const juce::ScopedLock lock(sampleStateLock);
@@ -873,12 +900,19 @@ void ModularProcessor::setStateInformation(const void* data, int size) {
 // 1.16.0 : un ancien projet n'a pas les reglages du chassis 1.16 ; il prend les valeurs d'avant (melange
 // d'avant, sous-oscillateur carre), et sa sync tout-ou-rien devient la sync dosee a fond.
 static bool legacyValue(const juce::ValueTree&, const juce::String& id) {
+    if (id == "wave_level")
+        return true;
     for (size_t i = size_t(anks::oa_type); i < anks::chassisFieldCount; ++i)
         if (id == anks::chassisFields[i].id)
             return true;
     return false;
 }
 static float legacyChassis(const juce::ValueTree& tree, const juce::String& id) {
+    // 1.16.2 : avant, la wave ne s'ajoutait pas aux oscillateurs.
+    if (id == "wave_level")
+        return float(anks::offDb);
+    if (id == "oa_type" || id == "ob_type")
+        return 0;
     if (id == "sync_amount")
         return float(tree.getChildWithProperty("id", "osc_sync").getProperty("value", 0)) > .5f ? 1.f : 0.f;
     for (size_t i = size_t(anks::oa_type); i < anks::chassisFieldCount; ++i)

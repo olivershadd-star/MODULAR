@@ -164,6 +164,10 @@ inline constexpr std::array<ChassisFieldInfo, chassisFieldCount> chassisFields{{
 inline float newProjectValue(std::size_t field) {
     if (field == osc_layout)
         return 1;
+    // 1.16.2 : un nouveau projet part sur des oscillateurs riches (Analogique) ; les anciens restent en
+    // Historique (legacyChassis).
+    if (field == oa_type || field == ob_type)
+        return 1;
     if (field == sub_shape)
         return 0;
     return chassisFields[field].initial;

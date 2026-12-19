@@ -183,6 +183,9 @@ inline double unisonOffset(int voices, int index) {
     static constexpr double two[] = {-.5, .5};
     static constexpr double three[] = {-.5, 0, .5};
     static constexpr double four[] = {-.5, -.1667, .1667, .5};
+    // 1.16.2 : les voix au-dela du nombre choisi ne jouent pas (on ne lit plus au-dela des tables).
+    if (index < 0 || index >= voices)
+        return 0;
     if (voices == 2)
         return two[index];
     if (voices == 3)

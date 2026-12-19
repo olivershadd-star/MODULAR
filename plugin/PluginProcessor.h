@@ -63,6 +63,7 @@ public:
     juce::String loadSample(const juce::File&);
     void detectRoot();
     juce::String sampleLabel();
+    void clearSample();
     // 1.16.0 : oscillateurs a types. Reglage n (0..15) du type t de l'emplacement 0 (A) ou 1 (B).
     static juce::String oscKnobId(int slot, anks::OscType type, int knob);
     // Dossier ANKS Labs / MODULAR des documents (sous-dossier cree au besoin) ; ankSRoot ne cree rien.
@@ -151,7 +152,9 @@ private:
     std::array<LoopFile, loopCount> loopFiles;
     mutable juce::CriticalSection loopFileLock;
     anks::performance::Loops loopPlayer;
-    std::array<std::atomic<float>*, loopCount> loopMute{}, loopSolo{}, loopPlay{};
+    std::array<std::atomic<float>*, loopCount> loopMute{}, loopSolo{}, loopPlay{}, loopVolume{};
+    std::atomic<float>* waveLevelPointer = nullptr;
+    static double dbLevel(float db);
     std::atomic<float>* loopLevel = nullptr;
     double controlSeconds = 0, loopGain = .25;
     void prepareFxBanks();

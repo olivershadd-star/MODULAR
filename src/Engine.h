@@ -54,6 +54,10 @@ struct Parameters {
     RackConfig rack;
     FmParameters fm;
     bool noSource = false;
+    // 1.16.2 : la wave jouee en meme temps que les oscillateurs (gain ; 0 = la wave se tait).
+    double waveMix = 0;
+    // 1.16.2 : la source est la wave (choix WAV), meme vide.
+    bool waveChosen = false;
     // 1.14.0 : sources du chassis (oscillateur B, bruit, sous-oscillateur, wave, enveloppe complete).
     std::array<double, chassisFieldCount> chassis = chassisDefaults();
     // 1.16.0 : les 16 reglages du type choisi pour A (0) et B (1), et la table de l'utilisateur (Ma table).
@@ -350,14 +354,18 @@ struct Voice {
         if (native) {
             source = external->next();
             stereoSample = true;
-        } else if (params.morphSource)
+        } else if (params.morphSource) {
             x = chassisOscillators();
-        else if (params.noSource && !params.fm.enabled)
+            if (params.waveMix > 0 && sample && !sample->mono.empty())
+                x += params.waveMix * waveAlongside();
+        } else if (params.noSource && !params.fm.enabled)
             x = 0;
         else if (params.fm.enabled)
             x = fm.next(held);
         else if (params.useSample && sample && !sample->mono.empty())
             stereoSample = readWave(x, source);
+        else if (params.waveChosen)
+            x = 0; // 1.16.2 : la wave est choisie mais vide (Clear) : silence, jamais l'ancien clic.
         else if (params.waveform > 0) {
             x = .25 * (params.waveform == 1   ? std::sin(2 * pi * oscPhase)
                        : params.waveform == 2 ? 4 * std::abs(oscPhase - .5) - 1
@@ -531,6 +539,13 @@ private:
     }
     // Lecture du WAV (1.14.0 : debut, fin, envers, fondus, gain). Avec les reglages de depart
     // (debut 0, fin 100 %, endroit, sans fondu, 0 dB), le calcul est exactement celui d'avant.
+    // 1.16.2 : la wave a cote des oscillateurs, en mono (meme debut, fin, boucle, envers, fondus).
+    double waveAlongside() {
+        double w = 0;
+        Stereo unused;
+        readWave(w, unused);
+        return w;
+    }
     bool readWave(double& x, Stereo& source) {
         const auto& c = params.chassis;
         const size_t len = sample->mono.size();

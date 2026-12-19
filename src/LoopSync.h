@@ -165,6 +165,8 @@ struct Loop {
     // 1.15.2 : Play / Stop. armed = le bouton ; live = la piste joue. Un Play attend le debut du cycle
     // suivant de la boucle (son « 1 ») ; un Stop coupe tout de suite (avec le fondu habituel).
     bool armed = true, live = true;
+    // 1.16.2 : volume de la piste (gain, 1 = 0 dB).
+    double level = 1;
     double cycle = 0;
     double gain = 0, beats = 0, offset = 0;
     SyncLoop sync;
@@ -213,8 +215,9 @@ public:
         }
     }
     void set(int id, const Sample* s, bool mute, bool solo, double beats = 0, double offset = 0,
-             bool play = true) {
+             bool play = true, double level = 1) {
         auto& l = lanes[size_t(id)];
+        l.level = std::max(0., level);
         if (!play)
             l.live = false;
         else if (!l.armed && !running)
@@ -271,7 +274,7 @@ public:
             if (audible && !l.wasAudible && l.gain < 1e-5)
                 l.sync.reset();
             l.wasAudible = audible;
-            l.gain += fade * ((audible ? 1. : 0.) - l.gain);
+            l.gain += fade * ((audible ? l.level : 0.) - l.gain);
             if (l.sample && l.gain > 1e-8) {
                 auto y = l.sync.next(beat - l.offset, bpm);
                 out.left += y.left * l.gain;

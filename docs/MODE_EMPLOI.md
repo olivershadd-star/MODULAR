@@ -1,9 +1,32 @@
-# Modular 1.16.1 — Mode d'emploi
+# Modular 1.16.2 — Mode d'emploi
 
 Modular est un instrument de sound design experimental. Une source traverse
 jusqu'a huit modules, dans l'ordre choisi. Quelques traitements bien associes
 peuvent produire un resultat plus lisible qu'un rack entier de moteurs complexes.
 La bibliotheque propose 22 types selectionnables, utilisables plusieurs fois. Deux traitements historiques restent lisibles en compatibilite.
+
+
+## Clear, Play / Stop, oscillateurs face a face (1.16.2)
+
+**Clear** (ecran 1, a cote d'Importer) vide la wave : le synthe se tait, le
+sequenceur et les boucles continuent. Pour reentendre une wave, la choisir dans la
+bibliotheque ou Importer.
+
+**Play / Stop osc.** (ecran 2, en haut a droite) remplace la ligne Source.
+- **Play** : les oscillateurs jouent ; les deux ecrans montrent les oscillateurs.
+- **Stop** : la wave seule (si une wave est chargee).
+- Avec Play, une wave chargee joue aussi, au niveau de la ligne **Niveau wave**
+  (page Melange) ; tout en bas, elle se tait. Importer une wave remet sur Stop.
+
+**Oscillateur A / Oscillateur B.** L'onglet Oscill (ou Play) etend la page sur les
+deux ecrans : A sur l'ecran 1, B sur l'ecran 2, avec les memes lignes : Type, les 16
+reglages du type, puis Octave, Accord, Accord fin, Niveau, Phase, Depart, Suit le
+clavier, Enregistrer. Le titre donne le type. **↩ Retour** revient a la page d'avant.
+Un nouveau projet part en Analogique ; les modules Controle prennent toujours les
+reglages 1 a 8 puis 9 a 16 du type.
+
+**Volume des boucles.** Chaque piste a une glissiere de volume (tout a gauche =
+coupee, double-clic = 0 dB).
 
 ## Demarrer sans installation
 
