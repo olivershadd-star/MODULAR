@@ -109,3 +109,13 @@ experiments/kicklab/source/src/engine.cpp : gain commun aux canaux, action immed
 sur les cretes d'echantillons et retour progressif. Implementation propre a Modular
 dans src/MasterDynamics.h, avec compression douce et lecture des reglages en blocs.
 Source : https://github.com/olivershadd-star/KICK
+
+## ZCR — Modular 1.16.8
+
+ANKS Labs / Aniki Shad, RMC7, AGPL-3.0-or-later.
+Reference: 3ff4f52e24bba14481e61c678176edb82e0a433c.
+https://github.com/olivershadd-star/RMC7
+200 dark-bank source recipes adapted from Source/Core/Presets.cpp; original names,
+order and source parameters retained. MFX excluded. Existing native ToneEngine
+adaptation retained with bounded preset-unison capacity. ZCR is this project's
+independent engine name, not a Roland ZEN-Core implementation or Roland sound bank.

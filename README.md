@@ -1,4 +1,14 @@
-# ANKS LABS / MODULAR 1.16.7
+# ANKS LABS / MODULAR 1.16.8
+
+Nouveau 1.16.8 : **ZCR** devient la troisième source, à côté de **Wave** et des
+**Oscillateurs**. Le moteur TONE de la RMC7 joue ses **200 presets sombres originaux**,
+sans sélection ni ajout de MFX. Dans l'onglet ZCR, le preset se règle à gauche et
+les 200 sons sont listés à droite, avec leurs familles d'origine. Le son choisi
+passe ensuite dans les modules de Modular. Les sources sont alternatives : ZCR
+ne se superpose ni à la WAV ni aux oscillateurs A/B. Le choix est sauvegardé avec
+la création complète et les presets d'instrument. Les six anciens sons TONE et
+les anciens projets restent compatibles.
+
 
 Nouveau 1.16.7 : **Voix & Master → Comp / Lim** pilote une compression et un
 limiteur stéréo sur le mix complet (synthé + pistes audio). Réglages automatisables,

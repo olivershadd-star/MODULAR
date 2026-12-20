@@ -27,9 +27,10 @@ void ModularProcessor::putParameter(const juce::String& id, float v) {
 }
 // Reglages utiles a la source seule : oscillateurs, melange, enveloppe de la note, vie de la source.
 void ModularProcessor::fillSourceParameters(anks::Parameters& p) const {
-    p.morphSource = true;
+    p.toneSource = zcrEnabled->load() > .5f;
+    p.tonePreset = 6 + int(zcrPreset->load());
+    p.morphSource = !p.toneSource;
     p.useSample = false;
-    p.toneSource = false;
     p.fm.enabled = false;
     p.noSource = false;
     p.oscMorph = sourcePointers[1]->load();
@@ -132,6 +133,12 @@ void ModularProcessor::reloadUserTable() {
 juce::String ModularProcessor::freezeSource(bool load) {
     auto engine2 = std::make_unique<anks::Engine>();
     fillSourceParameters(engine2->parameters);
+    std::unique_ptr<ToneBank> native;
+    if (engine2->parameters.toneSource) {
+        native = std::make_unique<ToneBank>();
+        native->prepare(48000);
+        engine2->setVoiceSources(native->pointers());
+    }
     const auto& c = engine2->parameters.chassis;
     const int mode = juce::jlimit(0, 2, juce::roundToInt(c[anks::fz_mode]));
     const int note = juce::jlimit(24, 96, juce::roundToInt(c[anks::fz_note]));
@@ -302,6 +309,6 @@ bool ModularProcessor::loadSource(const juce::File& file) {
     for (const auto* id : mixIds)
         if (t.hasProperty(id))
             putParameter(id, float(t.getProperty(id)));
-    putParameter("source_mode", 1);
+    chooseOscillatorSource();
     return true;
 }

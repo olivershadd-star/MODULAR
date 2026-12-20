@@ -15,7 +15,7 @@ namespace mcr7
     {
     public:
         void seedRandom(int seed){rng.setSeed(seed);}
-        void prepare (double sampleRate);
+        void prepare (double sampleRate, int capacity = 1);
         void update (const Track& track, double bpm);   // debut de bloc
 
         void noteOn (int note, int velocity);
@@ -111,7 +111,7 @@ namespace mcr7
         Voice* freeVoice();
         int  unisonCount() const;
 
-        std::array<Voice, kToneVoices> voices;
+        std::vector<Voice> voices;
         int common[ToneP::Count] {};
         std::array<PartialSnap, kNumPartials> ps;
 

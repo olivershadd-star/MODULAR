@@ -212,16 +212,18 @@ static void benchmark() {
                 s->reset();
         }
 }
+#include "test_zcr_bank.h"
 int main(int argc, char** argv) {
     try {
         if (argc > 1 && std::string(argv[1]) == "--bench") {
             benchmark();
             return 0;
         }
+        zcrBankTests();
         bankTests();
         rackTests();
         std::cout
-            << "PASS: six TONE presets, three rates, no render/start allocations, deterministic voice reset, exact EQ cache, exclusive stereo source, global polyphony and release/panic.\n";
+            << "PASS: 200 ZCR presets plus six legacy TONE presets, three rates, no render/start allocations, deterministic voice reset, exact EQ cache, exclusive stereo source, global polyphony and release/panic.\n";
         return 0;
     } catch (const std::exception& e) {
         trackAlloc = false;

@@ -87,6 +87,7 @@ public:
     bool hasWave() const { return hasWaveSource.load(); }
     void chooseWaveSource(bool stopOscillator = false);
     void chooseOscillatorSource();
+    void chooseZcrSource();
     // 1.16.0 : oscillateurs a types. Reglage n (0..15) du type t de l'emplacement 0 (A) ou 1 (B).
     static juce::String oscKnobId(int slot, anks::OscType type, int knob);
     // Dossier ANKS Labs / MODULAR des documents (sous-dossier cree au besoin) ; ankSRoot ne cree rien.
@@ -317,6 +318,8 @@ private:
     juce::String decode(const juce::MemoryBlock&, std::unique_ptr<anks::Sample>&);
     std::array<std::array<std::atomic<float>*, 7>, 2> bodyPointers{};
     std::array<std::atomic<float>*, 15> sharedPointers{};
+    std::atomic<float>* zcrEnabled = nullptr;
+    std::atomic<float>* zcrPreset = nullptr;
     ToneBank toneBank;
     std::atomic<float>*toneEnabled = nullptr, *tonePresetPointer = nullptr;
     anks::Engine engine;

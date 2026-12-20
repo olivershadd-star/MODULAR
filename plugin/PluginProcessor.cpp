@@ -77,6 +77,8 @@ ModularProcessor::ModularProcessor()
     const char* lid[] = {"line_play", "line_bpm"};
     for (size_t i = 0; i < 2; ++i)
         lineParams[i] = state.getRawParameterValue(lid[i]);
+    zcrEnabled = state.getRawParameterValue("zcr_source");
+    zcrPreset = state.getRawParameterValue("zcr_preset");
     toneEnabled = state.getRawParameterValue("tone_source");
     tonePresetPointer = state.getRawParameterValue("tone_preset");
     engine.setVoiceSources(toneBank.pointers());
@@ -438,6 +440,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
             toggle(field.id, field.name, field.initial > .5f);
         else
             add(field.id, field.name, field.minimum, field.maximum, field.step, field.initial);
+    toggle("zcr_source", "Source ZCR", false);
+    add("zcr_preset", "ZCR preset", 0, mcr7::zcrPresetCount - 1, 1, 0);
     return l;
 }
 juce::String ModularProcessor::oscKnobId(int slot, anks::OscType type, int knob) {
@@ -557,6 +561,13 @@ void ModularProcessor::updateParameters() {
         p.fm.enabled = false;
         p.useSample = sourceMode == 0;
         p.noSource = sourceMode == 0 && !source;
+    }
+    if (zcrEnabled->load() > .5f) {
+        p.toneSource = true;
+        p.tonePreset = 6 + int(zcrPreset->load());
+        p.morphSource = p.useSample = p.noSource = false;
+        p.waveMix = 0;
+        p.fm.enabled = false;
     }
 }
 void ModularProcessor::editBodyParameter(size_t index, float value) {
@@ -910,6 +921,7 @@ juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes, const ju
     }
     state.getParameter("source_mode")
         ->setValueNotifyingHost(state.getParameter("source_mode")->convertTo0to1(0));
+    putParameter("zcr_source", 0);
     state.getParameter("tone_source")->setValueNotifyingHost(0);
     state.getParameter("source_none")->setValueNotifyingHost(0);
     state.getParameter("fm_on")->setValueNotifyingHost(0);
@@ -917,13 +929,18 @@ juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes, const ju
     return {};
 }
 // 1.16.2 : Clear : la wave est videe. Les notes du synthe s'arretent ; sequenceur et boucles continuent.
+void ModularProcessor::chooseZcrSource() {
+    putParameter("zcr_source", 1);
+}
 void ModularProcessor::chooseOscillatorSource() {
+    putParameter("zcr_source", 0);
     putParameter("source_exclusive", 1);
     putParameter("source_mode", 1);
 }
 void ModularProcessor::chooseWaveSource(bool stopOscillator) {
     if (!hasWaveSource.load() && !stopOscillator)
         return;
+    putParameter("zcr_source", 0);
     putParameter("source_exclusive", 1);
     putParameter("source_mode", 0);
 }
@@ -1717,7 +1734,7 @@ std::array<juce::String, 8> ModularProcessor::modulationTargetLabels(int identit
 }
 bool ModularProcessor::moduleHasInput(int identity) const {
     const int mode = int(sourcePointers[0]->load());
-    bool connected = mode == 1 || (mode == 0 ? hasWaveSource.load()
+    bool connected = zcrEnabled->load() > .5f || mode == 1 || (mode == 0 ? hasWaveSource.load()
                                              : state.getRawParameterValue("tone_source")->load() > .5f ||
                                                    state.getRawParameterValue("source_none")->load() < .5f ||
                                                    state.getRawParameterValue("fm_on")->load() > .5f);

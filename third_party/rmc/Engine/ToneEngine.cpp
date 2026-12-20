@@ -12,9 +12,10 @@ namespace mcr7
         inline float tsec (int v) { return v <= 0 ? 0.0f : timeFrom1023 (v); }
     }
 
-    void ToneEngine::prepare (double sampleRate)
+    void ToneEngine::prepare (double sampleRate, int capacity)
     {
         sr = sampleRate;
+        voices.resize(size_t(juce::jlimit(1, 8, capacity)));
         // tables calculees ici (pas dans le thread audio)
         // Trial bank uses VA sources only; no wavetable bank allocation at prepare.
         dsp::fastSin (0.0);
@@ -29,7 +30,8 @@ namespace mcr7
 
     int ToneEngine::unisonCount() const
     {
-        return 1; // One source voice per Modular voice; no nested unison pool.
+        return common[ToneP::UnisonSw] == 1
+            ? juce::jmin(int(voices.size()), juce::jlimit(2, 8, common[ToneP::UnisonSize])) : 1;
     }
 
     // ------------------------------------------------------------------ parametres du bloc
@@ -252,7 +254,7 @@ namespace mcr7
             if (numHeld < (int) held.size())
                 held[(size_t) numHeld++] = note;
 
-            for (int i = n; i < kToneVoices; ++i)
+            for (int i = n; i < int(voices.size()); ++i)
                 if (voices[(size_t) i].active)
                     for (auto& st : voices[(size_t) i].p) { st.aenv.noteOff(); st.fenv.noteOff(); st.penv.noteOff(); }
 

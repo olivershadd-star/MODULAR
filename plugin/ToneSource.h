@@ -1,7 +1,10 @@
 #pragma once
+#include <stddef.h>
+#include <memory>
 #include "VoiceSource.h"
 #include "../third_party/rmc/Engine/ToneEngine.h"
 #include "../third_party/rmc/TonePresets.h"
+#include "../third_party/rmc/ZcrPresets.h"
 class ToneBank {
     std::array<mcr7::Track, 6> tones;
     class Source final : public anks::VoiceSource {
@@ -14,7 +17,7 @@ class ToneBank {
         void prepare(ToneBank& b, int index, double sr) {
             bank = &b;
             seed = 9157 + index * 97;
-            synth.prepare(sr);
+            synth.prepare(sr, 8);
             reset();
             preset = -1;
             tempo = -1;
@@ -27,11 +30,11 @@ class ToneBank {
             synth.noteOn(n, juce::jlimit(1, 127, int(velocity * 127)));
         }
         void update(int p, double bpm) override {
-            p = juce::jlimit(0, 5, p);
+            p = juce::jlimit(0, 5 + mcr7::zcrPresetCount, p);
             if (p != preset || bpm != tempo) {
                 preset = p;
                 tempo = bpm;
-                synth.update(bank->tones[p], bpm);
+                synth.update(p < 6 ? bank->tones[size_t(p)] : bank->zcrTones()[size_t(p - 6)], bpm);
             }
         }
         void release() override { synth.noteOff(note); }
@@ -58,12 +61,23 @@ class ToneBank {
     };
     std::array<Source, 16> sources;
 
+    static const std::array<mcr7::Track, mcr7::zcrPresetCount>& zcrTones() {
+        static const auto bank = [] {
+            auto values = std::make_unique<std::array<mcr7::Track, mcr7::zcrPresetCount>>();
+            for (int i = 0; i < mcr7::zcrPresetCount; ++i)
+                mcr7::loadZcrTone((*values)[size_t(i)].tone, i);
+            return values;
+        }();
+        return *bank;
+    }
 public:
     ToneBank() {
         for (int p = 0; p < 6; ++p)
             mcr7::loadTone(tones[p].tone, p);
     }
     void prepare(double sr) {
+        zcrTones();
+        mcr7::dsp::WavetableBank::get();
         for (int i = 0; i < 16; ++i)
             sources[i].prepare(*this, i, sr);
     }

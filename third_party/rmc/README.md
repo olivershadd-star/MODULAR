@@ -16,3 +16,15 @@ exposed by this trial. Allocation happens in prepare(), outside rendering.
 The WaveTableBank implementation is retained only to satisfy existing branches.
 
 This is the author's independent synthesizer code, not Roland ZEN-Core.
+
+## ZCR source — Modular 1.16.8
+
+All 200 original dark-bank recipes from RMC7 revision
+3ff4f52e24bba14481e61c678176edb82e0a433c are retained in ZcrRecipes.h,
+with original names/order/categories and synthesis parameters. ZcrPresets.cpp
+adapts the original buildSpec parser to the minimal ToneData model; MFX tokens
+are retained for provenance but deliberately ignored. No MFX implementation is imported.
+ToneEngine prepare accepts a bounded per-note capacity for preset unison (up to8);
+the legacy one-voice default remains. Modular owns note allocation and rack processing.
+Existing DSP equations and Modular EQ cache/reset adaptations are retained.
+Tables and preset snapshots are prepared outside audio rendering; the bank is shared.

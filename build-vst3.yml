@@ -135,6 +135,8 @@ jobs:
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
+            **Nouveau 1.16.8 :** ZCR, troisieme source independante : les 200 presets de la banque sombre RMC7, dans leur ordre et leurs familles, sans MFX. Navigateur ZCR sur les deux ecrans, choix exclusif Wave / Oscillateurs / ZCR, sauvegarde et anciens projets conserves.
+
             **Nouveau 1.16.7 :** compression et limiteur stereo sur le mix complet, avec bypass general, reglages automatisables et mesures de reduction de gain ; sans latence ajoutee. Traitements eteints par defaut pour conserver les anciens projets. Activer Lim dans Voix et Master, plafond conseille -1 dBFS. Le bounce reste avant le master. Bande et Chorus du master restent reserves.
 
             **Nouveau 1.16.6 :** douze menus fixes pour une zone commune sur deux ecrans ; pages courtes sur A avec B vide ; bibliotheques a gauche et contenu a droite ; choix Wave / Oscillateurs cote A, transport des oscillateurs a cote de Clear. Une page Wave vide ne coupe pas les oscillateurs. Anciens projets et parametres conserves.

@@ -7,10 +7,10 @@ bool hasScreenParameter(const modular_screens::ScreenDisplay& screen, const juce
 }
 void checkSharedMenus(ModularProcessor& p, modular_screens::FilesCase& files,
                       modular_screens::ScreenCase& right) {
-    check(files.screen.pageCount() == 6 && right.screen.pageCount() == 6, "twelve menus missing");
+    check(files.screen.pageCount() == 7 && right.screen.pageCount() == 6, "source menus including ZCR missing");
     for (int page = 0; page < 6; ++page) {
         files.screen.showPage(page);
-        check(files.screen.pageCount() == 6 && right.screen.pageCount() == 6,
+        check(files.screen.pageCount() == 7 && right.screen.pageCount() == 6,
               "a shared page hid a menu bar");
     }
     check(files.screen.visibleRows()[0].paramId == "oa_type"

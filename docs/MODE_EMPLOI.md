@@ -1,4 +1,37 @@
-# Modular 1.16.7 — Mode d'emploi
+# Modular 1.16.8 — Mode d'emploi
+
+## Source ZCR — moteur RMC7 (1.16.8)
+
+**Wave**, **Oscillateurs** et **ZCR** sont trois choix de source exclusifs. ZCR est le
+moteur de synthèse TONE d'ANKS Labs / RMC7, indépendant des oscillateurs de Modular.
+Sa sortie alimente le rack existant ; le séquenceur, le MIDI, les macros, le bounce
+et le mixage restent ceux de Modular. Aucun séquenceur ni MFX de la RMC7 n'est ajouté.
+
+Cliquer **ZCR**, dans les menus de l'écran A. L'écran A affiche le preset courant
+et sa famille ; l'écran B liste **les 200 presets**, dans l'ordre de la banque RMC7 :
+DARK BASS, INDUS, DRONE, METAL, DIST LEAD, FM DARK, ATMOS et ORGANIC (25 sons chacun).
+Cliquer un nom, ou parcourir la liste à la molette, sélectionne ce son. La ligne
+Preset ZCR à gauche se règle avec les flèches. Le séquenceur ou le clavier MIDI joue
+le son choisi, comme pour les autres sources. Le choix n'enclenche pas de note tout seul.
+
+Les recettes de synthèse sont conservées : partiels, sources, filtres, enveloppes,
+modulations et unison. Les presets qui utilisaient un MFX dans la RMC7 sont disponibles
+ici **sans ce MFX** ; leur rendu peut donc différer. Il n'y a pas de sélection artistique
+ni de réduction de la banque. Les effets se travaillent dans le rack de Modular.
+La polyphonie de Modular règle les notes simultanées ; l'unison d'un preset peut
+multiplier les oscillateurs nécessaires à chaque note et accroître le coût CPU.
+
+Cliquer **Oscillateurs** remplace ZCR par A/B. Importer ou choisir une Wave chargée
+remplace ZCR par cette Wave. Le fichier WAV et les réglages d'oscillateurs sont conservés
+pendant l'utilisation de ZCR. Sans Wave chargée, ouvrir Wave laisse la source courante
+active, conformément au comportement existant. Play osc. revient aux oscillateurs.
+Le bounce enregistre ZCR après les modules et macros ; Figer enregistre sa source seule.
+
+Les paramètres ZCR sont ajoutés après les paramètres existants. Une création complète
+ou un preset d'instrument conserve le choix et le numéro du preset. Les anciens projets
+sans ZCR ne l'activent pas. Les six sons TONE historiques gardent leurs identifiants.
+Ce moteur est une création indépendante d'ANKS Labs ; ce n'est pas le ZEN-Core de Roland.
+
 
 ## Compression et limiteur du master (1.16.7)
 

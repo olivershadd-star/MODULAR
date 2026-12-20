@@ -137,7 +137,7 @@ public:
         };
         setupOscillatorPlay();
         screen.setPages({libraryPage(), wavePage(), bouncePage(), presetPage(), bankPage(),
-                         Page{"Oscillateurs", {}}});
+                         Page{"Oscillateurs", {}}, zcrPage()});
         refreshLibrary();
         startTimerHz(8);
     }
@@ -173,7 +173,8 @@ private:
     juce::File selectedSound;
     void setupOscillatorPlay();
     void timerCallback() override {
-        const bool on = processor.state.getRawParameterValue("source_mode")->load() > .5f;
+        const bool on = processor.state.getRawParameterValue("source_mode")->load() > .5f
+            && processor.state.getRawParameterValue("zcr_source")->load() < .5f;
         play.setButtonText(on ? "Stop osc." : "Play osc.");
     }
     void menuSelected() override {
@@ -181,9 +182,13 @@ private:
             processor.chooseWaveSource();
         if (screen.currentPage() == 5)
             processor.chooseOscillatorSource();
+        if (screen.currentPage() == 6)
+            processor.chooseZcrSource();
     }
     int bankFamily = 0;
     juce::String bankCaption;
+    Page zcrPage();
+    void chooseZcrPreset(int);
     Page bankPage();
     void refreshBank();
     void appendUserSounds(std::vector<Row>&);
@@ -220,6 +225,7 @@ private:
         return "Module " + juce::String::charToString(juce::juce_wchar('A' + presetKind - 3));
     }
 };
+#include "ZcrPage.h"
 // Premier niveau : les bibliotheques ; ensuite le contenu du dossier ouvert.
 inline std::vector<Row> FilesCase::libraryContents() {
     if (library.folder == juce::File{} || !library.folder.isDirectory())
@@ -252,7 +258,8 @@ inline void FilesCase::setupOscillatorPlay() {
     play.setComponentID("osc_play");
     play.setButtonText("Play / Stop osc.");
     play.onClick = [this] {
-        if (processor.state.getRawParameterValue("source_mode")->load() > .5f)
+        if (processor.state.getRawParameterValue("source_mode")->load() > .5f
+            && processor.state.getRawParameterValue("zcr_source")->load() < .5f)
             processor.chooseWaveSource(true);
         else
             screen.showPage(5);
