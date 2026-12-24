@@ -143,37 +143,14 @@ jobs:
 
             **Nouveau 1.16.5 :** sequenceur original Kinetakt dans la page centrale ; 15 pistes audio et piste 16 pour le synthe ; 64 pas, conditions, micro-timing, retriggers, accords, locks, slides, LFO, scenes et Song. Un seul moteur audio, celui de Modular. Bandeau resume conserve, anciens projets et parametres preserves.
 
-            **Nouveau 1.16.4 :** editeur de dessin des huit automations : paliers conserves, lissage progressif vers le niveau moyen, main levee, points courbes, selection multiple, pinceaux, annulation et transformations. REC reste independant ; anciens dessins conserves.
-
-            **Nouveau 1.16.3 :** vue Mixage (16 boucles, synthe et master), gains et panoramiques lisses, mute/solo et vumetres ; 30 presets Atelier evolutifs, cinq familles et huit macros par son ; bouton Presets, sons personnels et chargement qui conserve boucles, mixage et sequence. Les 30 fichiers de presets sont inclus dans le ZIP.
-
-            **Nouveau 1.16.2 :** bouton Clear de la wave ; Play / Stop des oscillateurs (plus de ligne Source), wave et oscillateurs ensemble ; ecrans Oscillateur A / B face a face avec Retour ; depart en Analogique ; volume par piste de boucle. Anciens projets : meme son.
-            **Nouveau 1.16.1 :** les 7 oscillateurs moyens et lourds, soit 15 types pour A et B. Super (jusqu'a 7 voix desaccordees, essaim), Replieur (onde pliee facon Buchla + 8 faconneurs), Distorsion de phase (formes et resonances du Casio CZ), Additif (32 harmoniques, bosse, etirement), Corde (pincee ou frottee, deuxieme corde couplee), Metal (cloche, gong, plaque, tuyau, barre, felee, fer-blanc, enclume), Machine a cordes (16' 8' 4' 2', accord, ensemble facon Solina). Les reglages de la 1.16.0 gardent leur place dans Ableton.
-
-            **Nouveau 1.16.0 :** oscillateurs riches. A et B choisissent chacun leur type : Historique (l'oscillateur d'avant), Analogique (triangle > scie > carre, largeur sur toute la course, PWM, repli, unisson, instabilite), Table d'onde (13 tables + Ma table), FM (porteuse + 2 modulateurs), Formant (voix, VOSIM, voyelles), Bruit (5 couleurs, filtre, horloge), Numerique sale (repli, masque de bits, chiptune), Excitation (le marteau du Double corps). 16 reglages par type, pris par deux modules Controle. Page Base, page Melange (sync dosable sans gresillement, FM de B vers A, anneau, Poly Mod, B en mode lent, sous-oscillateur sinus / carre / impulsion a -1 ou -2 octaves). Page Figer : la source seule en WAV avec sa note (note, boucle, cycle unique vers Ma table). Presets d'oscillateur et de source. Anciens projets : son identique.
-
-            **Nouveau 1.15.2 :** la fenetre remplit l'ecran (1880 x 960), ecrans plus hauts ; Niveau boucles sous le logo ; rack 6 modules entiers avec fleches (1-6, 3-8, 5-10) ; 16 pistes de boucles, 8 visibles, Play / Stop au debut du cycle suivant ; macros dessinees (escalier, courbe, points, notes du sequenceur). Son inchange.
-
-            **Nouveau 1.13.0 :** nouvelle disposition. Bandeau en 4 cases avec deux ecrans (Fichiers, Moteur) et la case Voix & Master ; rack de 10 emplacements (A a J) qui defile, barre Chaine pour voir l'ordre, sequenceur fixe en bas ; taille de l'interface 100 / 125 / 150 %. Le son ne change pas ; anciens projets ouverts avec I et J vides.
-
-            **Nouveau 1.12.3 :** module **Kick (corps de kick)** en fin de liste : a chaque note, une onde grave qui part plus haut et retombe sur sa note (Balayage, Temps, Courbe), avec Accord, Longueur et Clic. Mix au maximum = corps seul ; en le baissant, la source (oscillateur, Impact, WAV) se pose par-dessus. Le moteur ne change pas, anciens projets inchanges.
-
-            **Nouveau 1.12.2 :** bouton **Coupe** dans le sequenceur 16 pas : chaque nouveau pas coupe la source de la note precedente (fondu 5 ms), ses effets (reverb, echo, resonance) finissent de sonner. Une boucle propre, sans superposition, comme sur une groovebox. Le clavier et le MIDI d'Ableton restent polyphoniques. Eteint par defaut.
-
-            **Nouveau 1.12.1 :** les notes devenues inaudibles ne sont plus calculees (fini les notes fantomes qui remplissaient les 16 voix), et les emplacements vides ne coutent plus rien. Le son ne change pas. En jeu rythmique avec 8 modules, la charge processeur est divisee par 3 a 4.
-
-            **Nouveau 1.12.0 :** deux modules de vie. **Derive** ne traite pas le son : il fait flotter tres legerement la hauteur de la note et les reglages de tous les autres modules, chaque voix avec sa propre vie (Lent, Cible, Retour). **Bande magnetique** colore le son en fin de chaine : Pousser, Chaleur, vitesse de bande, wow et flutter, souffle, grave intact, usure. Anciens projets inchanges.
-
-            **Nouveau 1.11.5 :** version de maintenance, son et fonctionnement inchangés. Code rangé (une instruction par ligne, modules désignés par leur nom, une fonction par écran de module) pour des corrections plus sûres et plus rapides.
-
-            **Nouveau 1.11.4 :** bounce stereo de 1, 2, 4 ou 8 mesures vers la premiere piste vide, depart cale sur la prochaine mesure, modules et macros imprimes sans recapturer les boucles. Bouton Couper synthe pour continuer avec les boucles seules et liberer les voix. Synchronisation des boucles, huit modules et macros, FX Rack et disposition geometrique conserves. Maximum 60 secondes / 32 Mo par capture. Captures embarquees dans les creations completes. Le ZIP contient **Mode_emploi.html** hors ligne et le classement des ressources mesurees a une et huit voix. Sources et credits sous AGPLv3 ou ulterieure.
+            Les versions précédentes (1.11.4 à 1.16.4) sont décrites dans le [README](https://github.com/olivershadd-star/MODULAR#readme) et le [mode d'emploi](https://github.com/olivershadd-star/MODULAR/blob/main/docs/MODE_EMPLOI.md).
 
             1. Télécharge `MODULAR-Windows-x64.zip` ci-dessous (rubrique *Assets*) et fais clic droit → **Extraire tout**.
             2. **Plugin pour Ableton** : copie le dossier `Modular.vst3` dans `C:\Program Files\Common Files\VST3`.
             3. Dans Live : **Préférences → Plug-ins → Dossier système VST3 = On**, puis **Relancer l'analyse**. Le plugin apparaît sous **Plug-ins**.
             4. **Sans Ableton** : lance `Standalone\Modular.exe`. Aucune installation.
 
-            Dans le ZIP, le VST3 est à la racine du dossier et l'application dans `Standalone`. Le fichier `Mode_emploi.html` explique le fonctionnement et les ressources. Le dossier `Diagnostics` sert à refaire les mesures sur son PC.
+            Dans le ZIP, le VST3 est à la racine du dossier et l'application dans `Standalone`. Le plugin apparaît chez l'éditeur **ANKS Labs**. Le fichier `Mode_emploi.html` explique le fonctionnement et les ressources. Le dossier `Diagnostics` sert à refaire les mesures sur son PC.
 
             *Windows peut afficher « Windows a protégé votre ordinateur » : Informations complémentaires → Exécuter quand même (programme gratuit non signé).*
 
