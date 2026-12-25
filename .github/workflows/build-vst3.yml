@@ -242,8 +242,13 @@ jobs:
           path: Livraison/*.zip
           if-no-files-found: error
       - name: Ajouter le ZIP Maschine+ a la version (onglet Releases)
-        if: needs.build.outputs.publish == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ needs.build.outputs.version }}
-          files: Livraison/MODULAR-MaschinePlus-Linux-x64.zip
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${{ needs.build.outputs.version }}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" Livraison/MODULAR-MaschinePlus-Linux-x64.zip --clobber
+          else
+            echo "Pas de version $tag publiee : ZIP garde dans les fichiers de compilation."
+          fi
