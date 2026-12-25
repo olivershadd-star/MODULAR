@@ -1,0 +1,105 @@
+// Tests de l'edition MODULAR M+ (Maschine+) : 64 potards nommes, ADN, recopie vers MODULAR, changement de
+// type,
+// sauvegarde et rechargement, son a la note, pas de fenetre.
+#include "MPlusProcessor.h"
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+
+namespace {
+void check(bool ok, const char* what) {
+    if (!ok)
+        throw std::runtime_error(what);
+}
+
+float raw(mplus::Processor& p, const char* id) {
+    return p.engine().state.getRawParameterValue(id)->load();
+}
+
+void render(mplus::Processor& p, int blocks, bool note, float& peak) {
+    juce::AudioBuffer<float> buffer(2, 256);
+    for (int b = 0; b < blocks; ++b) {
+        juce::MidiBuffer midi;
+        if (note && b == 0)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+        buffer.clear();
+        p.processBlock(buffer, midi);
+        peak = std::max(peak, buffer.getMagnitude(0, 256));
+    }
+}
+
+void checkKnobs(mplus::Processor& p) {
+    auto params = p.getParameters();
+    check(params.size() == mplus::linkCount, "64 potards");
+    check(!p.hasEditor() && p.createEditor() == nullptr, "pas de fenetre");
+    for (int i = 0; i < mplus::linkCount; ++i) {
+        check(params[i]->getName(64) == mplus::links()[size_t(i)].name, "nom du potard");
+        const auto& l = mplus::links()[size_t(i)];
+        if (l.slot < 0)
+            check(p.target(i) != nullptr, l.id);
+    }
+    check(p.getName() == "MODULAR M+", "nom du plugin");
+}
+
+void checkDna(mplus::Processor& p) {
+    check(p.engine().moduleType(0) == Module::Resonator, "ADN : Double corps en A");
+    check(p.engine().moduleType(1) == Module::Granular, "ADN : Granulaire en B");
+    check(raw(p, "rack_on") > .5f, "ADN : rack actif");
+    check(std::lround(raw(p, "polyphony")) == 6, "ADN : 6 voix");
+    check(raw(p, "zcr_source") < .5f && raw(p, "source_mode") > .5f, "ADN : oscillateurs");
+    check(std::lround(raw(p, "oa_type")) == 1, "ADN : Analogique");
+}
+
+void checkForward(mplus::Processor& p) {
+    float peak = 0;
+    p.knob(24)->setValueNotifyingHost(0.25f); // Resonance du Double corps
+    render(p, 1, false, peak);
+    auto* t = p.target(24);
+    const float snapped = t->convertTo0to1(t->convertFrom0to1(0.25f));
+    check(std::abs(t->getValue() - snapped) < 1e-4f, "le potard pilote son reglage");
+    auto* before = p.target(8);
+    p.knob(1)->setValueNotifyingHost(p.target(1)->convertTo0to1(2)); // Type A : un autre type
+    render(p, 1, false, peak);
+    check(std::lround(raw(p, "oa_type")) == 2, "type A change");
+    check(p.target(8) != nullptr && p.target(8) != before, "page Osc A suit le type");
+    check(std::abs(p.knob(8)->getValue() - p.target(8)->getValue()) < 1e-4f, "potard repris du type");
+    check(p.knob(8)->getCurrentValueAsText().isNotEmpty(), "texte du potard");
+}
+
+void checkState(mplus::Processor& p) {
+    juce::MemoryBlock data;
+    p.getStateInformation(data);
+    auto owned = std::make_unique<mplus::Processor>();
+    auto& q = *owned;
+    q.prepareToPlay(44100, 256);
+    q.setStateInformation(data.getData(), int(data.getSize()));
+    check(std::abs(q.knob(24)->getValue() - p.target(24)->getValue()) < 1e-4f, "rechargement : potard");
+    check(std::lround(raw(q, "oa_type")) == 2, "rechargement : type A");
+    check(q.engine().moduleType(1) == Module::Granular, "rechargement : Granulaire");
+}
+
+int runTests() {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto p = std::make_unique<mplus::Processor>();
+    p->prepareToPlay(44100, 256);
+    checkKnobs(*p);
+    checkDna(*p);
+    float peak = 0;
+    render(*p, 80, true, peak);
+    check(peak > 0.001f && std::isfinite(peak), "son a la note");
+    checkForward(*p);
+    checkState(*p);
+    std::cout << "MODULAR M+ : tous les tests passent" << std::endl;
+    return 0;
+}
+} // namespace
+
+int main() {
+    try {
+        return runTests();
+    } catch (const std::exception& e) {
+        std::cerr << "FAIL: " << e.what() << std::endl;
+        return 1;
+    }
+}

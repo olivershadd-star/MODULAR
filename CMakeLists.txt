@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Modular VERSION 1.16.8 LANGUAGES C CXX)
+project(Modular VERSION 1.16.9 LANGUAGES C CXX)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_CXX_STANDARD 20)
 add_compile_definitions(FMT_HEADER_ONLY=1 SIMDE_UNAVAILABLE=1 _USE_MATH_DEFINES=1)
@@ -169,7 +169,15 @@ if(ANKS_BUILD_PLUGIN)
  target_compile_definitions(test_plugin PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_VST3_CAN_REPLACE_VST2=0)
  target_link_libraries(test_plugin PRIVATE juce::juce_audio_utils)
  add_test(NAME plugin COMMAND test_plugin)
- juce_add_plugin(Modular COMPANY_NAME "ANKS" IS_SYNTH TRUE
+ juce_add_console_app(test_mplus PRODUCT_NAME "ANKS MPlus Tests")
+ target_sources(test_mplus PRIVATE tests/test_mplus.cpp plugin/MPlusProcessor.cpp plugin/PluginProcessor.cpp
+ third_party/kinetakt/ui.cpp ${KINETAKT_SOURCES}
+ third_party/rmc/Core/Params.cpp third_party/rmc/Engine/ToneEngine.cpp third_party/rmc/DSP/Wavetables.cpp third_party/rmc/TonePresets.cpp third_party/rmc/ZcrPresets.cpp)
+ target_include_directories(test_mplus PRIVATE src plugin third_party/rmc)
+ target_compile_definitions(test_mplus PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_VST3_CAN_REPLACE_VST2=0)
+ target_link_libraries(test_mplus PRIVATE juce::juce_audio_utils)
+ add_test(NAME mplus COMMAND test_mplus)
+ juce_add_plugin(Modular COMPANY_NAME "ANKS Labs" BUNDLE_ID com.ANKS.Modular IS_SYNTH TRUE
   NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE
   PLUGIN_MANUFACTURER_CODE Anks PLUGIN_CODE Arlc FORMATS VST3 Standalone
   PRODUCT_NAME "Modular" COPY_PLUGIN_AFTER_BUILD FALSE)
@@ -179,4 +187,22 @@ if(ANKS_BUILD_PLUGIN)
  target_include_directories(Modular PRIVATE src third_party/rmc)
  target_compile_definitions(Modular PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_VST3_CAN_REPLACE_VST2=0)
  target_link_libraries(Modular PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+ # MODULAR M+ (1.16.9) : edition sans fenetre pour la Maschine+ (Linux x86-64), 64 potards en 8 pages.
+ option(ANKS_BUILD_MPLUS "Build the MODULAR M+ edition for Maschine+" OFF)
+ if(ANKS_BUILD_MPLUS)
+  juce_add_plugin(ModularMPlus COMPANY_NAME "ANKS Labs" BUNDLE_ID com.ANKSLabs.ModularMPlus IS_SYNTH TRUE
+   NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE
+   PLUGIN_MANUFACTURER_CODE Anks PLUGIN_CODE Ampl FORMATS VST3
+   PLUGIN_NAME "MODULAR M+" PRODUCT_NAME "MODULAR-MPlus" COPY_PLUGIN_AFTER_BUILD FALSE)
+  target_sources(ModularMPlus PRIVATE plugin/MPlusProcessor.cpp plugin/PluginProcessor.cpp
+  third_party/kinetakt/ui.cpp ${KINETAKT_SOURCES}
+  third_party/rmc/Core/Params.cpp third_party/rmc/Engine/ToneEngine.cpp third_party/rmc/DSP/Wavetables.cpp third_party/rmc/TonePresets.cpp third_party/rmc/ZcrPresets.cpp)
+  target_include_directories(ModularMPlus PRIVATE src plugin third_party/rmc)
+  target_compile_definitions(ModularMPlus PUBLIC ANKS_MPLUS=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+   JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_ALSA=0 JUCE_JACK=0)
+  target_link_libraries(ModularMPlus PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+  # Processeur de la Maschine+ (Atom E3940) : pas d'AVX. Bibliotheque C++ incluse dans le plugin.
+  target_compile_options(ModularMPlus PUBLIC -march=x86-64-v2 -mtune=goldmont)
+  target_link_options(ModularMPlus_VST3 PRIVATE -static-libstdc++ -static-libgcc)
+ endif()
 endif()

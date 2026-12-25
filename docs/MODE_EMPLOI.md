@@ -1,4 +1,10 @@
-# Modular 1.16.8 — Mode d'emploi
+# Modular 1.16.9 — Mode d'emploi
+
+## MODULAR M+ pour la Maschine+ (1.16.9)
+
+Une édition **MODULAR M+** pour la Maschine+ (système 2.4.0) : plugin Linux sans fenêtre, 64 potards nommés en
+8 pages, son de départ oscillateurs → Double corps → Granulaire. Installation, pages et limites :
+[MASCHINE_PLUS.md](MASCHINE_PLUS.md).
 
 ## Source ZCR — moteur RMC7 (1.16.8)
 

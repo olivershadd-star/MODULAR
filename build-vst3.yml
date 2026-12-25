@@ -11,6 +11,9 @@ jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - name: Recuperer les sources
         uses: actions/checkout@v4
@@ -135,20 +138,21 @@ jobs:
           body: |
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
+            **Nouveau 1.16.9 :** MODULAR M+ pour la Maschine+ (systeme 2.4.0) : plugin Linux x86-64 sans fenetre, 64 potards nommes en 8 pages, son de depart oscillateurs -> Double corps -> Granulaire. Telecharge `MODULAR-MaschinePlus-Linux-x64.zip` et lis `LISEZ-MOI-MASCHINE-PLUS.md`. Premiere version, pas encore essayee sur une vraie Maschine+. MODULAR Windows inchange.
+
             **Nouveau 1.16.8 :** ZCR, troisieme source independante : les 200 presets de la banque sombre RMC7, dans leur ordre et leurs familles, sans MFX. Navigateur ZCR sur les deux ecrans, choix exclusif Wave / Oscillateurs / ZCR, sauvegarde et anciens projets conserves.
 
             **Nouveau 1.16.7 :** compression et limiteur stereo sur le mix complet, avec bypass general, reglages automatisables et mesures de reduction de gain ; sans latence ajoutee. Traitements eteints par defaut pour conserver les anciens projets. Activer Lim dans Voix et Master, plafond conseille -1 dBFS. Le bounce reste avant le master. Bande et Chorus du master restent reserves.
 
             **Nouveau 1.16.6 :** douze menus fixes pour une zone commune sur deux ecrans ; pages courtes sur A avec B vide ; bibliotheques a gauche et contenu a droite ; choix Wave / Oscillateurs cote A, transport des oscillateurs a cote de Clear. Une page Wave vide ne coupe pas les oscillateurs. Anciens projets et parametres conserves.
 
-            **Nouveau 1.16.5 :** sequenceur original Kinetakt dans la page centrale ; 15 pistes audio et piste 16 pour le synthe ; 64 pas, conditions, micro-timing, retriggers, accords, locks, slides, LFO, scenes et Song. Un seul moteur audio, celui de Modular. Bandeau resume conserve, anciens projets et parametres preserves.
-
-            Les versions précédentes (1.11.4 à 1.16.4) sont décrites dans le [README](https://github.com/olivershadd-star/MODULAR#readme) et le [mode d'emploi](https://github.com/olivershadd-star/MODULAR/blob/main/docs/MODE_EMPLOI.md).
+            Les versions précédentes (1.11.4 à 1.16.5) sont décrites dans le [README](https://github.com/olivershadd-star/MODULAR#readme) et le [mode d'emploi](https://github.com/olivershadd-star/MODULAR/blob/main/docs/MODE_EMPLOI.md).
 
             1. Télécharge `MODULAR-Windows-x64.zip` ci-dessous (rubrique *Assets*) et fais clic droit → **Extraire tout**.
             2. **Plugin pour Ableton** : copie le dossier `Modular.vst3` dans `C:\Program Files\Common Files\VST3`.
             3. Dans Live : **Préférences → Plug-ins → Dossier système VST3 = On**, puis **Relancer l'analyse**. Le plugin apparaît sous **Plug-ins**.
             4. **Sans Ableton** : lance `Standalone\Modular.exe`. Aucune installation.
+            5. **Maschine+** (expérimental) : télécharge `MODULAR-MaschinePlus-Linux-x64.zip`, copie `MODULAR-MPlus.vst3` dans `Native Instruments/VST` sur la carte SD, puis **Settings → SYSTEM → ADVANCED → Custom VSTs = ON → RESCAN**. Détails dans `LISEZ-MOI-MASCHINE-PLUS.md`.
 
             Dans le ZIP, le VST3 est à la racine du dossier et l'application dans `Standalone`. Le plugin apparaît chez l'éditeur **ANKS Labs**. Le fichier `Mode_emploi.html` explique le fonctionnement et les ressources. Le dossier `Diagnostics` sert à refaire les mesures sur son PC.
 
@@ -164,3 +168,82 @@ jobs:
             .deps
             build-win
           key: windows2022-juce806-objects-${{ github.sha }}
+
+  # MODULAR M+ pour la Maschine+ (systeme 2.4.0) : Linux x86-64, glibc 2.35 au plus, sans AVX, sans fenetre.
+  maschine:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: Recuperer les sources
+        uses: actions/checkout@v4
+      - name: Outils de compilation Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-12 libfreetype6-dev libfontconfig1-dev libx11-dev libxrandr-dev \
+            libxinerama-dev libxcursor-dev libxext-dev
+      - name: Reutiliser les objets JUCE
+        uses: actions/cache@v4
+        with:
+          path: |
+            .deps
+            build-linux
+          key: ubuntu2204-mplus-juce806-${{ github.sha }}
+          restore-keys: ubuntu2204-mplus-juce806-
+      - name: Compiler MODULAR M+ et executer ses tests
+        run: |
+          set -e
+          commit=51a8a6d7aeae7326956d747737ccf1575e61e209
+          if [ ! -f ".deps/JUCE-$commit/CMakeLists.txt" ]; then
+            mkdir -p .deps
+            curl -sL "https://github.com/juce-framework/JUCE/archive/$commit.tar.gz" | tar -xz -C .deps
+          fi
+          cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release -DANKS_BUILD_PLUGIN=ON -DANKS_BUILD_MPLUS=ON \
+            -DANKS_JUCE_PATH="$PWD/.deps/JUCE-$commit" -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12
+          cmake --build build-linux --target test_mplus ModularMPlus_VST3 -j4
+          build-linux/test_mplus_artefacts/Release/test_mplus
+      - name: Verifier les regles de la Maschine+
+        run: |
+          set -e
+          so="build-linux/ModularMPlus_artefacts/Release/VST3/MODULAR-MPlus.vst3/Contents/x86_64-linux/MODULAR-MPlus.so"
+          echo "Bibliotheques demandees :"
+          objdump -p "$so" | grep NEEDED
+          glibc=$(objdump -T "$so" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "glibc demandee : $glibc (2.35 au plus)"
+          [ "$(printf '%s\nGLIBC_2.35\n' "$glibc" | sort -V | tail -1)" = "GLIBC_2.35" ]
+          if objdump -p "$so" | grep NEEDED | grep -qE 'libstdc\+\+|libasound|libjack|libcurl'; then
+            echo "Bibliotheque interdite"; exit 1
+          fi
+          ymm=$(objdump -d "$so" | grep -c '%ymm' || true)
+          echo "Instructions AVX : $ymm"
+          [ "$ymm" = "0" ]
+          curl -sL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
+          unzip -o -q pv.zip
+          ./pluginval --strictness-level 5 --skip-gui-tests --validate-in-process \
+            --validate "build-linux/ModularMPlus_artefacts/Release/VST3/MODULAR-MPlus.vst3"
+      - name: Preparer le ZIP Maschine+
+        run: |
+          set -e
+          stage="$RUNNER_TEMP/MODULAR-MaschinePlus-Linux-x64-${{ needs.build.outputs.version }}"
+          mkdir -p "$stage"
+          cp -r build-linux/ModularMPlus_artefacts/Release/VST3/MODULAR-MPlus.vst3 "$stage/"
+          cp docs/MASCHINE_PLUS.md "$stage/LISEZ-MOI-MASCHINE-PLUS.md"
+          cp LICENSE THIRD_PARTY_NOTICES.md "$stage/"
+          cp third_party/airwindows/LICENSE "$stage/AIRWINDOWS-LICENSE.txt"
+          cp third_party/kinetakt/UPSTREAM-LICENSE "$stage/KINETAKT-LICENSE.txt"
+          cp -r third_party/surge/licenses "$stage/Licences"
+          mkdir -p Livraison
+          (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/Livraison/MODULAR-MaschinePlus-Linux-x64.zip" \
+            "$(basename "$stage")")
+      - name: Telecharger MODULAR M+
+        uses: actions/upload-artifact@v4
+        with:
+          name: Modular-MaschinePlus-${{ needs.build.outputs.version }}
+          path: Livraison/*.zip
+          if-no-files-found: error
+      - name: Ajouter le ZIP Maschine+ a la version (onglet Releases)
+        if: needs.build.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.build.outputs.version }}
+          files: Livraison/MODULAR-MaschinePlus-Linux-x64.zip
