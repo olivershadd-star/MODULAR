@@ -181,7 +181,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y g++-12 libfreetype6-dev libfontconfig1-dev libx11-dev libxrandr-dev \
-            libxinerama-dev libxcursor-dev libxext-dev
+            libxinerama-dev libxcursor-dev libxext-dev libasound2-dev
       - name: Reutiliser les objets JUCE
         uses: actions/cache@v4
         with:
