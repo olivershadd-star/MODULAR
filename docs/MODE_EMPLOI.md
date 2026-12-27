@@ -1,4 +1,43 @@
-# Modular 1.16.9 — Mode d'emploi
+# Modular 1.16.10 — Mode d'emploi
+
+## Bounces rééditables (1.16.10)
+
+Un nouveau bounce associe son audio à une sauvegarde de construction : WAV source
+embarquée ou oscillateurs/ZCR, réglages et ordre des dix modules, macros, LFO,
+courbes dessinées, gestes enregistrés, polyphonie et motif du synthé. Il conserve
+les paramètres à l'armement : évitez de modifier le rack ou la source pendant la
+capture. Les gestes déjà enregistrés et les dessins sont conservés ; les notes
+MIDI externes jouées en direct ne deviennent pas automatiquement une séquence.
+
+Sur une piste bouncée, **Reprendre** demande confirmation avant de remplacer le
+rack courant : sauvegardez ou bouncez d'abord votre travail. Le rappel ne recharge
+pas le projet entier : les autres fichiers audio, leurs séquences, la console,
+le master et le tempo actuel sont conservés. Le motif actif du synthé est repris,
+y compris les 64 pas, micro-timing, locks, LFO et contexte de scènes Kinétakt.
+Il est placé dans le pattern actuellement sélectionné ; les autres pistes de ce
+pattern ne sont pas remplacées. Le Song global reste celui du projet courant.
+Le tempo du premier bounce est mémorisé mais n'est pas imposé aux autres pistes.
+
+Pendant les retouches, l'ancien audio de cette piste est suspendu sans changer son
+bouton Mute ; le synthé joue la construction. **Rebouncer**, sur cette même ligne,
+capture la longueur initiale, au tempo actuel, puis remplace l'audio et l'état sur
+place. Les volumes, panoramiques et commandes de piste restent inchangés. Après
+réussite, le synthé est coupé et la piste reprend sa lecture selon ses commandes.
+**Audio** abandonne l'écoute du rack et revient au dernier audio conservé ; le rack
+reste réglé, mais ses retouches n'ont pas remplacé l'état de la piste.
+
+Une annulation, un STOP, un changement de tempo pendant la capture ou une erreur
+conserve l'ancien audio et sa dernière construction. La création complète embarque
+les états avec leurs sources : aucun fichier externe à retrouver. Cela augmente
+la taille du projet, notamment si plusieurs bounces utilisent de longs WAV source,
+mais ne laisse tourner aucun moteur supplémentaire. Ce sont des réglages et des
+médias sauvegardés, pas une capture de la mémoire instantanée des grains/delays.
+
+**Compatibilité** : les boucles importées et les anciens bounces n'ont pas d'état
+récupérable ; Reprendre est grisé. Remplacer ou supprimer une boucle retire l'état
+associé à cette piste. Un preset d'instrument ne contient pas la bibliothèque des
+bounces : utilisez la création complète pour garder l'ensemble des pistes/états.
+
 
 ## MODULAR M+ pour la Maschine+ (1.16.9)
 

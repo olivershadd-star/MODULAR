@@ -123,7 +123,12 @@ public:
     double loopBeats(int) const;
     double loopSourceBpm(int) const;
     void setLoopBeats(int, double);
-    juce::String startBounce(int bars);
+    juce::String startBounce(int bars, int destination = -1);
+    bool hasBounceState(int) const;
+    int editingBounceTrack() const { return bounceEditing.load(); }
+    juce::String resumeBounce(int);
+    juce::String rebounce(int);
+    void finishBounceEdit();
     void cancelBounce();
     void serviceBounce();
     juce::String bounceMessage() const;
@@ -188,7 +193,15 @@ private:
     juce::ValueTree saveKinetakt();
     bool readKinetakt(const juce::ValueTree&, anks::kinetakt::Project&);
     anks::performance::BounceCapture bounce;
-    std::atomic<int> bounceReserved{-1};
+    std::atomic<int> bounceReserved{-1}, bounceEditing{-1};
+    juce::ValueTree bounceConstruction;
+    bool bounceReplacing = false;
+    juce::ValueTree saveBounceConstruction(int);
+    juce::ValueTree saveBounceSequence();
+    static bool validBounceConstruction(const juce::ValueTree&);
+    void restoreBounceSequence(const juce::ValueTree&);
+    void clearBounceSequence();
+    void completeBounceEdit(int);
     std::atomic<uint64_t> bounceGeneration{0};
     juce::String lastBounce = "Synth seul -> piste vide / 1, 2, 4 ou 8 mesures";
     std::atomic<float>* synthMute = nullptr;
@@ -216,6 +229,7 @@ private:
         juce::MemoryBlock bytes;
         juce::String name = "Vide";
         double beats = 4, offset = 0;
+        juce::ValueTree construction;
     };
     std::array<LoopFile, loopCount> loopFiles;
     mutable juce::CriticalSection loopFileLock;
@@ -249,7 +263,7 @@ private:
     double modWheel = 0;
     void readWheel(const juce::MidiMessage&);
     void applyWheel();
-    juce::ValueTree savePerformance() const;
+    juce::ValueTree savePerformance(bool includeLoops = true) const;
     bool restorePerformance(const juce::ValueTree&, double tempo = 120, bool keepLoops = false);
     mutable juce::SpinLock lineLock;
     anks::simple::Pattern lineEdit, lineAudio;

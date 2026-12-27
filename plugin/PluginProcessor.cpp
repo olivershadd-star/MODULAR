@@ -1093,6 +1093,8 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
     if (!instrumentOnly) {
         kinetakt.modularRestore(anks::kinetakt::Project{});
         restoreLine(simple);
+        if (bounceEditing.load() < 0)
+            restoredSequence->synthRecall.enabled = false;
         kinetakt.modularRestore(*restoredSequence);
         kinetaktPlayer.reset();
         liveRead.store(liveWrite.load());
@@ -1855,3 +1857,4 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
 #include "MixerIO.h"
 
 #include "FactoryIO.h"
+#include "BounceStateIO.h"

@@ -163,7 +163,45 @@ void concurrentExchange() {
     }
     producer.join();
 }
+void checkSynthRecallIsolation() {
+    auto p = std::make_unique<Project>();
+    p->enabled = true;
+    p->patterns[0].tracks[0].steps[0].trig = true;
+    p->patterns[0].tracks[15].steps[0].trig = true;
+    p->patterns[0].scenes[0].count = 1;
+    p->patterns[0].scenes[0].locks[0] = {0, lab::TrigPan, 100};
+    p->crossfader = 0;
+    p->solo[0] = true;
+    p->synthRecall.enabled = true;
+    p->synthRecall.fill = true;
+    p->patterns[0].tracks[15].steps[0].condition = lab::TrigCondFill;
+    p->synthRecall.sceneA = 13;
+    p->synthRecall.sceneB = 14;
+    p->synthRecall.scenes[13].count = 1;
+    p->synthRecall.scenes[13].locks[0] = {15, lab::TrigCcFirst, 800};
+    auto events = render(*p, 1024);
+    bool synth = false, audio = false, note = false;
+    for (const auto& e : events) {
+        if (e.event.kind == Kind::On && e.event.track == 15)
+            note = true;
+        if (e.event.kind != Kind::Parameter)
+            continue;
+        if (e.event.track == 15 && e.event.parameter == lab::TrigCcFirst)
+            synth |= std::abs(e.event.value - .8) < 1e-8;
+        if (e.event.track == 0 && e.event.parameter == lab::TrigPan)
+            audio |= std::abs(e.event.value - .1) < 1e-8;
+    }
+    assert(synth && audio && note);
+    Writer writer;
+    writer.one(p->synthRecall);
+    auto bytes = writer.take();
+    SynthRecall restored;
+    Reader reader(bytes.data(), bytes.size());
+    reader.one(restored);
+    assert(reader.finished() && restored.sceneA == 13 && restored.scenes[13].count == 1);
+}
 int main() {
+    checkSynthRecallIsolation();
     timingAndRouting();
     conditionsAndLocks();
     polyAndSong();

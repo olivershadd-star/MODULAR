@@ -1,8 +1,12 @@
 #pragma once
 // Included after PerformanceIO's definitions. All conversion runs on the message
 // thread. The audio callback never encodes, allocates, opens files or commits slots.
-juce::String ModularProcessor::startBounce(int bars) {
+juce::String ModularProcessor::startBounce(int bars, int destination) {
     serviceBounce();
+    if (destination < -1 || destination >= audioTrackCount)
+        return "Piste de bounce invalide.";
+    if (destination >= 0 && (destination != bounceEditing.load() || !hasBounceState(destination)))
+        return "Reprendre cette piste avant de la rebouncer.";
     double rate, tempo;
     {
         const juce::ScopedLock lock(getCallbackLock());
@@ -15,7 +19,7 @@ juce::String ModularProcessor::startBounce(int bars) {
             bool empty = false;
             for (const auto& l : loopFiles)
                 empty |= !l.sample;
-            if (!empty)
+            if (!empty && destination < 0)
                 return "Les 15 pistes sont occupees. Liberer une piste avant le bounce.";
         }
         rate = audioRate;
@@ -30,6 +34,7 @@ juce::String ModularProcessor::startBounce(int bars) {
     } catch (const std::bad_alloc&) {
         return "Memoire insuffisante pour le bounce.";
     }
+    auto construction = saveBounceConstruction(bars);
     const juce::ScopedLock lock(getCallbackLock());
     const juce::ScopedLock files(loopFileLock);
     if (bounceBusy())
@@ -42,8 +47,15 @@ juce::String ModularProcessor::startBounce(int bars) {
             target = i;
             break;
         }
+    if (destination >= 0) {
+        if (bounceEditing.load() != destination || !loopFiles[size_t(destination)].construction.isValid())
+            return "La piste a change. Reprendre le son avant de rebouncer.";
+        target = destination;
+    }
     if (target < 0)
         return "Les 15 pistes sont occupees. Liberer une piste avant le bounce.";
+    bounceConstruction = std::move(construction);
+    bounceReplacing = destination >= 0;
     ++bounceGeneration;
     bounceReserved.store(target);
     bounce.arm(std::move(prepared), rate, tempo, bars, sequenceBeat(),
@@ -86,7 +98,8 @@ void ModularProcessor::serviceBounce() {
         offset = std::fmod(bounce.startBeat(), beats);
         audio = bounce.take();
     }
-    LoopFile captured;
+    LoopFile captured, retired;
+    bool replaced = false;
     juce::String message;
     if (result == B::Ready && target >= 0) {
         try {
@@ -153,13 +166,21 @@ void ModularProcessor::serviceBounce() {
         if (generation != bounceGeneration.load())
             return;
         if (captured.sample && target >= 0) {
-            if (!loopFiles[size_t(target)].sample) {
+            if (bounceReplacing || !loopFiles[size_t(target)].sample) {
+                captured.construction = std::move(bounceConstruction);
+                retired = std::move(loopFiles[size_t(target)]);
+                loopPlayer.set(target, nullptr, false, false);
                 loopFiles[size_t(target)] = std::move(captured);
+                replaced = bounceReplacing;
             } else
                 message = "Bounce abandonne : piste occupee (aucun ecrasement).";
         }
         lastBounce = message;
         bounceReserved.store(-1);
+        bounceConstruction = {};
+        bounceReplacing = false;
     }
+    if (replaced)
+        completeBounceEdit(target);
     // audio and any uncommitted sample are destroyed after releasing the audio lock.
 }

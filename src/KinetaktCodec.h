@@ -27,6 +27,9 @@ template <class A> void fields(A& a, lab::PadEdit& v) {
       v.sustain, v.release, v.loopSync, v.sourceBpm, v.samplePlay);
 }
 template <class A> void fields(A& a, lab::SongStep& v) { a(v.sequence, v.repeats); }
+template <class A> void fields(A& a, SynthRecall& v) {
+    a(v.enabled, v.fill, v.sceneA, v.sceneB, v.swing, v.crossfader, v.scenes);
+}
 template <class A> void fields(A& a, Project& v) {
     a(v.patterns, v.edits, v.mute, v.solo, v.song, v.sequence, v.queued, v.songLength,
       v.songPlaying, v.fill, v.enabled, v.crossfader, v.selection, v.revision);

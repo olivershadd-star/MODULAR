@@ -262,10 +262,11 @@ class LoopLane final : public juce::Component {
 public:
     LoopLane(ModularProcessor& p, int i) : processor(p), index(i) {
         setComponentID("loop_lane_" + juce::String(i));
-        for (auto* c : std::array<juce::Component*, 9>{
-                 {&load, &play, &mute, &solo, &remove, &name, &measures, &bpm, &volume}})
+        for (auto* c : std::array<juce::Component*, 11>{
+                 {&load, &play, &mute, &solo, &remove, &name, &measures, &bpm, &volume, &resume, &audio}})
             addAndMakeVisible(*c);
         setupVolume(p, i);
+        setupBounceButtons();
         load.setButtonText("Charger " + juce::String(i + 1));
         remove.setButtonText("X");
         remove.onClick = [this] {
@@ -310,6 +311,10 @@ public:
         bpm.setText(tempo > 0 ? "Source " + juce::String(tempo, 1) + " BPM" : "Vide",
                     juce::dontSendNotification);
         play.setButtonText(play.getToggleState() ? "Play" : "Stop");
+        const bool editing = processor.editingBounceTrack() == index;
+        resume.setButtonText(editing ? "Rebouncer" : "Reprendre");
+        resume.setEnabled(processor.hasBounceState(index) && !processor.bounceBusy());
+        audio.setVisible(editing);
         updating = false;
     }
     void paint(juce::Graphics& g) override {
@@ -323,8 +328,10 @@ public:
         mute.setBounds(162, 4, 66, 24);
         solo.setBounds(232, 4, 62, 24);
         remove.setBounds(w - 30, 4, 24, 24);
-        name.setBounds(6, 31, w - 132, 22);
-        bpm.setBounds(w - 126, 31, 120, 22);
+        name.setBounds(6, 31, w - 286, 22);
+        bpm.setBounds(w - 274, 31, 96, 22);
+        resume.setBounds(w - 174, 31, 104, 22);
+        audio.setBounds(w - 66, 31, 60, 22);
         measures.setBounds(6, 56, 84, 24);
         volume.setBounds(96, 56, w - 102, 24);
     }
@@ -334,13 +341,46 @@ private:
     static constexpr std::array<double, 8> beatChoices{{1, 2, 4, 8, 16, 32, 64, 128}};
     ModularProcessor& processor;
     int index;
-    juce::TextButton load, remove, play;
+    juce::TextButton load, remove, play, resume, audio;
     juce::ToggleButton mute, solo;
     juce::Label name, bpm;
     juce::ComboBox measures;
     juce::Slider volume;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> volumeAttachment;
     std::array<std::unique_ptr<Attachment>, 3> attachments;
+    void reportBounce(const juce::String& error) {
+        if (error.isNotEmpty())
+            juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon, "Bounce", error);
+        refresh();
+    }
+    void setupBounceButtons() {
+        resume.setComponentID("loop_resume_" + juce::String(index));
+        audio.setComponentID("loop_return_audio_" + juce::String(index));
+        resume.setTooltip("Reprendre la construction de ce bounce ; puis rebouncer sur cette piste.");
+        audio.setButtonText("Audio");
+        audio.setTooltip("Revenir au dernier audio conserve, sans enregistrer les retouches du rack.");
+        resume.setButtonText("Reprendre");
+        resume.setEnabled(false);
+        resume.onClick = [this] {
+            if (processor.editingBounceTrack() == index) {
+                reportBounce(processor.rebounce(index));
+                return;
+            }
+            juce::Component::SafePointer<LoopLane> safe(this);
+            juce::AlertWindow::showOkCancelBox(juce::AlertWindow::QuestionIcon, "Reprendre le bounce",
+                "Le rack et la sequence du synthe seront remplaces. Sauvegardez votre travail actuel. "
+                "Les autres pistes et le mixage seront conserves.", "Reprendre", "Annuler", nullptr,
+                juce::ModalCallbackFunction::create([safe](int result) {
+                    if (safe && result)
+                        safe->reportBounce(safe->processor.resumeBounce(safe->index));
+                }));
+        };
+        audio.onClick = [this] {
+            processor.finishBounceEdit();
+            refresh();
+        };
+        audio.setVisible(false);
+    }
     // 1.16.2 : volume de la piste (dB ; tout a gauche = coupe ; double-clic = 0 dB).
     void setupVolume(ModularProcessor& p, int i) {
         const auto id = "loop" + juce::String(i + 1) + "_level";

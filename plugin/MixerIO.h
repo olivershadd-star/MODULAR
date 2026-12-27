@@ -8,15 +8,17 @@ void ModularProcessor::updateMixer() {
     for (int i = 0; i < audioTrackCount; ++i)
         anyLoopSolo |= loopFiles[size_t(i)].sample && loopSolo[size_t(i)]->load() > .5f;
     const bool soloSynth = mixSynthSolo->load() > .5f;
-    const bool sequenceSynth = !kinetaktEnabled
+    const bool sequenceSynth = bounceEditing.load() >= 0 || !kinetaktEnabled
         || (!kinetaktAudio->mute[15] && (!sequenceSolo || kinetaktAudio->solo[15]));
-    synthBus.target(mixSynthDb->load(), mixSynthPan->load(), (!anyLoopSolo || soloSynth) && sequenceSynth);
+    synthBus.target(mixSynthDb->load(), mixSynthPan->load(),
+                    (!anyLoopSolo || soloSynth || bounceEditing.load() >= 0) && sequenceSynth);
     masterBus.target(mixMasterDb->load(), 0);
     masterEffects.beginBlock(readMasterSettings());
     synthBusPeak = 0;
     for (size_t i = 0; i < size_t(loopCount); ++i)
         loopPlayer.set(int(i), loopFiles[i].sample.get(),
-                       i >= size_t(audioTrackCount) || loopMute[i]->load() > .5f || (soloSynth && !anyLoopSolo)
+                       i >= size_t(audioTrackCount) || int(i) == bounceEditing.load()
+                           || loopMute[i]->load() > .5f || (soloSynth && !anyLoopSolo)
                            || (kinetaktEnabled && (kinetaktAudio->mute[i]
                                || (sequenceSolo && !kinetaktAudio->solo[i]))),
                        i < size_t(audioTrackCount) && loopSolo[i]->load() > .5f, loopFiles[i].beats, loopFiles[i].offset,

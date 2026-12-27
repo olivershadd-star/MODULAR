@@ -245,6 +245,14 @@ juce::ValueTree ModularProcessor::saveKinetakt() {
     auto bytes = anks::kinetakt::encode(kinetakt.modularProject());
     juce::MemoryBlock block(bytes.data(), bytes.size());
     tree.setProperty("data", block.toBase64Encoding(), nullptr);
+    auto recall = kinetakt.modularProject().synthRecall;
+    if (recall.enabled) {
+        anks::kinetakt::Writer writer;
+        writer.one(recall);
+        const auto encoded = writer.take();
+        tree.setProperty("synthRecall", juce::MemoryBlock(encoded.data(), encoded.size()).toBase64Encoding(),
+                         nullptr);
+    }
     return tree;
 }
 bool ModularProcessor::readKinetakt(const juce::ValueTree& tree, anks::kinetakt::Project& p) {
@@ -256,7 +264,27 @@ bool ModularProcessor::readKinetakt(const juce::ValueTree& tree, anks::kinetakt:
     if (int(tree.getProperty("version", 0)) != 1
         || !data.fromBase64Encoding(tree.getProperty("data").toString()))
         return false;
-    return anks::kinetakt::decode(data.getData(), data.getSize(), p);
+    if (!anks::kinetakt::decode(data.getData(), data.getSize(), p))
+        return false;
+    if (!tree.hasProperty("synthRecall"))
+        return true;
+    if (!data.fromBase64Encoding(tree.getProperty("synthRecall").toString()))
+        return false;
+    anks::kinetakt::Reader reader(data.getData(), data.getSize());
+    reader.one(p.synthRecall);
+    const auto& recall = p.synthRecall;
+    if (!reader.finished() || recall.sceneA < 0 || recall.sceneA >= 16 || recall.sceneB < 0
+        || recall.sceneB >= 16 || recall.swing < 50 || recall.swing > 80
+        || recall.crossfader < 0 || recall.crossfader > 1)
+        return false;
+    for (const auto& scene : recall.scenes) {
+        if (scene.count > lab::TrigSceneLocks)
+            return false;
+        for (int i = 0; i < scene.count; ++i)
+            if (scene.locks[size_t(i)].track != 15 || scene.locks[size_t(i)].param >= lab::TrigParamCount)
+                return false;
+    }
+    return true;
 }
 
 void ModularProcessor::applySequenceParameter(const anks::kinetakt::Event& e) {

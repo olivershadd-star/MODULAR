@@ -1,4 +1,13 @@
-# ANKS LABS / MODULAR 1.16.9
+# ANKS LABS / MODULAR 1.16.10
+
+Nouveau 1.16.10 : **bounces rééditables**. Chaque nouveau bounce conserve sa source,
+son rack, ses macros et sa séquence de synthé. **Reprendre**, sur la piste, rappelle
+cette construction sans restaurer les autres pistes ni le mixage. **Rebouncer**
+remplace ensuite cette même piste et actualise son état ; l'ancien audio reste intact
+si la capture échoue ou est annulée. **Audio** permet de revenir à l'ancien rendu.
+Les constructions sont embarquées dans la création complète. Les anciens bounces
+sans état et les boucles importées restent lisibles, sans bouton de rappel actif.
+
 
 **Instrument de sound design expérimental — gratuit — Windows x64, application autonome et VST3.**
 Une source (wave, oscillateurs riches ou moteur ZCR) passe dans un rack de 10 modules, avec la vie du châssis,
@@ -25,7 +34,7 @@ un séquenceur Kinétakt, 15 pistes audio, une table de mixage, un master et 8 m
 
 Aucun clavier MIDI n’est obligatoire ; un MPK Mini ou tout contrôleur MIDI se branche sur les macros et la molette.
 
-## Ce qu’il y a dedans (1.16.9)
+## Ce qu’il y a dedans (1.16.10)
 
 | Partie | Contenu |
 |---|---|
@@ -249,5 +258,5 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer [Construire_Window
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire [LICENSE](LICENSE) et [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE / ZCR : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions : 1.11.x → 1.12 → 1.13 → 1.14 → 1.15 → 1.16.0 … 1.16.8 → **1.16.9**. Le détail de chaque version est dans
+Versions : 1.11.x → 1.12 → 1.13 → 1.14 → 1.15 → 1.16.0 … 1.16.8 → 1.16.9 → **1.16.10**. Le détail de chaque version est dans
 [Toutes les versions](https://github.com/olivershadd-star/MODULAR/releases) et dans le [mode d’emploi](docs/MODE_EMPLOI.md).

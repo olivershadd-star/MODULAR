@@ -136,6 +136,8 @@ jobs:
           make_latest: "true"
           files: Livraison/*.zip
           body: |
+            **Nouveau 1.16.10 :** bounces reeditables : Reprendre la construction, retoucher puis Rebouncer sur la meme piste ; etats et sources embarques, autres pistes et mixage conserves, ancien audio protege en cas d’annulation.
+
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.
 
             **Nouveau 1.16.9 :** MODULAR M+ pour la Maschine+ (systeme 2.4.0) : plugin Linux x86-64 sans fenetre, 64 potards nommes en 8 pages, son de depart oscillateurs -> Double corps -> Granulaire. Telecharge `MODULAR-MaschinePlus-Linux-x64.zip` et lis `LISEZ-MOI-MASCHINE-PLUS.md`. Premiere version, pas encore essayee sur une vraie Maschine+. MODULAR Windows inchange.

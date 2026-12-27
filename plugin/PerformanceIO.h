@@ -208,6 +208,8 @@ juce::String ModularProcessor::loadLoopBytes(int id, juce::MemoryBlock bytes, co
     if (bounceReserved.load() == id)
         return "Cette piste est reservee au bounce. Annuler le bounce avant de la charger.";
     double beats = anks::performance::inferLoopBeats(*s, lineParams[1]->load());
+    if (bounceEditing.load() == id)
+        finishBounceEdit();
     loopFiles[size_t(id)] = {std::move(s), std::move(bytes), name, beats};
     return {};
 }
@@ -218,6 +220,8 @@ void ModularProcessor::removeLoop(int id) {
     const juce::ScopedLock fileLock(loopFileLock);
     if (bounceReserved.load() == id)
         return;
+    if (bounceEditing.load() == id)
+        finishBounceEdit();
     loopFiles[size_t(id)] = {};
     loopPlayer.set(id, nullptr, false, false);
 }
@@ -255,7 +259,7 @@ bool ModularProcessor::restoreDrawing(const juce::ValueTree& a, anks::performanc
         d.point[size_t(i)] = points[i] == '1';
     return modular_drawing::load(a, d);
 }
-juce::ValueTree ModularProcessor::savePerformance() const {
+juce::ValueTree ModularProcessor::savePerformance(bool includeLoops) const {
     juce::ValueTree t("PERFORMANCE");
     {
         const juce::SpinLock::ScopedLockType guard(performanceLock);
@@ -282,8 +286,9 @@ juce::ValueTree ModularProcessor::savePerformance() const {
             t.addChild(a, -1, nullptr);
         }
     }
-    {
+    if (includeLoops) {
         const juce::ScopedLock lock(loopFileLock);
+        t.setProperty("editingBounce", bounceEditing.load(), nullptr);
         for (const auto& l : loopFiles) {
             juce::ValueTree a("LOOP");
             a.setProperty("name", l.name, nullptr);
@@ -291,6 +296,8 @@ juce::ValueTree ModularProcessor::savePerformance() const {
             a.setProperty("offset", l.offset, nullptr);
             a.setProperty("audio", l.bytes.getSize() > 0 ? l.bytes.toBase64Encoding() : juce::String{},
                           nullptr);
+            if (l.construction.isValid())
+                a.addChild(l.construction.createCopy(), -1, nullptr);
             t.addChild(a, -1, nullptr);
         }
     }
@@ -356,6 +363,10 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
             if (!std::isfinite(offset) || offset < 0 || offset >= 256)
                 return false;
             l.offset = offset;
+            const auto construction = a.getChildWithName("BOUNCE_STATE");
+            if (construction.isValid() && (!l.sample || !validBounceConstruction(construction)))
+                return false;
+            l.construction = construction.createCopy();
         }
     }
     const juce::ScopedLock lock(getCallbackLock());
@@ -375,7 +386,14 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
         const juce::ScopedLock fileLock(loopFileLock);
         loopFiles = std::move(loaded);
         loopPlayer.reset();
+        const int editing = int(t.getProperty("editingBounce", -1));
+        bounceEditing.store(editing >= 0 && editing < audioTrackCount
+                                && loopFiles[size_t(editing)].construction.isValid() ? editing : -1);
+    } else {
+        bounceEditing.store(-1);
+        clearBounceSequence();
     }
+    bounceConstruction = {};
     for (auto& c : macroCache)
         c = {};
     midiLearn = -1;

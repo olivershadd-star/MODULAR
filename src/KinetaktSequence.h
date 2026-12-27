@@ -7,7 +7,15 @@
 
 namespace anks::kinetakt {
 constexpr int audioTracks = 15, synthTrack = 15;
+// Synth-only recall context; audio tracks retain their current scenes and swing.
+struct SynthRecall {
+    bool enabled = false, fill = false;
+    int sceneA = 0, sceneB = 1, swing = 50;
+    double crossfader = 0;
+    std::array<lab::TrigScene, lab::TrigScenes> scenes{};
+};
 struct Project {
+    SynthRecall synthRecall;
     std::array<lab::TrigPattern, lab::Sequences> patterns{};
     std::array<lab::PadEdit, lab::TrigTracks> edits{};
     std::array<bool, lab::TrigTracks> mute{}, solo{};
@@ -159,12 +167,16 @@ class Player {
     }
     double sceneValue(const Project& p, int t, int param, double base) const {
         const auto& pat = p.patterns[size_t(sequence)];
-        const auto& a = pat.scenes[size_t(std::clamp(pat.sceneA, 0, 15))];
-        const auto& b = pat.scenes[size_t(std::clamp(pat.sceneB, 0, 15))];
+        const bool recalled = t == synthTrack && p.synthRecall.enabled;
+        const auto& scenes = recalled ? p.synthRecall.scenes : pat.scenes;
+        const int sa = recalled ? p.synthRecall.sceneA : pat.sceneA;
+        const int sb = recalled ? p.synthRecall.sceneB : pat.sceneB;
+        const auto& a = scenes[size_t(std::clamp(sa, 0, 15))];
+        const auto& b = scenes[size_t(std::clamp(sb, 0, 15))];
         int ia = a.find(t, param), ib = b.find(t, param);
         double va = ia < 0 ? base : a.locks[size_t(ia)].value / 1000.;
         double vb = ib < 0 ? base : b.locks[size_t(ib)].value / 1000.;
-        return va + (vb - va) * std::clamp(p.crossfader, 0., 1.);
+        return va + (vb - va) * std::clamp(recalled ? p.synthRecall.crossfader : p.crossfader, 0., 1.);
     }
     static double lfoValue(const lab::TrigTrack& tr, const TrackState& state, double at) {
         const double cycles = (at - state.lfoStart) * lab::trigSpeedFactor(tr.speed)
@@ -197,8 +209,12 @@ class Player {
     }
     bool hasScene(const Project& p, int t, int param) const {
         const auto& pat = p.patterns[size_t(sequence)];
-        return pat.scenes[size_t(std::clamp(pat.sceneA, 0, 15))].find(t, param) >= 0
-               || pat.scenes[size_t(std::clamp(pat.sceneB, 0, 15))].find(t, param) >= 0;
+        const bool recalled = t == synthTrack && p.synthRecall.enabled;
+        const auto& scenes = recalled ? p.synthRecall.scenes : pat.scenes;
+        const int a = recalled ? p.synthRecall.sceneA : pat.sceneA;
+        const int b = recalled ? p.synthRecall.sceneB : pat.sceneB;
+        return scenes[size_t(std::clamp(a, 0, 15))].find(t, param) >= 0
+               || scenes[size_t(std::clamp(b, 0, 15))].find(t, param) >= 0;
     }
     void parameter(const Project& p, int t, int param, double at) {
         Event e;
@@ -283,7 +299,8 @@ class Player {
         for (bool b : p.solo)
             solo |= b;
         for (int t = 0; t < 16; ++t)
-            collect(pat, t, from, to, triggers, count);
+            collect(pat, t, from, to, triggers, count,
+                    t == synthTrack && p.synthRecall.enabled ? p.synthRecall.swing : pat.swing);
         std::sort(triggers.begin(), triggers.begin() + count, [](const auto& a, const auto& b) {
             return a.at == b.at ? a.track < b.track : a.at < b.at;
         });
@@ -292,12 +309,13 @@ class Player {
             scheduleControls(p, from, hit.at, bpm / (15 * sr));
             fire(p, hit.track, pat.tracks[size_t(hit.track)].steps[size_t(hit.index)], hit.index,
                  hit.loop, hit.at, sr, bpm, root,
-                 !p.mute[size_t(hit.track)] && (!solo || p.solo[size_t(hit.track)]));
+                 (hit.track == synthTrack && p.synthRecall.enabled)
+                     || (!p.mute[size_t(hit.track)] && (!solo || p.solo[size_t(hit.track)])));
         }
         scheduleControls(p, from, to, bpm / (15 * sr));
     }
     void collect(const lab::TrigPattern& pat, int t, double from, double to,
-                 std::array<Trigger, 512>& list, size_t& count) {
+                 std::array<Trigger, 512>& list, size_t& count, int swing) {
         const auto& tr = pat.tracks[size_t(t)];
         const double speed = lab::trigSpeedFactor(tr.speed);
         const int length = std::clamp(int(tr.length), 1, 64);
@@ -306,7 +324,7 @@ class Player {
              k <= int64_t(std::ceil(b)) + 1; ++k) {
             const auto& st = tr.steps[size_t(k % length)];
             const double local = double(k) + std::clamp(int(st.micro), -23, 23) / 24.
-                + (k % 2 ? (std::clamp(pat.swing, 50, 80) - 50) / 50. : 0);
+                + (k % 2 ? (std::clamp(swing, 50, 80) - 50) / 50. : 0);
             if (local < a - 1e-9 || local >= b - 1e-9 || local < 0 || st.empty())
                 continue;
             if (count < list.size())
@@ -320,7 +338,8 @@ class Player {
         auto& state = tracks[size_t(t)];
         state.step = index;
         if (st.trig) {
-            const bool pass = condition(st, t, loop, p.fill)
+            const bool fill = t == synthTrack && p.synthRecall.enabled ? p.synthRecall.fill : p.fill;
+            const bool pass = condition(st, t, loop, fill)
                 && random() * 100 < std::clamp(int(st.probability), 0, 100);
             if (st.condition != lab::TrigCondNone || st.probability < 100)
                 state.previousCondition = pass;
