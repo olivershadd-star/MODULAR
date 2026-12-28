@@ -354,6 +354,15 @@ void checkV17ParameterIndices(ModularProcessor& p) {
         expect(id);
     expect("zcr_source");
     expect("zcr_preset");
+    // 1.16.11 : console et modes audio ajoutes apres tous les identifiants historiques.
+    for (int lane = 0; lane < 18; ++lane) {
+        const auto prefix = lane == 0 ? juce::String("mix_synth_")
+                          : lane == 17 ? juce::String("mix_master_") : "loop" + juce::String(lane) + "_";
+        for (auto field : {"trim_db", "bass_db", "mid_db", "high_db"})
+            expect(prefix + field);
+    }
+    for (int lane = 1; lane <= 16; ++lane)
+        expect("loop" + juce::String(lane) + "_sequence_mode");
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
