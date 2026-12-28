@@ -135,7 +135,11 @@ void ModularProcessor::configureSequenceLoops(int pattern) {
                 managed |= !step.empty();
         }
         const auto& edit = kinetaktAudio->edits[size_t(t)];
-        loopPlayer.sequence(t, managed, edit.loopSync, edit.samplePlay != lab::SamplePlayType::OneShot);
+        const int mode = kinetaktEnabled ? samplePlaybackMode(t) : 0;
+        managed = mode == 1 ? false : mode >= 2 ? true : managed;
+        const bool gated = mode == 2 ? false : mode == 3 ? true
+                                                       : edit.samplePlay != lab::SamplePlayType::OneShot;
+        loopPlayer.sequence(t, managed, edit.loopSync, gated, mode > 0);
     }
 }
 void ModularProcessor::applySequenceEvent(const anks::kinetakt::Event& e) {
@@ -151,10 +155,14 @@ void ModularProcessor::applySequenceEvent(const anks::kinetakt::Event& e) {
         return;
     }
     if (e.track < audioTrackCount) {
+        const int mode = samplePlaybackMode(e.track);
+        if (mode == 1)
+            return;
         if (e.kind == Kind::On) {
             const auto& edit = kinetaktAudio->edits[size_t(e.track)];
-            loopPlayer.sequence(e.track, true, edit.loopSync,
-                                edit.samplePlay != lab::SamplePlayType::OneShot);
+            const bool gated = mode == 2 ? false : mode == 3 ? true
+                                                       : edit.samplePlay != lab::SamplePlayType::OneShot;
+            loopPlayer.sequence(e.track, true, edit.loopSync, gated, mode > 0);
             loopPlayer.trigger(e.track, e.velocity, e.origin, e.note, e.origin >= 1000000100);
         } else
             loopPlayer.release(e.track, e.origin);

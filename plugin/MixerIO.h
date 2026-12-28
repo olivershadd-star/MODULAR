@@ -15,6 +15,8 @@ void ModularProcessor::updateMixer() {
     masterBus.target(mixMasterDb->load(), 0);
     masterEffects.beginBlock(readMasterSettings());
     synthBusPeak = 0;
+    synthStereoPeak = {};
+    updateConsoleTone();
     for (size_t i = 0; i < size_t(loopCount); ++i)
         loopPlayer.set(int(i), loopFiles[i].sample.get(),
                        i >= size_t(audioTrackCount) || int(i) == bounceEditing.load()
@@ -31,10 +33,13 @@ void ModularProcessor::publishPeak(std::atomic<float>& meter, double value) {
 }
 void ModularProcessor::finishMixer(juce::AudioBuffer<float>& out) {
     double peak = 0;
+    anks::Stereo stereoPeak;
     for (int i = 0; i < out.getNumSamples(); ++i) {
-        const auto bus = masterBus.next({out.getSample(0, i), out.getSample(1, i)});
+        const auto bus = masterBus.next(masterTone.next({out.getSample(0, i), out.getSample(1, i)}));
         const auto y = masterEffects.next(bus);
         peak = std::max({peak, std::abs(y.left), std::abs(y.right)});
+        stereoPeak.left = std::max(stereoPeak.left, std::abs(y.left));
+        stereoPeak.right = std::max(stereoPeak.right, std::abs(y.right));
         out.setSample(0, i, float(std::clamp(y.left, -1., 1.)));
         out.setSample(1, i, float(std::clamp(y.right, -1., 1.)));
     }
@@ -42,6 +47,15 @@ void ModularProcessor::finishMixer(juce::AudioBuffer<float>& out) {
     publishPeak(mixerPeaks[0], synthBusPeak);
     for (int i = 0; i < audioTrackCount; ++i)
         publishPeak(mixerPeaks[size_t(i + 1)], loopPlayer.peak(i) * loopGain);
+    publishPeak(mixerLeftPeaks[0], synthStereoPeak.left);
+    publishPeak(mixerRightPeaks[0], synthStereoPeak.right);
+    for (int i = 0; i < audioTrackCount; ++i) {
+        const auto channels = loopPlayer.peaks(i);
+        publishPeak(mixerLeftPeaks[size_t(i + 1)], channels.left * loopGain);
+        publishPeak(mixerRightPeaks[size_t(i + 1)], channels.right * loopGain);
+    }
+    publishPeak(mixerLeftPeaks[17], stereoPeak.left);
+    publishPeak(mixerRightPeaks[17], stereoPeak.right);
     publishPeak(mixerPeaks[17], peak);
     publishPeak(meterPeak, peak);
     if (peak > 1)

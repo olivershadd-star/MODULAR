@@ -8,6 +8,7 @@
 #include "PerformanceCore.h"
 #include "BounceCapture.h"
 #include "MixerCore.h"
+#include "MixerTone.h"
 #include "MasterSchema.h"
 class ModularProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
@@ -48,6 +49,10 @@ public:
     static constexpr int loopCount = anks::performance::loopLanes;
     static constexpr int audioTrackCount = anks::kinetakt::audioTracks;
     lab::Engine& sequenceEditor() { return kinetakt; }
+    static juce::String consoleParameterId(int lane, int field);
+    void requestSampleEditor(int track);
+    std::atomic<int> samplerTrackRequested{-1};
+    int samplePlaybackMode(int track) const;
     void enableKinetakt();
     bool sequenceController(unsigned&);
     int sequenceFirstStep() const;
@@ -148,7 +153,7 @@ public:
     std::atomic<uint64_t> lateCallbacks{0}, blockedCallbacks{0};
     std::atomic<float> meterPeak{0};
     std::atomic<bool> clipLatch{false};
-    std::array<std::atomic<float>, 18> mixerPeaks{};
+    std::array<std::atomic<float>, 18> mixerPeaks{}, mixerLeftPeaks{}, mixerRightPeaks{};
     std::array<std::atomic<float>, modular_master::MeterCount> masterMeters{};
     void setRouteOrder(const std::array<int, 3>&);
     void editBodyParameter(size_t, float);
@@ -250,6 +255,13 @@ private:
     anks::performance::MasterSettings readMasterSettings() const;
     void publishMasterMeters();
     double synthBusPeak = 0;
+    anks::Stereo synthStereoPeak{};
+    anks::performance::ChannelTone synthTone, masterTone;
+    std::array<std::array<std::atomic<float>*, 4>, 18> consoleTonePointers{};
+    std::array<std::atomic<float>*, loopCount> samplePlaybackPointers{};
+    void initConsoleTone();
+    void prepareConsoleTone(double);
+    void updateConsoleTone();
     void updateMixer();
     void finishMixer(juce::AudioBuffer<float>&);
     static void publishPeak(std::atomic<float>&, double);

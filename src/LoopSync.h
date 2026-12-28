@@ -1,5 +1,6 @@
 #pragma once
 #include "Engine.h"
+#include "MixerTone.h"
 namespace anks::performance {
 // 1.15.2 : 16 pistes de boucles (6 avant).
 inline constexpr int loopLanes = 16;
@@ -190,8 +191,11 @@ struct Loop {
     double cycle = 0;
     double gain = 0, beats = 0, offset = 0;
     SyncLoop sync;
+    ChannelTone tone;
+    Stereo stereoPeak{}, lastSequence{}, retriggerFrom{};
+    int retriggerRemaining = 0, retriggerLength = 1;
     bool sequenced = false, synchronized = true, triggered = false, gate = false, gated = true;
-    bool audition = false;
+    bool audition = false, naturalRegion = false;
     double launch = 0, shot = 0, start = 0, end = 1, pitch = 0, velocity = 1;
     double sequenceGain = 1, sequencePan = 0, envelope = 0, attack = 0, release = 0;
     double decay = 0, sustain = 1, age = 0, notePitch = 0;
@@ -220,8 +224,10 @@ public:
         window.resize(size_t(hop));
         for (int n = 0; n < hop; ++n)
             window[size_t(n)] = .5 - .5 * std::cos(3.14159265358979323846 * n / hop);
-        for (size_t i = 0; i < lanes.size(); ++i)
+        for (size_t i = 0; i < lanes.size(); ++i) {
             lanes[i].sync.prepare(sr, window.data(), int(i) * hop / loopLanes);
+            lanes[i].tone.prepare(sr);
+        }
         reset();
     }
     void reset() {
@@ -238,9 +244,15 @@ public:
         }
     }
     double peak(int id) const { return lanes[size_t(id)].peak; }
+    Stereo peaks(int id) const { return lanes[size_t(id)].stereoPeak; }
+    void tone(int id, double trim, double bass, double mid, double high) {
+        lanes[size_t(id)].tone.beginBlock(trim, bass, mid, high);
+    }
     void clock(double tempo, double position) {
-        for (auto& lane : lanes)
+        for (auto& lane : lanes) {
             lane.peak = 0;
+            lane.stereoPeak = {};
+        }
         if (std::isfinite(tempo))
             bpm = std::clamp(tempo, 20., 400.);
         if (std::isfinite(position)) {
@@ -273,7 +285,7 @@ public:
         for (auto& v : lanes)
             hasSamples |= v.sample != nullptr;
     }
-    void sequence(int id, bool managed, bool synchronized, bool gated = true) {
+    void sequence(int id, bool managed, bool synchronized, bool gated = true, bool naturalRegion = false) {
         auto& l = lanes[size_t(id)];
         if (l.sequenced && !managed && !(l.audition && l.triggered)) {
             l.start = l.pitch = l.notePitch = l.sequencePan = 0;
@@ -283,6 +295,7 @@ public:
         l.sequenced = managed || (l.audition && l.triggered);
         l.synchronized = synchronized;
         l.gated = gated;
+        l.naturalRegion = naturalRegion;
     }
     void sequenceParameter(int id, int param, double value) {
         auto& l = lanes[size_t(id)];
@@ -302,6 +315,9 @@ public:
     }
     void trigger(int id, int velocity, int token, int note = 60, bool audition = false) {
         auto& l = lanes[size_t(id)];
+        l.retriggerFrom = l.lastSequence;
+        l.retriggerLength = std::max(16, int(rate * .002));
+        l.retriggerRemaining = l.triggered && l.naturalRegion ? l.retriggerLength : 0;
         l.launch = pending ? pendingBeat : beat;
         l.shot = l.sample ? l.start * l.sample->mono.size() : 0;
         l.velocity = std::clamp(velocity, 1, 127) / 127.;
@@ -327,6 +343,10 @@ public:
             l.sync.region(0, 1, 0);
         }
     }
+    Stereo synchronizedSample(Loop& l, double position) {
+        const double ratio = l.naturalRegion ? std::clamp(l.end - l.start, .001, 1.) : 1;
+        return l.sync.next(position / ratio, bpm / ratio);
+    }
     Stereo sequenceSample(Loop& l) {
         if (!l.sample)
             return {};
@@ -346,7 +366,7 @@ public:
         }
         Stereo out;
         if (l.synchronized)
-            out = l.sync.next(beat - l.launch, bpm);
+            out = synchronizedSample(l, beat - l.launch);
         else {
             out = shotSample(l);
             l.shot += l.sample->rate / rate * std::exp2((l.pitch + l.notePitch) / 12.);
@@ -354,7 +374,14 @@ public:
                 l.triggered = false;
         }
         const double gain = l.envelope * l.velocity * l.sequenceGain;
-        return {out.left * gain, out.right * gain};
+        out = {out.left * gain, out.right * gain};
+        if (l.retriggerRemaining > 0) {
+            const double previous = double(l.retriggerRemaining--) / l.retriggerLength;
+            out.left += (l.retriggerFrom.left - out.left) * previous;
+            out.right += (l.retriggerFrom.right - out.right) * previous;
+        }
+        l.lastSequence = out;
+        return out;
     }
     static Stereo shotSample(const Loop& l) {
         const auto& s = *l.sample;
@@ -414,15 +441,18 @@ public:
             l.wasAudible = audible;
             l.gain += fade * ((audible ? l.level : 0.) - l.gain);
             if (l.sample && l.gain > 1e-8) {
-                auto y = l.sequenced ? sequenceSample(l) : l.sync.next(beat - l.offset, bpm);
+                auto y = l.sequenced ? sequenceSample(l) : synchronizedSample(l, beat - l.offset);
                 if (!l.sequenced) {
                     y.left *= l.sequenceGain;
                     y.right *= l.sequenceGain;
                 }
+                y = l.tone.next(y);
                 l.panNow += fade * (std::clamp(l.pan + l.sequencePan, -1., 1.) - l.panNow);
                 const double left = y.left * l.gain * (l.panNow > 0 ? 1 - l.panNow : 1);
                 const double right = y.right * l.gain * (l.panNow < 0 ? 1 + l.panNow : 1);
                 l.peak = std::max({l.peak, std::abs(left), std::abs(right)});
+                l.stereoPeak.left = std::max(l.stereoPeak.left, std::abs(left));
+                l.stereoPeak.right = std::max(l.stereoPeak.right, std::abs(right));
                 out.left += left;
                 out.right += right;
             }

@@ -53,6 +53,45 @@ class KinetaktPanel final : public juce::Component,
     KinetaktHost host;
     trig::TrigUI ui;
     juce::TextButton back{"Rack"};
+    juce::ComboBox playback;
+    juce::ToggleButton sync{"Sync tempo"};
+    int playbackTrack = -2;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> playbackAttachment;
+    void refreshPlayback() {
+        const int track = ui.selectedTrack;
+        if (track != playbackTrack) {
+            playbackAttachment.reset();
+            playbackTrack = track;
+            playback.setEnabled(track < ModularProcessor::audioTrackCount);
+            sync.setEnabled(track < ModularProcessor::audioTrackCount);
+            if (track < ModularProcessor::audioTrackCount)
+                playbackAttachment = std::make_unique<
+                    juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.state,
+                        "loop" + juce::String(track + 1) + "_sequence_mode", playback);
+            else
+                playback.setSelectedId(0, juce::dontSendNotification);
+        }
+        if (track < ModularProcessor::audioTrackCount)
+            sync.setToggleState(processor.sequenceEditor().modularProject().edits[size_t(track)].loopSync,
+                                juce::dontSendNotification);
+    }
+    void setupPlayback() {
+        addAndMakeVisible(playback);
+        addAndMakeVisible(sync);
+        playback.setComponentID("sequence_playback_mode");
+        sync.setComponentID("sequence_sync");
+        playback.addItemList({"Auto (ancien)", "Continue", "Redeclenchement", "Tenue"}, 1);
+        playback.setTooltip("Continue : boucle libre ; Redeclenchement : relance a chaque pas ; "
+                            "Tenue : gate.");
+        sync.setTooltip("Adapter la vitesse de la boucle au tempo en conservant la hauteur.");
+        sync.onClick = [this] {
+            if (ui.selectedTrack >= ModularProcessor::audioTrackCount)
+                return;
+            auto edit = processor.sequenceEditor().modularProject().edits[size_t(ui.selectedTrack)];
+            edit.loopSync = sync.getToggleState();
+            processor.sequenceEditor().setEdit(ui.selectedTrack, edit);
+        };
+    }
     juce::Rectangle<float> drawing;
     float scale = 1;
     bool mouseHeld = false;
@@ -70,6 +109,7 @@ class KinetaktPanel final : public juce::Component,
             ui.liveRecorded.store(true);
         if (!isShowing())
             return;
+        refreshPlayback();
         processor.kinetaktSummaryPage.store(ui.stepPage);
         processor.kinetaktLiveTrack.store(ui.selectedTrack);
         processor.kinetaktPadMode.store(ui.livePads.load());
@@ -86,6 +126,7 @@ public:
         setWantsKeyboardFocus(true);
         ui.selectedTrack = 15;
         p.sequenceEditor().selectTrack(15);
+        setupPlayback();
         addAndMakeVisible(back);
         back.setComponentID("kinetakt_back");
         back.onClick = [this] {
@@ -94,16 +135,23 @@ public:
         };
         startTimerHz(30);
     }
+    void openSample(int track) {
+        ui.openSample(track);
+        refreshPlayback();
+        repaint();
+    }
     void resized() override {
+        playback.setBounds(getWidth() - 410, 3, 190, 26);
+        sync.setBounds(getWidth() - 214, 3, 116, 26);
         back.setBounds(getWidth() - 92, 3, 84, 26);
         scale = std::min(getWidth() / 1600.f, (getHeight() - 36) / 900.f);
         drawing = {float(getWidth()) * .5f - 800 * scale, 36, 1600 * scale, 900 * scale};
     }
     void paint(juce::Graphics& g) override {
-        g.fillAll(juce::Colour(0xff10151e));
+        g.fillAll(juce::Colour(0xff111114));
         g.setColour(juce::Colour(0xffded6c7));
         g.setFont(14);
-        g.drawText("KINETAKT / 1-15 AUDIO / 16 SYNTHE", 8, 3, getWidth() - 110, 26,
+        g.drawText("SEQUENCEUR MODULAR / 1-15 AUDIO / 16 SYNTHE", 8, 3, getWidth() - 430, 26,
                    juce::Justification::centredLeft);
         juce::Graphics::ScopedSaveState save(g);
         g.addTransform(juce::AffineTransform::scale(scale).translated(drawing.getX(), drawing.getY()));

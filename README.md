@@ -1,4 +1,12 @@
-# ANKS LABS / MODULAR 1.16.10
+# ANKS LABS / MODULAR 1.16.11
+
+Nouveau 1.16.11 : **console et jeu des boucles**. La console propose gain d'entree,
+EQ grave/medium/aigu, faders et vumetres stereo gradues avec cretes et CLIP. Le
+sequenceur adopte les couleurs de Modular. **Editer**, sur une boucle, ouvre sa
+forme d'onde ; debut et fin se glissent dans le graphique et peuvent etre poses
+sur les pas selectionnes. Les modes Continue, Redeclenchement et Tenue rendent
+le jeu de la boucle explicite. Les anciens projets restent neutres en mode Auto.
+
 
 Nouveau 1.16.10 : **bounces rééditables**. Chaque nouveau bounce conserve sa source,
 son rack, ses macros et sa séquence de synthé. **Reprendre**, sur la piste, rappelle
@@ -34,7 +42,7 @@ un séquenceur Kinétakt, 15 pistes audio, une table de mixage, un master et 8 m
 
 Aucun clavier MIDI n’est obligatoire ; un MPK Mini ou tout contrôleur MIDI se branche sur les macros et la molette.
 
-## Ce qu’il y a dedans (1.16.10)
+## Ce qu’il y a dedans (1.16.11)
 
 | Partie | Contenu |
 |---|---|
@@ -258,5 +266,5 @@ C++20, CMake 3.22+, Visual Studio C++ x64 et Python 3. Lancer [Construire_Window
 
 Projet distribué sous **AGPL-3.0-or-later**. Lire [LICENSE](LICENSE) et [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Les sources exactes, dépendances et scripts figurent dans chaque tag. Airwindows : Chris Johnson, MIT ; Surge/SST : licences dans third_party/surge ; TONE / ZCR : adaptation indépendante de RMC7, pas le moteur propriétaire Roland ZEN-Core.
 
-Versions : 1.11.x → 1.12 → 1.13 → 1.14 → 1.15 → 1.16.0 … 1.16.8 → 1.16.9 → **1.16.10**. Le détail de chaque version est dans
+Versions : 1.11.x → 1.12 → 1.13 → 1.14 → 1.15 → 1.16.0 … 1.16.8 → 1.16.9 → 1.16.10 → **1.16.11**. Le détail de chaque version est dans
 [Toutes les versions](https://github.com/olivershadd-star/MODULAR/releases) et dans le [mode d’emploi](docs/MODE_EMPLOI.md).

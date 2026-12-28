@@ -1574,7 +1574,11 @@ private:
     }
     void timerCallback() override {
         fitStandalone();
-        if (processor.sequencerViewRequested.exchange(false))
+        if (processor.sequencerViewRequested.exchange(false)) {
             showSequencer(true);
+            const int track = processor.samplerTrackRequested.exchange(-1);
+            if (track >= 0)
+                kinetaktPanel.openSample(track);
+        }
     }
 };

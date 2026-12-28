@@ -1,4 +1,5 @@
 #pragma once
+#include "ConsoleWidgets.h"
 // Console de performance : les pistes restent les memes dans les deux vues.
 class MixerStrip final : public juce::Component, private juce::Timer {
 public:
@@ -8,6 +9,9 @@ public:
         const auto gainId = lane == 0 ? juce::String("mix_synth_db")
                            : lane == 17 ? juce::String("mix_master_db") : prefix + "level";
         setupSlider(gain, gainId, false);
+        gain.setLookAndFeel(&faderLook);
+        setupTone();
+        addAndMakeVisible(stereoMeter);
         if (lane != 17) {
             setupSlider(pan, lane == 0 ? juce::String("mix_synth_pan") : prefix + "pan", true);
             setupButton(mute, lane == 0 ? juce::String("synth_mute") : prefix + "mute", "M");
@@ -15,40 +19,55 @@ public:
         }
         addAndMakeVisible(name);
         name.setJustificationType(juce::Justification::centred);
+        name.addMouseListener(this, false);
         name.setFont(juce::Font{juce::FontOptions{12.f}});
         startTimerHz(20);
         timerCallback();
     }
+    ~MixerStrip() override {
+        name.removeMouseListener(this);
+        gain.setLookAndFeel(nullptr);
+    }
+    void mouseDoubleClick(const juce::MouseEvent& e) override {
+        if (lane > 0 && lane <= ModularProcessor::audioTrackCount && e.y < 46)
+            processor.requestSampleEditor(lane - 1);
+    }
     void resized() override {
-        name.setBounds(4, 8, getWidth() - 8, 52);
-        pan.setBounds(12, 72, getWidth() - 24, 70);
-        const int half = (getWidth() - 18) / 2;
-        mute.setBounds(6, 154, half, 28);
-        solo.setBounds(12 + half, 154, half, 28);
-        gain.setBounds(6, 202, getWidth() - 30, getHeight() - 218);
+        name.setBounds(4, 6, getWidth() - 8, 40);
+        const int half = (getWidth() - 12) / 2;
+        tone[0].setBounds(4, 56, half, 56);
+        pan.setBounds(8 + half, 56, half, 56);
+        for (int i = 1; i < 4; ++i)
+            tone[size_t(i)].setBounds(8, 126 + (i - 1) * 66, getWidth() - 16, 56);
+        mute.setBounds(4, 316, half, 24);
+        solo.setBounds(8 + half, 316, half, 24);
+        gain.setBounds(4, 360, getWidth() - 53, getHeight() - 368);
+        stereoMeter.setBounds(getWidth() - 47, 342, 43, getHeight() - 350);
     }
     void paint(juce::Graphics& g) override {
         g.setColour(juce::Colour(lane == 17 ? 0xff30242a : 0xff1d1b20));
         g.fillRect(getLocalBounds().reduced(2));
         g.setColour(juce::Colour(0xff51414a));
         g.drawRect(getLocalBounds().reduced(2));
-        auto meter = juce::Rectangle<float>(float(getWidth() - 19), 214.f,
-                                                 9.f, float(getHeight() - 264));
-        g.setColour(juce::Colour(0xff0f1012));
-        g.fillRect(meter);
-        const float db = juce::Decibels::gainToDecibels(peak, -60.f);
-        const float fraction = juce::jlimit(0.f, 1.f, (db + 60) / 60);
-        g.setColour(peak >= 1 ? juce::Colour(0xffed5265) : juce::Colour(0xffd5b75e));
-        g.fillRect(meter.removeFromBottom(meter.getHeight() * fraction));
         g.setColour(juce::Colour(0xffb7aaa0));
-        g.setFont(10);
-        g.drawText("PAN", 4, 60, getWidth() - 8, 14, juce::Justification::centred);
-        g.drawText("dB", 4, 188, getWidth() - 8, 14, juce::Justification::centred);
+        g.setFont(9);
+        g.drawText("ENTREE", 3, 43, getWidth() / 2 - 3, 12, juce::Justification::centred);
+        if (lane != 17)
+            g.drawText("PAN", getWidth() / 2, 43, getWidth() / 2 - 3, 12,
+                       juce::Justification::centred);
+        const char* labels[] = {"GRAVE · 120 Hz", "MEDIUM · 1 kHz", "AIGU · 6 kHz"};
+        for (int i = 0; i < 3; ++i)
+            g.drawText(juce::String::fromUTF8(labels[i]), 4, 112 + i * 66, getWidth() - 8, 12,
+                       juce::Justification::centred);
+        g.drawText("SORTIE dB", 3, 344, getWidth() - 51, 12, juce::Justification::centred);
     }
+
 private:
     ModularProcessor& processor;
     int lane;
-    float peak = 0;
+    ConsoleFaderLook faderLook;
+    ConsoleMeter stereoMeter;
+    std::array<juce::Slider, 4> tone;
     juce::Slider gain, pan;
     juce::TextButton mute, solo;
     juce::Label name;
@@ -59,10 +78,19 @@ private:
         slider.setComponentID(id);
         slider.setSliderStyle(rotary ? juce::Slider::RotaryHorizontalVerticalDrag
                                      : juce::Slider::LinearVertical);
-        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 62, 22);
+        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 48, 18);
         slider.setDoubleClickReturnValue(true, 0);
         sliders.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.state, id, slider));
+    }
+    void setupTone() {
+        const char* tips[] = {"Gain d'entree avant l'egaliseur", "Grave : plateau 120 Hz",
+                              "Medium : cloche 1 kHz", "Aigu : plateau 6 kHz"};
+        for (int field = 0; field < 4; ++field) {
+            setupSlider(tone[size_t(field)], ModularProcessor::consoleParameterId(lane, field), true);
+            tone[size_t(field)].setTooltip(tips[field]);
+        }
+        gain.setTooltip("Fader de sortie en dB ; double-clic : 0 dB");
     }
     void setupButton(juce::TextButton& button, const juce::String& id, const char* text) {
         addAndMakeVisible(button);
@@ -75,10 +103,13 @@ private:
     void timerCallback() override {
         if (!isShowing())
             return;
-        peak = std::max(peak * .86f, processor.mixerPeaks[size_t(lane)].exchange(0));
+        processor.mixerPeaks[size_t(lane)].exchange(0);
+        stereoMeter.update(processor.mixerLeftPeaks[size_t(lane)].exchange(0),
+                           processor.mixerRightPeaks[size_t(lane)].exchange(0));
         const auto text = lane == 0 ? juce::String("SYNTHE") : lane == 17 ? juce::String("MASTER")
                           : juce::String(lane) + "\n" + processor.loopLabel(lane - 1);
         name.setText(text, juce::dontSendNotification);
+        name.setTooltip(text);
         repaint();
     }
 };

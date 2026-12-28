@@ -6,7 +6,10 @@ void require(bool ok, const char* message) {
     if (!ok)
         throw std::runtime_error(message);
 }
+#include "test_console_tone.h"
 int main() {
+    checkConsoleTone();
+    checkConsoleAutomation();
     anks::performance::StereoGain gain;
     gain.prepare(48000, 0, 0);
     auto y = gain.next({.25, -.125});

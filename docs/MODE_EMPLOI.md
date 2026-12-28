@@ -1,4 +1,62 @@
-# Modular 1.16.10 — Mode d'emploi
+# Modular 1.16.11 — Mode d'emploi
+
+## Console, sequenceur et edition des boucles (1.16.11)
+
+### Console
+
+**Mixage** ouvre les quinze pistes audio, le synthe et le master. Chaque tranche
+possede un gain **Entree** (-24 a +24 dB), trois bandes **Grave** (plateau 120 Hz),
+**Medium** (cloche 1 kHz), **Aigu** (plateau 6 kHz), puis son fader de sortie. Les
+bandes vont de -12 a +12 dB. Double-clic : retour a 0. Le panoramique, M et S restent
+sur les tranches audio et synthe ; le master conserve aussi sa compression/limiteur.
+
+Les vumetres affichent les deux canaux apres volume/pan, en dBFS, avec graduations,
+maintien des cretes et indication CLIP. Cliquer sur un vumetre efface son maintien et
+son voyant. La graduation du vumetre mesure le signal ; le fader regle un gain en dB.
+Baisser Entree ou les boosts EQ si une tranche sature ; le limiteur master ne remplace
+pas une bonne reserve de niveau. Les valeurs d'entree/EQ sont sauvegardees et
+exposees a l'automation. A zero, le nouveau traitement laisse passer les echantillons
+sans modification. Les transitions sont lissees, les coefficients calcules seulement
+lorsque les reglages changent. L'EQ n'est pas multipliee par les voix de synthese.
+
+Le bounce du synthe reste pris **avant la console et le mastering**. Les corrections
+de console restent donc editables sur les pistes audio ; elles ne sont pas gravees
+dans la source ou le rack lors d'un bounce. Reprendre conserve le mixage courant.
+
+### Jouer une boucle depuis le sequenceur
+
+Sur une piste chargee, cliquer **Editer** (ou double-cliquer son nom dans la console) :
+le sequenceur s'ouvre sur cette piste et
+sa forme d'onde. Le fichier est celui de l'accompagnement, sans duplication. Le
+selecteur du bandeau propose :
+
+- **Auto (ancien)** : fonctionnement historique ; libre si aucun pas, pilote par les pas sinon.
+- **Continue** : la boucle reste libre ; les notes ne la redemarrent pas.
+- **Redeclenchement** : silence en l'absence de declenchement ; chaque pas relance la region choisie,
+  remplace la lecture precedente et ignore la fin de note.
+- **Tenue** : chaque note lance la region et sa fin relache la lecture selon l'enveloppe.
+
+**Sync tempo** adapte la lecture au tempo en conservant la hauteur ; desactive,
+la region se lit comme un sample one-shot. Dans les nouveaux modes, une region plus
+courte garde le debit du fichier synchronise : elle n'est pas etiree sur la duree
+de la boucle entiere. Le mode Auto garde l'ancien comportement.
+Les notes peuvent regler la hauteur,
+la velocite et la duree ; les locks peuvent changer la region a chaque pas. Les
+redemarrages des nouveaux modes disposent d'un fondu court pour eviter une rupture brutale. La lecture
+reste monophonique pour chaque piste audio : les coups ne multiplient pas les moteurs.
+
+### Debut et fin dans la forme d'onde
+
+Sur la page source : clic/glisser gauche = **debut**, clic droit/glisser ou Maj = **fin**.
+Sans pas selectionne, cela regle la region de la piste. Selectionner des pas par
+clic droit sur la grille puis agir sur l'onde pose des locks START/END sur ces pas :
+on peut rejouer des fragments differents du meme fichier. Les potards de source
+restent disponibles pour les reglages fins. Le WAV original n'est jamais decoupe
+ni reecrit. Les reglages et les modes sont conserves avec la creation complete.
+
+Le panneau du sequenceur reprend les fonds anthracite, rouge, ambre et blanc casse
+de Modular ; sa mecanique de sequencage reste celle de Kinetakt.
+
 
 ## Bounces rééditables (1.16.10)
 

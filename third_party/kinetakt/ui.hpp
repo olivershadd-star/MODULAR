@@ -64,6 +64,7 @@ class TrigUI {
 public:
     TrigUI(lab::Engine& engine, Host& host, std::string baseDirectory);
     ~TrigUI();
+    void openSample(int track);
     void loadDemo(); // demo kit + demo pattern
     void paint(Painter& painter);
     void mouseDown(int x, int y, int button, int modifiers); // button 0 = left, 1 = right

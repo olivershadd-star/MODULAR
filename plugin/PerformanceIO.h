@@ -211,6 +211,7 @@ juce::String ModularProcessor::loadLoopBytes(int id, juce::MemoryBlock bytes, co
     if (bounceEditing.load() == id)
         finishBounceEdit();
     loopFiles[size_t(id)] = {std::move(s), std::move(bytes), name, beats};
+    kinetaktWaveformSources[size_t(id)] = nullptr;
     return {};
 }
 void ModularProcessor::removeLoop(int id) {

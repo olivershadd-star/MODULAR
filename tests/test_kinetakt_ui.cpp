@@ -40,7 +40,30 @@ void click(trig::TrigUI& ui, int x, int y, int button = 0) {
     ui.mouseUp(x, y, button);
     ui.tick();
 }
+void checkWaveEditing() {
+    lab::Engine engine;
+    Host host;
+    engine.feedback = [](lab::Snapshot& snapshot) {
+        snapshot.waveforms[0].assign(512, .1f);
+        snapshot.names[0] = "Loop 1";
+        snapshot.durations[0] = 2;
+    };
+    trig::TrigUI ui(engine, host, "/tmp/modular-wave-editor-tests");
+    ui.openSample(0);
+    assert(ui.selectedTrack == 0 && ui.page == 1);
+    ui.mouseDown(507, 190, 0, 0);
+    ui.mouseMove(543, 190, 0);
+    ui.mouseUp(543, 190, 0);
+    assert(std::abs(engine.modularProject().edits[0].start - .3) < .01);
+    ui.latched = {2};
+    ui.mouseDown(900, 190, 1, 0);
+    ui.mouseUp(900, 190, 1);
+    const auto& step = engine.modularProject().patterns[0].tracks[0].steps[2];
+    assert(step.findLock(lab::TrigEnd) >= 0);
+    assert(engine.modularProject().edits[0].end == 1);
+}
 int main() {
+    checkWaveEditing();
     lab::Engine engine;
     Host host;
     trig::TrigUI ui(engine, host, "/tmp/modular-kinetakt-ui-tests");

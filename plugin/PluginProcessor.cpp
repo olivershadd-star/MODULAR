@@ -118,6 +118,7 @@ ModularProcessor::ModularProcessor()
         masterPointers[field] = state.getRawParameterValue(modular_master::fields[field].id);
     synthMute = state.getRawParameterValue("synth_mute");
     lineChoke = state.getRawParameterValue("line_choke");
+    initConsoleTone();
     startTimerHz(20);
 }
 void ModularProcessor::prepareToPlay(double sr, int) {
@@ -142,6 +143,7 @@ void ModularProcessor::prepareToPlay(double sr, int) {
     lineDirty = true;
     controlSeconds = 0;
     loopPlayer.prepare(sr);
+    prepareConsoleTone(sr);
     synthBus.prepare(sr, mixSynthDb->load(), mixSynthPan->load());
     masterBus.prepare(sr, mixMasterDb->load(), 0);
     masterEffects.prepare(sr, readMasterSettings());
@@ -442,6 +444,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
             add(field.id, field.name, field.minimum, field.maximum, field.step, field.initial);
     toggle("zcr_source", "Source ZCR", false);
     add("zcr_preset", "ZCR preset", 0, mcr7::zcrPresetCount - 1, 1, 0);
+    const char* toneNames[] = {"Gain entree", "Grave", "Medium", "Aigu"};
+    for (int lane = 0; lane < 18; ++lane)
+        for (int field = 0; field < 4; ++field)
+            add(consoleParameterId(lane, field), "Console " + juce::String(lane) + " " + toneNames[field],
+                field == 0 ? -24.f : -12.f, field == 0 ? 24.f : 12.f, .1f, 0);
+    for (int i = 1; i <= loopCount; ++i)
+        l.add(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID{"loop" + juce::String(i) + "_sequence_mode", 1},
+            "Lecture piste " + juce::String(i),
+            juce::StringArray{"Auto (ancien)", "Continue", "Redeclenchement", "Tenue"}, 0));
     return l;
 }
 juce::String ModularProcessor::oscKnobId(int slot, anks::OscType type, int knob) {
@@ -790,7 +802,9 @@ void ModularProcessor::render(juce::AudioBuffer<float>& out, int start, int end)
         y.right *= synthGain;
         bounce.push(float(y.left), float(y.right), lineParams[0]->load() > .5f);
         auto loops = loopPlayer.next(lineParams[0]->load() > .5f);
-        y = synthBus.next(y);
+        y = synthBus.next(synthTone.next(y));
+        synthStereoPeak.left = std::max(synthStereoPeak.left, std::abs(y.left));
+        synthStereoPeak.right = std::max(synthStereoPeak.right, std::abs(y.right));
         synthBusPeak = std::max({synthBusPeak, std::abs(y.left), std::abs(y.right)});
         out.setSample(0, i, float(y.left + loops.left * loopGain));
         out.setSample(1, i, float(y.right + loops.right * loopGain));
@@ -1855,6 +1869,7 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
 #include "MasterIO.h"
 
 #include "MixerIO.h"
+#include "ConsoleToneIO.h"
 
 #include "FactoryIO.h"
 #include "BounceStateIO.h"

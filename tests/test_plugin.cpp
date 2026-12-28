@@ -1849,6 +1849,7 @@ void checkOscillatorTypes() {
 #include "test_zcr_plugin.h"
 #include "test_kinetakt_plugin.h"
 #include "test_bounce_edit_plugin.h"
+#include "test_console_plugin.h"
 #include "test_drawing_plugin.h"
 int runTests() {
     juce::ScopedJuceInitialiser_GUI init;
@@ -2652,6 +2653,9 @@ int runTests() {
     checkPerformanceWorkspace(*p, *q);
     checkBounce();
     checkEditableBounces();
+    checkConsoleParameters();
+    checkLegacyConsoleDefaults();
+    checkSamplerPlaybackModes();
     checkNewCatalog(*p, *q);
     checkSimpleLine(*p, *q);
     checkTone(*p, *q);

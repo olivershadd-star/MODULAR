@@ -136,6 +136,8 @@ jobs:
           make_latest: "true"
           files: Livraison/*.zip
           body: |
+            **Nouveau 1.16.11 :** console avec gain d’entree, EQ trois bandes, faders et vumetres stereo gradues ; sequenceur aux couleurs Modular ; acces Editer aux boucles, region debut/fin a la souris et modes Continue/Redeclenchement/Tenue. Anciens projets neutres.
+
             **Nouveau 1.16.10 :** bounces reeditables : Reprendre la construction, retoucher puis Rebouncer sur la meme piste ; etats et sources embarques, autres pistes et mixage conserves, ancien audio protege en cas d’annulation.
 
             **MODULAR — synthèse hybride / laboratoire DSP — ANKS Labs, gratuit.** Instrument de sound design très expérimental : la source et l’ordre des modules peuvent produire des textures riches comme des résultats brouillés ou saturés. Version de test, pas encore une version finale.

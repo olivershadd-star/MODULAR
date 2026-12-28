@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // TRIG — Elektron-style sequencer interface (platform independent).
+// Modular 1.16.11: shared palette and non-destructive source-region editing.
 #include "ui.hpp"
 #include <algorithm>
 #include <cmath>
@@ -15,9 +16,10 @@
 namespace trig {
 namespace {
 using namespace lab;
-constexpr Color Bg{16, 21, 30}, Panel{24, 30, 42}, Panel2{31, 39, 54}, Line{46, 57, 76}, Ink{236, 241, 248}, Muted{140, 154, 176},
-    Dim{86, 98, 120};
-constexpr Color Blue{25, 185, 255}, Red{239, 52, 62}, Yellow{245, 195, 67}, Orange{255, 138, 76}, Green{76, 217, 140}, White{255, 255, 255};
+constexpr Color Bg{17, 17, 20}, Panel{23, 22, 26}, Panel2{34, 29, 34}, Line{61, 48, 54},
+    Ink{222, 214, 199}, Muted{165, 153, 146}, Dim{112, 99, 101};
+constexpr Color Blue{227, 61, 73}, Red{245, 80, 83}, Yellow{226, 180, 91},
+    Orange{212, 145, 85}, Green{160, 177, 115}, White{239, 229, 212};
 Color mix(Color a, Color b, double t) {
     t = std::clamp(t, 0., 1.);
     return {(unsigned char)(a.r + (b.r - a.r) * t), (unsigned char)(a.g + (b.g - a.g) * t), (unsigned char)(a.b + (b.b - a.b) * t)};
@@ -2121,7 +2123,8 @@ struct TrigUI::Impl {
     bool gridMode = true, trkHold = false, ptnHold = false, muteMode = false, funcLatch = false;
     int padDown = -1;
     bool func(int modifiers) const { return funcLatch || (modifiers & ModControl) != 0; }
-    static constexpr Color ScreenBg{7, 9, 13}, ScreenLine{38, 46, 60}, ScreenInk{226, 236, 246}, ScreenDim{96, 110, 130};
+    static constexpr Color ScreenBg{20, 16, 16}, ScreenLine{58, 44, 44},
+        ScreenInk{230, 218, 198}, ScreenDim{148, 127, 114};
     std::string pageTitle() const {
         const int sel = ui.selectedTrack;
         if (ui.page == sharedPage(sel)) return "FX COMMUNS";
@@ -2188,7 +2191,7 @@ struct TrigUI::Impl {
     void drawCell(Painter& p, const Rect& r, const Knob& k, int index, bool hot) {
         const bool marked = k.locked || k.scene;
         const Color mark = k.scene ? Green : Red;
-        p.round(r.x, r.y, r.w, r.h, 6, hot ? Color{16, 20, 28} : Color{11, 14, 20});
+        p.round(r.x, r.y, r.w, r.h, 6, hot ? Color{27, 23, 28} : Color{17, 15, 19});
         p.roundFrame(r.x, r.y, r.w, r.h, 6, marked ? mark : ScreenLine, marked ? 2 : 1);
         p.text(r.x + 8, r.y + 6, 16, 16, std::string(1, char('A' + index)), 11, ScreenDim, Align::Left, true);
         if (!k.kind) {
@@ -2210,7 +2213,7 @@ struct TrigUI::Impl {
         p.roundFrame(r.x, r.y, r.w, r.h, 10, marked ? mark : Line, marked ? 2 : 1);
         p.text(r.x + 10, r.y + 8, 30, 22, std::string(1, char('A' + index)), 16, marked ? mark : Muted, Align::Left, true);
         const int cx = r.x + r.w / 2, cy = r.y + 84, radius = 40;
-        p.disc(cx, cy, radius + 6, Color{12, 15, 21});
+        p.disc(cx, cy, radius + 6, Color{18, 15, 19});
         p.arc(cx, cy, radius, 135, 270, Line, 6);
         if (k.kind && k.enabled) {
             const Color c = marked ? mark : (k.kind == 2 ? Yellow : (k.kind >= 3 ? Orange : Blue));
@@ -2414,7 +2417,7 @@ struct TrigUI::Impl {
     void graphFx(Painter& p, const Rect& g) {
         const auto& insert = snap->edits[size_t(ui.selectedTrack)].inserts[size_t(fxSlot())];
         if (insert.effect == InsertEffect::None) {
-            p.round(g.x, g.y, g.w, g.h, 8, Color{14, 20, 30});
+            p.round(g.x, g.y, g.w, g.h, 8, Color{24, 19, 25});
             p.roundFrame(g.x, g.y, g.w, g.h, 8, Blue, 2);
             p.text(g.x, g.y + g.h / 2 - 34, g.w, 32, "EMPLACEMENT VIDE — clique ici pour choisir un effet", 18, Blue, Align::Center, true);
             p.text(g.x, g.y + g.h / 2 + 6, g.w, 20, "31 effets Airwindows : filtres, saturations, compresseurs, delays, lo-fi…", 12,
@@ -2434,7 +2437,7 @@ struct TrigUI::Impl {
         const int sel = ui.selectedTrack;
         const auto& pat = pattern();
         const auto& tr = current();
-        p.round(Screen.x - 6, Screen.y - 6, Screen.w + 12, Screen.h + 12, 12, Color{40, 46, 58});
+        p.round(Screen.x - 6, Screen.y - 6, Screen.w + 12, Screen.h + 12, 12, Color{66, 51, 57});
         p.round(Screen.x, Screen.y, Screen.w, Screen.h, 8, ScreenBg);
         // header
         p.text(ScreenTrack.x, ScreenTrack.y, 58, ScreenTrack.h, patternName(snap->sequence), 28, Yellow, Align::Left, true);
@@ -2522,7 +2525,7 @@ struct TrigUI::Impl {
             const auto r = sceneRect(i);
             const bool editing = editScene == i;
             const auto& sc = pat.scenes[size_t(i)];
-            p.round(r.x, r.y, r.w, r.h, 5, editing ? Green : Color{16, 20, 28});
+            p.round(r.x, r.y, r.w, r.h, 5, editing ? Green : Color{27, 23, 28});
             p.roundFrame(r.x, r.y, r.w, r.h, 5, sc.count ? mix(ScreenLine, Green, .6) : ScreenLine);
             p.text(r.x, r.y, r.w, r.h - 12, std::to_string(i + 1), 16, editing ? ScreenBg : ScreenInk, Align::Center, true);
             if (sc.count)
@@ -2638,7 +2641,7 @@ struct TrigUI::Impl {
         const int sel = ui.selectedTrack;
         const auto& tr = current();
         p.fill(0, 0, DesignWidth, DesignHeight, Bg);
-        p.text(16, 14, 286, 34, "KINETAKT", 26, Ink, Align::Left, true);
+        p.text(16, 14, 286, 34, "MODULAR", 26, Ink, Align::Left, true);
         p.text(18, 48, 286, 18, "MODULAR · AUDIO 1–15 / SYNTHÉ 16", 11, Blue, Align::Left, true);
         // function keys
         panelKey(p, KeyTrk, "TRK", trkHold, Blue);
@@ -2697,7 +2700,8 @@ struct TrigUI::Impl {
             if (isMidi(sel) && i == 1) under = "notes";
             if (isMidi(sel) && i == 3) under = "CC";
             panelKey(p, pageKey(i), pageKeys[i], pageKeyActive(i), Blue, under);
-            if (!exists) p.round(pageKey(i).x, pageKey(i).y, pageKey(i).w, pageKey(i).h, 6, Color{24, 30, 42});
+            if (!exists)
+                p.round(pageKey(i).x, pageKey(i).y, pageKey(i).w, pageKey(i).h, 6, Color{23, 22, 26});
             if (!exists) p.text(pageKey(i).x, pageKey(i).y, pageKey(i).w, pageKey(i).h, pageKeys[i], 12, Dim, Align::Center, true);
         }
         valueBox(p, trackBox(0), "LONGUEUR", std::to_string(tr.length) + " pas");
@@ -2835,6 +2839,33 @@ struct TrigUI::Impl {
         }
         return false;
     }
+    int waveDrag = -1;
+    void moveWaveHandle(int x) {
+        double start = snap->edits[size_t(ui.selectedTrack)].start;
+        double end = snap->edits[size_t(ui.selectedTrack)].end;
+        if (const auto* step = firstLatched()) {
+            const int a = step->findLock(TrigStart), b = step->findLock(TrigEnd);
+            if (a >= 0) start = step->locks[size_t(a)].value / double(TrigLockResolution);
+            if (b >= 0) end = step->locks[size_t(b)].value / double(TrigLockResolution);
+        }
+        const double value = std::clamp(double(x - Graph.x) / Graph.w, 0., 1.);
+        setParam(ui.selectedTrack, waveDrag,
+                 waveDrag == TrigStart ? std::min(value, std::max(0., end - .001))
+                                       : std::max(value, std::min(1., start + .001)));
+    }
+    bool beginWaveHandle(int x, int y, int button, int modifiers) {
+        if (ui.page != PageSrc || isMidi(ui.selectedTrack) || !Graph.in(x, y)
+            || y < Graph.y + 22 || browserOpen
+            || snap->waveforms[size_t(ui.selectedTrack)].empty())
+            return false;
+        waveDrag = button == 1 || (modifiers & ModShift) ? TrigEnd : TrigStart;
+        gestureOpen = true;
+        gesture = "wave-region";
+        moveWaveHandle(x);
+        status(ui.latched.empty() ? "Region : glisser debut / clic droit ou Maj pour la fin."
+                                 : "Region enregistree sur les pas selectionnes (locks START / END).");
+        return true;
+    }
     void mouseDown(int x, int y, int button, int modifiers) {
         refresh();
         if (KeyKit.in(x, y) || KeySounds.in(x, y) || KeyMidiOut.in(x, y) || KeyClock.in(x, y)) {
@@ -2848,6 +2879,8 @@ struct TrigUI::Impl {
         gestureOpen = !right;
         gesturePushed = false;
         gesture = right ? "" : "mouse";
+        if (beginWaveHandle(x, y, button, modifiers))
+            return;
         if (browserOpen) {
             if (BrowserPanel.in(x, y)) {
                 browserClick(x, y, right);
@@ -3293,6 +3326,10 @@ struct TrigUI::Impl {
         if (code == KeyDown) selectTrack(ui.selectedTrack + 1);
     }
     void mouseMove(int x, int y, int modifiers) {
+        if (waveDrag >= 0) {
+            moveWaveHandle(x);
+            return;
+        }
         mouseX = x;
         mouseY = y;
         // Knobs and values follow the mouse up/down AND left/right.
@@ -3366,6 +3403,7 @@ struct TrigUI::Impl {
         refresh();
     }
     void mouseUp() {
+        waveDrag = -1;
         if (padDown >= 0) {
             engine.trigPlayLive(padDown, -1, 0, false, false);
             padDown = -1;
@@ -3905,6 +3943,17 @@ void TrigUI::key(int c, bool d, int m) {
 void TrigUI::midiIn(unsigned packed) {
     impl->repaintFlag = true;
     impl->midiIn(packed);
+}
+void TrigUI::openSample(int track) {
+    if (track < 0 || track >= 15)
+        return;
+    impl->refresh();
+    impl->selectTrack(track);
+    page = Impl::PageSrc;
+    stepPage = 0;
+    latched.clear();
+    impl->repaintFlag = true;
+    status = "Sample de la piste : debut / fin ou locks par pas ; choisir le mode de lecture au-dessus.";
 }
 bool TrigUI::tick() { return impl->tick(); }
 bool TrigUI::wantsClose() { return impl->confirmDiscard(); }
