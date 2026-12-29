@@ -296,6 +296,7 @@ juce::ValueTree ModularProcessor::savePerformance(bool includeLoops) const {
     if (includeLoops) {
         const juce::ScopedLock lock(loopFileLock);
         t.setProperty("editingBounce", bounceEditing.load(), nullptr);
+        t.setProperty("editingLiveRack", editingLiveRack.load(), nullptr);
         for (const auto& l : loopFiles) {
             juce::ValueTree a("LOOP");
             a.setProperty("name", l.name, nullptr);
@@ -311,6 +312,10 @@ juce::ValueTree ModularProcessor::savePerformance(bool includeLoops) const {
     return t;
 }
 bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo, bool keepLoops) {
+    const int liveRack = int(t.getProperty("editingLiveRack", 0));
+    if (liveRack < 0 || liveRack > 1)
+        return false;
+    const bool keepOtherCapture = keepLoops && !liveOwner && bounceLiveRack.load() == 1 && bounceBusy();
     std::array<LoopFile, loopCount> loaded;
     std::array<anks::performance::Macro, 8> settings;
     int mi = 0, li = 0;
@@ -385,22 +390,27 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
                 settings[i].channel = macros[i].channel;
             }
         macros = settings;
-        ++bounceGeneration;
-        bounceReserved.store(-1);
-        bounce.abort(anks::performance::BounceCapture::Interrupted);
+        if (!keepOtherCapture) {
+            ++bounceGeneration;
+            bounceReserved.store(-1);
+            bounce.abort(anks::performance::BounceCapture::Interrupted);
+        }
     }
     if (!keepLoops) {
         const juce::ScopedLock fileLock(loopFileLock);
         loopFiles = std::move(loaded);
         loopPlayer.reset();
         const int editing = int(t.getProperty("editingBounce", -1));
+        editingLiveRack.store(liveRack);
         bounceEditing.store(editing >= 0 && editing < audioTrackCount
                                 && loopFiles[size_t(editing)].construction.isValid() ? editing : -1);
     } else {
-        bounceEditing.store(-1);
+        if (liveOwner || editingLiveRack.load() == 0)
+            bounceEditing.store(-1);
         clearBounceSequence();
     }
-    bounceConstruction = {};
+    if (!keepOtherCapture)
+        bounceConstruction = {};
     for (auto& c : macroCache)
         c = {};
     midiLearn = -1;

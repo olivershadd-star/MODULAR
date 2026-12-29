@@ -9,12 +9,13 @@ bool ModularProcessor::liveBEnabled() const {
     return liveOwner ? liveOwner->liveBEnabled() : liveBEnable && liveBEnable->load() > .5f;
 }
 ModularProcessor& ModularProcessor::liveRackB() {
+    const juce::ScopedLock lock(controlSuiteLock);
     if (liveOwner)
         return *this;
     if (!liveBStorage) {
-        liveBStorage = std::make_unique<ModularProcessor>(this);
-        liveBStorage->liveMirror = std::make_unique<LiveParameterMirror>(state, liveBStorage->state,
-                                                                        *liveBStorage);
+        auto candidate = std::make_shared<ModularProcessor>(this);
+        candidate->liveMirror = std::make_unique<LiveParameterMirror>(state, candidate->state, *candidate);
+        std::atomic_store(&liveBStorage, std::move(candidate));
     }
     if (preparedAudio && !liveBStorage->preparedAudio)
         prepareLiveB(audioRate);
@@ -23,6 +24,8 @@ ModularProcessor& ModularProcessor::liveRackB() {
 void ModularProcessor::prepareLiveB(double sr) {
     if (!liveBStorage)
         return;
+    if (!liveAlignment)
+        liveAlignment = std::make_unique<anks::LiveAlignment>();
     liveBStorage->prepareToPlay(sr, 0);
     liveBPublished.store(liveBStorage.get(), std::memory_order_release);
 }
@@ -38,7 +41,10 @@ void ModularProcessor::enableLiveB(bool enabled) {
 void ModularProcessor::updateLiveParameters() {
     if (liveOwner)
         return;
-    liveBBus.target(liveBLevel->load(), liveBPan->load());
+    bool soloAudio = false;
+    for (int i = 0; i < audioTrackCount; ++i)
+        soloAudio |= loopFiles[size_t(i)].sample && loopSolo[size_t(i)]->load() > .5f;
+    liveBBus.target(liveBLevel->load(), liveBPan->load(), !soloAudio || mixSynthSolo->load() > .5f);
 }
 void ModularProcessor::beginLiveBlock(const juce::MidiBuffer& midi, bool play, double bpm,
                                      double beat, int frames) {
@@ -171,7 +177,8 @@ void ModularProcessor::muteLiveRack(int rack) {
 juce::String ModularProcessor::freezeLiveRack(int rack, int bars) {
     if (rack == 1 && !liveBEnabled())
         return "Activer Live B avant de le figer.";
-    return startLiveBounce(rack, bars, -1, true);
+    const int destination = editingLiveRack.load() == rack ? bounceEditing.load() : -1;
+    return startLiveBounce(rack, bars, destination, true);
 }
 juce::String ModularProcessor::startLiveBounce(int rack, int bars, int destination, bool freeze) {
     if (liveOwner)
@@ -188,4 +195,66 @@ juce::String ModularProcessor::startLiveBounce(int rack, int bars, int destinati
         freezeAfterBounce = false;
     nextBounceRack = 0;
     return error;
+}
+
+void ModularProcessor::interruptLiveBounce() {
+    auto& root = chassis();
+    if (root.bounceLiveRack.load() == (liveOwner ? 1 : 0))
+        root.bounce.abort(anks::performance::BounceCapture::Interrupted);
+}
+
+anks::Stereo ModularProcessor::renderLiveA() {
+    const double step = 1 / (.005 * audioRate);
+    synthGain = synthMuted ? std::max(0., synthGain - step) : std::min(1., synthGain + step);
+    if (!synthMuted)
+        synthSleeping = false;
+    if (synthMuted && synthGain == 0 && !synthSleeping) {
+        engine.panic();
+        synthSleeping = true;
+    }
+    if (synthSleeping)
+        return {};
+    const auto y = engine.nextStereo();
+    ++liveBlockSamples;
+    return {y.left * synthGain, y.right * synthGain};
+}
+void ModularProcessor::alignLivePaths(anks::Stereo& a, anks::Stereo& b) {
+    if (!liveAlignment)
+        return;
+    const int latency = liveReportedLatency.load();
+    const auto* child = liveBPublished.load();
+    a = liveAlignment->next(0, a, std::max(0, latency - rackLatency.load()));
+    b = liveAlignment->next(1, b, child ? std::max(0, latency - child->rackLatency.load()) : 0);
+}
+anks::Stereo ModularProcessor::mixLivePaths(anks::Stereo a, anks::Stereo b) {
+    const auto capture = bounceLiveRack.load() == 1 ? b : a;
+    const bool play = lineParams[0]->load() > .5f;
+    bounce.push(float(capture.left), float(capture.right), play);
+    const bool postPreview = bounceEditing.load() == 0;
+    const bool previewB = editingLiveRack.load() == 1;
+    auto loops = loopPlayer.next(play, postPreview ? 0 : -1, previewB ? b : a);
+    if (postPreview && !previewB)
+        a = {};
+    a = synthBus.next(synthTone.next(a));
+    if (postPreview && !previewB)
+        a = {};
+    if (postPreview && previewB)
+        b = {};
+    b = liveBBus.next(b);
+    a.left += b.left;
+    a.right += b.right;
+    synthStereoPeak.left = std::max(synthStereoPeak.left, std::abs(a.left));
+    synthStereoPeak.right = std::max(synthStereoPeak.right, std::abs(a.right));
+    synthBusPeak = std::max({synthBusPeak, std::abs(a.left), std::abs(a.right)});
+    return {a.left + loops.left * loopGain, a.right + loops.right * loopGain};
+}
+
+void ModularProcessor::saveLiveHostValues(juce::ValueTree& snapshot) {
+    if (!liveBStorage)
+        return;
+    auto& b = *liveBStorage;
+    for (int i = 0; i < 8; ++i)
+        if (b.midiVersion[size_t(i)].load() != b.midiApplied[size_t(i)].load())
+            snapshot.getChildWithProperty("id", "live_b_macro" + juce::String(i + 1))
+                .setProperty("value", b.midiValues[size_t(i)].load(), nullptr);
 }

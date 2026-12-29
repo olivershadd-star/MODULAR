@@ -58,11 +58,20 @@ void checkLiveProject() {
     check(get(*q, "line_play") == 0, "B factory recall changed shared transport");
 }
 void checkLiveFreeze();
+void checkLiveFreezeA();
+void checkLiveEditor();
+void checkLiveDisabledAudio();
+void checkLiveBadProject();
 void checkLiveRacks() {
     checkLiveIsolation();
     checkLiveProject();
     checkLiveFreeze();
+    checkLiveFreezeA();
+    checkLiveEditor();
+    checkLiveDisabledAudio();
+    checkLiveBadProject();
 }
+void checkLivePreviewProject(ModularProcessor&);
 void checkLiveFreeze() {
     auto p = std::make_unique<ModularProcessor>();
     p->prepareToPlay(48000, 128);
@@ -94,8 +103,127 @@ void checkLiveFreeze() {
           "B bounce recalled into A or lost original control");
     liveBlock(*p);
     check(p->activeVoiceCount.load() > 0, "resume B panicked A");
+    checkLivePreviewProject(*p);
     p->finishBounceEdit();
     liveBlock(*p);
     check(p->activeVoiceCount.load() > 0 && get(*p, "synth_mute") == 0,
           "returning B to audio muted A");
+}
+
+void checkLiveEditor() {
+    auto p = std::make_unique<ModularProcessor>();
+    p->prepareToPlay(48000, 128);
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
+    auto* selectB = dynamic_cast<juce::Button*>(findAny(*editor, "live_select_b"));
+    check(selectB, "Live B view missing");
+    selectB->onClick();
+    auto* output = findAny(*editor, "output");
+    check(output && editor->getControlParameterIndex(*output)
+              == p->state.getParameter("live_b_output")->getParameterIndex(),
+          "Live B editor exposed A's Configure index");
+    auto* enabled = dynamic_cast<juce::Button*>(findAny(*editor, "live_b_enabled"));
+    check(enabled, "Live B enable missing");
+    enabled->setToggleState(true, juce::sendNotificationSync);
+    check(p->liveBEnabled(), "Live B enable does not enable audio");
+    auto* selectA = dynamic_cast<juce::Button*>(findAny(*editor, "live_select_a"));
+    selectA->onClick();
+    output = findAny(*editor, "output");
+    check(output && editor->getControlParameterIndex(*output)
+              == p->state.getParameter("output")->getParameterIndex(),
+          "Live A editor retained B's Configure index");
+}
+void checkLiveFreezeA() {
+    auto p = std::make_unique<ModularProcessor>();
+    p->prepareToPlay(48000, 128);
+    p->chooseOscillatorSource();
+    set(*p, "line_bpm", 240);
+    set(*p, "live_b_sequence", 0);
+    p->enableLiveB(true);
+    auto& b = p->liveRackB();
+    b.chooseOscillatorSource();
+    liveBlock(*p, 2);
+    const auto before = b.liveRenderedSamples.load();
+    check(p->freezeLiveRack(0, 1).isEmpty(), "freeze A could not arm");
+    runEditableBounce(*p);
+    check(p->hasBounceState(0) && get(*p, "synth_mute") == 1 && get(b, "synth_mute") == 0,
+          "freeze A did not mute only A");
+    check(b.activeVoiceCount.load() > 0 && b.liveRenderedSamples.load() > before + 48000,
+          "freezing A interrupted B");
+}
+
+int previewLiveRack(const juce::File& destination, bool showB) {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto p = std::make_unique<ModularProcessor>();
+    p->prepareToPlay(48000, 128);
+    p->chooseOscillatorSource();
+    p->setModuleType(0, Module::Granular);
+    p->setModuleType(1, Module::Resonator);
+    p->enableLiveB(true);
+    auto& b = p->liveRackB();
+    b.chooseOscillatorSource();
+    b.setModuleType(0, Module::SemiModular);
+    b.setModuleType(1, Module::SlewTexture);
+    p->liveEditorFocus.store(showB ? 1 : 0);
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
+    editor->setSize(1536, 850);
+    juce::Image image(juce::Image::ARGB, editor->getWidth(), editor->getHeight(), true,
+                      juce::SoftwareImageType{});
+    {
+        juce::Graphics graphics(image);
+        editor->paintEntireComponent(graphics, true);
+    }
+    destination.deleteFile();
+    auto stream = destination.createOutputStream();
+    return stream && juce::PNGImageFormat{}.writeImageToStream(image, *stream) ? 0 : 1;
+}
+void checkLiveDisabledAudio() {
+    auto p = std::make_unique<ModularProcessor>();
+    auto reference = std::make_unique<ModularProcessor>();
+    for (auto* processor : {p.get(), reference.get()}) {
+        check(loadTestSample(*processor).isEmpty(), "A compatibility fixture");
+        set(*processor, "rack_on", 0);
+        processor->prepareToPlay(48000, 128);
+    }
+    p->liveRackB();
+    juce::AudioBuffer<float> a(2, 128), b(2, 128);
+    for (int n = 0; n < 100; ++n) {
+        juce::MidiBuffer midiA, midiB;
+        if (n == 0) {
+            midiA.addEvent(juce::MidiMessage::noteOn(2, 60, .5f), 3);
+            midiB.addEvents(midiA, 0, -1, 0);
+        }
+        p->processBlock(a, midiA);
+        reference->processBlock(b, midiB);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int sample = 0; sample < 128; ++sample)
+                check(a.getSample(ch, sample) == b.getSample(ch, sample),
+                      "a disabled B changed historical A audio or channel 2");
+    }
+}
+void checkLiveBadProject() {
+    auto p = std::make_unique<ModularProcessor>();
+    p->enableLiveB(true);
+    set(p->liveRackB(), "output", -5);
+    auto tree = bounceProject(*p);
+    tree.getChildWithName("LIVE_RACK_B").setProperty("version", 999, nullptr);
+    juce::MemoryBlock data;
+    juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), data);
+    p->setStateInformation(data.getData(), int(data.getSize()));
+    check(p->liveBEnabled() && get(*p, "live_b_output") == -5,
+          "malformed B project replaced the running constructions");
+}
+void checkLivePreviewProject(ModularProcessor& p) {
+    auto tree = bounceProject(p);
+    check(int(tree.getChildWithName("PERFORMANCE").getProperty("editingLiveRack", -1)) == 1,
+          "B preview project did not retain its rack selector");
+    auto q = std::make_unique<ModularProcessor>();
+    q->prepareToPlay(48000, 128);
+    juce::MemoryBlock data;
+    juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), data);
+    q->setStateInformation(data.getData(), int(data.getSize()));
+    check(q->editingBounceTrack() == 0 && q->liveBEnabled(), "B preview project not restored");
+    check(q->loadFactoryPreset(0), "A preset during B preview");
+    check(q->editingBounceTrack() == 0, "A preset closed B preview and layered its audio");
+    const auto saved = bounceProject(*q).getChildWithName("PERFORMANCE");
+    check(int(saved.getProperty("editingLiveRack", -1)) == 1, "B preview moved to A after preset");
 }

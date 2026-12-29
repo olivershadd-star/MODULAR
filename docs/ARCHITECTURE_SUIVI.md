@@ -102,3 +102,13 @@ des observations historiques, pas des mesures reproduites sur cette version.
 Il faudra ces projets avec leurs médias pour valider les mêmes frontières à
 48 kHz / 125 BPM et vérifier les quatre modes de lecture. Les tests synthétiques
 existants restent utiles, mais ne remplacent pas cette reproduction.
+
+
+## Lot 3 — prototype à deux racks (1.17.0)
+
+A et B indépendants, sources et voix séparées, un seul châssis. Gel et reprise
+sélectifs, ligne 16 pas B synchronisée, paramètres hôte ajoutés après l'historique.
+Le protocole de vérification et les limites sont décrits dans
+[VALIDATION_LIVE_3.md](VALIDATION_LIVE_3.md). Le banc CPU/mémoire est fourni dans
+le téléchargement ; les mesures sur la machine du studio restent à faire avant
+une extension du nombre de moteurs. Les lots 4 à 8 restent à réaliser.

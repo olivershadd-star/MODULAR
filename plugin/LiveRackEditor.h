@@ -2,6 +2,7 @@
 #include "RackEditor.h"
 // One editor at a time; changing the view never prepares, resets or clones audio voices.
 class LiveRackEditor final : public juce::AudioProcessorEditor, private juce::Timer {
+    KnobLook theme;
     ModularProcessor& processor;
     std::shared_ptr<ModularProcessor> heldB;
     std::unique_ptr<RackEditor> view;
@@ -14,9 +15,11 @@ class LiveRackEditor final : public juce::AudioProcessorEditor, private juce::Ti
     bool showingB = false;
 public:
     explicit LiveRackEditor(ModularProcessor& p) : AudioProcessorEditor(p), processor(p) {
+        setLookAndFeel(&theme);
         setResizable(true, true);
         setResizeLimits(480, 360, 10000, 10000);
-        for (auto* c : std::array<juce::Component*, 8>{&a, &b, &freeze, &enabled, &bars, &level, &pan, &status})
+        for (auto* c : std::array<juce::Component*, 8>{
+                 &a, &b, &freeze, &enabled, &bars, &level, &pan, &status})
             addAndMakeVisible(*c);
         a.setComponentID("live_select_a");
         b.setComponentID("live_select_b");
@@ -32,6 +35,7 @@ public:
         setSize(initial.x, initial.y);
         startTimerHz(10);
     }
+    ~LiveRackEditor() override { setLookAndFeel(nullptr); }
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff111114)); }
     void resized() override {
         const float scale = std::min(1.f, getWidth() / 1050.f);
@@ -90,6 +94,7 @@ private:
         if (next)
             heldB = processor.liveRackHandle();
         view = std::make_unique<RackEditor>(next ? *heldB : processor);
+        view->setResizable(false, false);
         addAndMakeVisible(*view);
         processor.liveEditorFocus.store(next ? 1 : 0);
         a.setToggleState(!next, juce::dontSendNotification);
@@ -100,7 +105,7 @@ private:
         enabled.setToggleState(processor.liveBEnabled(), juce::dontSendNotification);
         if (showingB && heldB != processor.liveRackHandle())
             select(true);
-        const int voicesB = heldB ? heldB->activeVoiceCount.load() : 0;
+        const int voicesB = processor.liveBVoiceCount();
         status.setText("Voix A : " + juce::String(processor.activeVoiceCount.load())
             + " / B : " + juce::String(voicesB), juce::dontSendNotification);
     }

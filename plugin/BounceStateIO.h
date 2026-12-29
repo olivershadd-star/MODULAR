@@ -149,6 +149,7 @@ juce::String ModularProcessor::resumeBounce(int id) {
     juce::MemoryBlock data;
     copyXmlToBinary(*patch.createXml(), data);
     const int rack = int(saved.getProperty("liveRack", 0));
+    const int oldTrack = bounceEditing.load(), oldRack = editingLiveRack.load();
     if (rack == 1) {
         auto& b = liveRackB();
         if (!b.restoreState(data.getData(), int(data.getSize()), true))
@@ -156,6 +157,8 @@ juce::String ModularProcessor::resumeBounce(int id) {
         b.restoreLine(patch.getChildWithName("SIMPLE_SEQUENCE"));
         const juce::ScopedLock lock(getCallbackLock());
         enableLiveB(true);
+        if (oldTrack >= 0 && oldRack != rack)
+            muteLiveRack(oldRack);
         editingLiveRack.store(1);
         bounceEditing.store(id);
         b.putParameter("synth_mute", 0);
@@ -166,6 +169,8 @@ juce::String ModularProcessor::resumeBounce(int id) {
     editingLiveRack.store(0);
     if (!restoreState(data.getData(), int(data.getSize()), true, id))
         return "Impossible de reprendre cette construction.";
+    if (oldTrack >= 0 && oldRack != rack)
+        muteLiveRack(oldRack);
     restoreBounceSequence(patch);
     return {};
 }

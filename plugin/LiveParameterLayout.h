@@ -2,7 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 namespace modular_live {
 inline bool instrumentParameter(const juce::String& id) {
-    if (id == "synth_mute" || id == "line_choke")
+    if (id == "synth_mute" || id == "line_choke" || id == "loop")
         return true;
     return !id.startsWith("loop") && !id.startsWith("mix_") && !id.startsWith("line_")
            && !id.startsWith("seq_") && !id.startsWith("master_") && !id.startsWith("preview_");

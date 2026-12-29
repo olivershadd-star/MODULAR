@@ -1,4 +1,36 @@
-# Modular 1.16.14 — Mode d'emploi
+# Modular 1.17.0 — Mode d'emploi
+
+## Deux racks Live A/B (1.17.0)
+
+Les boutons **Live A / Live B** en haut choisissent le rack que vous éditez.
+Changer de vue ne change pas le son ni les voix tenues. **B actif** autorise
+le deuxième moteur. Chaque rack a sa source et sa polyphonie : 8 voix autorisées
+sur A et 8 sur B peuvent donc faire travailler jusqu'à 16 voix au total.
+
+Choisissez une source Wave, Oscillateurs ou ZCR dans chaque rack, puis ses modules.
+Le séquenceur 16 pas de B possède ses notes et vélocités ; Play et le tempo sont
+communs. Kinétakt commande toujours A et les pistes audio.
+Activez B avant d'envoyer ses notes : une première activation automatisée depuis
+l'hôte attend la préparation du moteur hors du calcul audio. Avec B actif, un clavier
+sur le canal MIDI 2 joue B ; les autres canaux jouent A. B coupé, A reçoit les
+canaux habituels. Les macros et leurs CC sont séparés de la même façon.
+
+Les deux petits curseurs de la barre règlent le niveau en dB et le panoramique
+**de B**. La tranche Synthé existante règle A ; la console audio et le master
+restent communs. Vérifiez le niveau cumulé lorsque les deux moteurs jouent.
+
+Pour libérer du calcul, choisissez A ou B, la durée en mesures, puis **Figer le
+rack**. Lancez Play s'il est arrêté. À la fin du bounce réussi, ce rack est coupé
+et son audio rejoint une piste libre. L'autre rack continue à jouer. Une annulation
+laisse le moteur actif. Les boutons de reprise de la piste rappellent la construction
+dans son moteur d'origine ; Rebouncer remplace l'audio de cette même piste.
+
+Enregistrez un projet complet pour conserver les deux racks et les pistes audio.
+Un preset instrument chargé depuis A ne remplace pas B, et inversement.
+Les buffers du moteur figé restent en RAM ; son calcul de voix s'arrête.
+Avant d'envisager davantage de moteurs, comparez le CSV CPU/mémoire fourni
+avec le comportement sur votre PC. [Protocole et limites](VALIDATION_LIVE_3.md).
+
 
 ## Rack aval — piste 1 (prototype 1.16.14)
 

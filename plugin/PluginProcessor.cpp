@@ -169,8 +169,13 @@ void ModularProcessor::prepareToPlay(double sr, int) {
     preparedAudio = true;
     if (!liveOwner) {
         liveBBus.prepare(sr, liveBLevel->load(), liveBPan->load());
+        if (liveAlignment)
+            liveAlignment = std::make_unique<anks::LiveAlignment>();
         if (liveBStorage)
             prepareLiveB(sr);
+        else if (liveBEnabled())
+            liveRackB();
+        updateLatency();
     }
     for (int i = 0; i < slotCount; ++i)
         if (moduleType(i) == Module::FxRack)
@@ -706,6 +711,7 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
     freePpq += double(out.getNumSamples()) * bpm / (60 * audioRate);
     engine.beginBlock();
     int cursor = 0;
+    liveBlockSamples = 0;
     kinetaktChokeOffset = -1;
     const auto& params = engine.parameters;
     const bool oneShot = params.useSample && source && !params.toneSource && !params.fm.enabled &&
@@ -797,10 +803,12 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
     midi.clear();
     if (liveBlockReady) {
         b->activeVoiceCount.store(b->engine.activeVoices(), std::memory_order_relaxed);
+        liveVoiceCountB.store(b->engine.activeVoices(), std::memory_order_relaxed);
         b->liveRenderedSamples.fetch_add(b->liveBlockSamples, std::memory_order_relaxed);
         if (b->engine.clipped)
             clipLatch.store(true);
     }
+    liveRenderedSamples.fetch_add(liveBlockSamples, std::memory_order_relaxed);
     activeVoiceCount.store(engine.activeVoices(), std::memory_order_relaxed);
     if (engine.clipped)
         clipLatch.store(true);
@@ -839,42 +847,12 @@ void ModularProcessor::handle(const juce::MidiMessage& m) {
 }
 void ModularProcessor::render(juce::AudioBuffer<float>& out, int start, int end) {
     for (int i = start; i < end; ++i) {
-        if (synthMuted)
-            synthGain = std::max(0., synthGain - 1. / (.005 * audioRate));
-        else {
-            synthGain = std::min(1., synthGain + 1. / (.005 * audioRate));
-            synthSleeping = false;
-        }
-        if (synthMuted && synthGain == 0 && !synthSleeping) {
-            engine.panic();
-            synthSleeping = true;
-        }
-        auto y = synthSleeping ? anks::Stereo{} : engine.nextStereo();
-        y.left *= synthGain;
-        y.right *= synthGain;
-        if (!synthSleeping)
-            liveRenderedSamples.fetch_add(1, std::memory_order_relaxed);
-        auto z = renderLiveB();
-        const auto capture = bounceLiveRack.load() == 1 ? z : y;
-        bounce.push(float(capture.left), float(capture.right), lineParams[0]->load() > .5f);
-        const bool postPreview = bounceEditing.load() == 0;
-        const bool previewB = editingLiveRack.load() == 1;
-        auto loops = loopPlayer.next(lineParams[0]->load() > .5f, postPreview ? 0 : -1, previewB ? z : y);
-        if (postPreview && !previewB)
-            y = {};
-        y = synthBus.next(synthTone.next(y));
-        if (postPreview && !previewB)
-            y = {};
-        if (postPreview && previewB)
-            z = {};
-        z = liveBBus.next(z);
-        y.left += z.left;
-        y.right += z.right;
-        synthStereoPeak.left = std::max(synthStereoPeak.left, std::abs(y.left));
-        synthStereoPeak.right = std::max(synthStereoPeak.right, std::abs(y.right));
-        synthBusPeak = std::max({synthBusPeak, std::abs(y.left), std::abs(y.right)});
-        out.setSample(0, i, float(y.left + loops.left * loopGain));
-        out.setSample(1, i, float(y.right + loops.right * loopGain));
+        auto a = renderLiveA();
+        auto b = renderLiveB();
+        alignLivePaths(a, b);
+        const auto y = mixLivePaths(a, b);
+        out.setSample(0, i, float(y.left));
+        out.setSample(1, i, float(y.right));
     }
 }
 
@@ -995,7 +973,7 @@ juce::String ModularProcessor::loadSampleBytes(juce::MemoryBlock bytes, const ju
     {
         const juce::ScopedLock lock(getCallbackLock());
         const juce::ScopedLock metadataLock(sampleStateLock);
-        bounce.abort(anks::performance::BounceCapture::Interrupted);
+        interruptLiveBounce();
         engine.panic();
         source = std::move(s);
         hasWaveSource.store(source != nullptr);
@@ -1034,7 +1012,7 @@ void ModularProcessor::chooseWaveSource(bool stopOscillator) {
 void ModularProcessor::clearSample() {
     const juce::ScopedLock lock(getCallbackLock());
     const juce::ScopedLock metadataLock(sampleStateLock);
-    bounce.abort(anks::performance::BounceCapture::Interrupted);
+    interruptLiveBounce();
     engine.panic();
     engine.sample = nullptr;
     source.reset();
@@ -1053,6 +1031,7 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
         liveMirror->snapshot(snapshot);
     snapshot.removeChild(snapshot.getChildWithName("LIVE_RACK_B"), nullptr);
     if (!liveOwner) {
+        saveLiveHostValues(snapshot);
         auto b = saveLiveRackB();
         if (b.isValid())
             snapshot.addChild(b, -1, nullptr);
@@ -1140,6 +1119,8 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
     if (replaceLive && !stageLiveRackB(liveTree, stagedLive))
         return false;
     tree.removeChild(liveTree, nullptr);
+    if (stagedLive && !liveAlignment)
+        liveAlignment = std::make_unique<anks::LiveAlignment>();
     modular_control::SuiteModel restoredControls;
     if (!decodeControlSuites(tree.getChildWithName("CONTROL_SUITES"), restoredControls))
         return false;
@@ -1187,7 +1168,10 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
         return false;
     const juce::ScopedLock lock(getCallbackLock());
     const juce::ScopedLock metadataLock(sampleStateLock);
-    bounce.abort(anks::performance::BounceCapture::Interrupted);
+    if (instrumentOnly || liveOwner)
+        interruptLiveBounce();
+    else
+        bounce.abort(anks::performance::BounceCapture::Interrupted);
     engine.panic();
     source = std::move(s);
     hasWaveSource.store(source != nullptr);
@@ -1207,8 +1191,17 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
         liveMirror->restoring.store(false);
     if (replaceLive) {
         liveBPublished.store(nullptr, std::memory_order_release);
-        retiredLive = std::move(liveBStorage);
-        liveBStorage = std::move(stagedLive);
+        retiredLive = std::atomic_exchange(&liveBStorage,
+                                           std::shared_ptr<ModularProcessor>(std::move(stagedLive)));
+        if (retiredLive) {
+            retiredLive->stopTimer();
+            retiredLive->liveMirror->suspended.store(true);
+        }
+        liveVoiceCountB.store(0);
+        if (!liveBStorage && editingLiveRack.load() == 1) {
+            editingLiveRack.store(0);
+            bounceEditing.store(-1);
+        }
         if (liveBStorage) {
             liveBStorage->liveMirror->suspended.store(false);
             liveBStorage->liveMirror->sync();
@@ -1246,11 +1239,15 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
     return true;
 }
 bool ModularProcessor::savePreset(const juce::File& file) {
+    if (liveOwner)
+        return liveOwner->savePreset(file);
     juce::MemoryBlock data;
     getStateInformation(data);
     return file.replaceWithData(data.getData(), data.getSize());
 }
 bool ModularProcessor::loadPreset(const juce::File& file) {
+    if (liveOwner)
+        return liveOwner->loadPreset(file);
     if (file.getSize() > 320 * 1024 * 1024)
         return false;
     juce::MemoryBlock data;
@@ -1916,6 +1913,11 @@ void ModularProcessor::updateLatency() {
         }
     if (state.getRawParameterValue("rack_on")->load() < .5f)
         latency = 0;
+    rackLatency.store(latency);
+    if (!liveOwner && liveBEnabled())
+        if (auto b = std::atomic_load(&liveBStorage))
+            latency = std::max(latency, b->rackLatency.load());
+    liveReportedLatency.store(latency);
     if (latency != getLatencySamples())
         setLatencySamples(latency);
 }

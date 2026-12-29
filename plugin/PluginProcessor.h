@@ -13,6 +13,7 @@
 #include "AudioPostRack.h"
 #include "ControlSuiteModel.h"
 #include "LiveParameterMirror.h"
+#include "LiveAlignment.h"
 class ModularProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
     explicit ModularProcessor(ModularProcessor* liveOwner = nullptr);
@@ -55,11 +56,13 @@ public:
     ModularProcessor& chassis() { return liveOwner ? *liveOwner : *this; }
     ModularProcessor& liveRackB();
     std::shared_ptr<ModularProcessor> liveRackHandle() {
+        const juce::ScopedLock lock(controlSuiteLock);
         liveRackB();
-        return liveBStorage;
+        return std::atomic_load(&liveBStorage);
     }
     void enableLiveB(bool);
     bool liveBEnabled() const;
+    int liveBVoiceCount() const { return liveVoiceCountB.load(); }
     juce::String freezeLiveRack(int rack, int bars);
     std::atomic<uint64_t> liveRenderedSamples{0};
     std::atomic<int> liveEditorFocus{0};
@@ -202,6 +205,8 @@ private:
     bool liveBlockReady = false, liveWasEnabled = false;
     int liveBlockSamples = 0;
     anks::performance::StereoGain liveBBus;
+    std::unique_ptr<anks::LiveAlignment> liveAlignment;
+    std::atomic<int> rackLatency{0}, liveReportedLatency{0}, liveVoiceCountB{0};
     std::atomic<int> bounceLiveRack{0}, editingLiveRack{0};
     int nextBounceRack = 0;
     bool freezeAfterBounce = false;
@@ -213,13 +218,18 @@ private:
     void prepareLiveB(double);
     void beginLiveBlock(const juce::MidiBuffer&, bool, double, double, int);
     int collectLiveEvents(int, int, double, double, bool, int);
+    anks::Stereo renderLiveA();
     anks::Stereo renderLiveB();
+    void alignLivePaths(anks::Stereo&, anks::Stereo&);
+    anks::Stereo mixLivePaths(anks::Stereo, anks::Stereo);
     void handleLiveNote(const anks::kinetakt::Event&);
     juce::ValueTree saveLiveRackB();
+    void saveLiveHostValues(juce::ValueTree&);
     bool stageLiveRackB(const juce::ValueTree&, std::unique_ptr<ModularProcessor>&);
     juce::String startLiveBounce(int, int, int, bool);
     void muteLiveRack(int);
     void updateLiveParameters();
+    void interruptLiveBounce();
     modular_control::SuiteModel controlSuites;
     juce::CriticalSection controlSuiteLock;
     void refreshControlInstances();

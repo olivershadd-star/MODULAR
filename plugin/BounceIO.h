@@ -5,7 +5,8 @@ juce::String ModularProcessor::startBounce(int bars, int destination) {
     if (liveOwner)
         return liveOwner->startLiveBounce(1, bars, destination, false);
     serviceBounce();
-    auto* capturedRack = nextBounceRack == 1 ? liveBPublished.load() : this;
+    const auto heldRack = nextBounceRack == 1 ? std::atomic_load(&liveBStorage) : nullptr;
+    auto* capturedRack = nextBounceRack == 1 ? heldRack.get() : this;
     if (!capturedRack)
         return "Rack Live indisponible.";
     if (destination < -1 || destination >= audioTrackCount)
@@ -45,6 +46,8 @@ juce::String ModularProcessor::startBounce(int bars, int destination) {
     const juce::ScopedLock files(loopFileLock);
     if (bounceBusy())
         return "Un bounce est deja en cours.";
+    if (nextBounceRack == 1 && capturedRack != liveBPublished.load())
+        return "Rack B modifie : relancer le bounce.";
     if (rate != audioRate || tempo != lineParams[1]->load() || capturedRack->synthMute->load() > .5f)
         return "Reglages modifies : relancer le bounce.";
     int target = -1;
@@ -70,10 +73,16 @@ juce::String ModularProcessor::startBounce(int bars, int destination) {
     return {};
 }
 void ModularProcessor::cancelBounce() {
+    if (liveOwner) {
+        liveOwner->cancelBounce();
+        return;
+    }
     const juce::ScopedLock lock(getCallbackLock());
     bounce.abort();
 }
 juce::String ModularProcessor::bounceMessage() const {
+    if (liveOwner)
+        return liveOwner->bounceMessage();
     using B = anks::performance::BounceCapture;
     auto phase = bounce.state();
     const int slot = bounceReserved.load() + 1;
