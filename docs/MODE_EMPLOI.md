@@ -1,4 +1,29 @@
-# Modular 1.16.11 — Mode d'emploi
+# Modular 1.16.12 — Mode d'emploi
+
+## Contrôle Suite du Granulaire (1.16.12)
+
+Placer un module **Contrôle 1** ou **Contrôle 2** après un Granulaire. Son bouton
+**Écran / Suite**, ou **...**, ouvre le choix du mode. Choisir **Suite du module
+précédent**, ou **Relier : Granulaire #1** pour une cible précise. Le prototype
+complète uniquement le Granulaire ; les autres familles suivront après validation.
+
+En Live / Nuage / Sync, la Suite affiche Douceur, Vitesse parcours et Fenêtre,
+qui commandent directement les paramètres du granulaire. Ses huit réglages de
+première ligne restent sur le module principal. Aucune valeur ni moteur audio
+n'est dupliqué. Le mode Classique ne présente pas les réglages modernes inactifs ;
+ils reviennent lorsqu'on réactive Live, Nuage ou Sync.
+
+La ligne affiche la cible et la page Suite. Déplacer les modules conserve la cible.
+La supprimer ou remplacer son type laisse la Suite vide : **Relier** dans le menu
+permet de choisir la nouvelle cible. Les liaisons suivent les projets, presets
+instrument, recettes de chaîne et états de bounce. Copier une Suite par recette
+module dans le même rack propose la page complémentaire suivante. Une copie isolée
+dans un autre rack reste à relier si son instance cible n'existe pas.
+
+Une deuxième Suite prend les réglages complémentaires suivants, sans répétition.
+Le granulaire actuel n'a que trois réglages complémentaires : la seconde page est
+donc vide. Revenir à **Suivre l'écran (historique)** retrouve le fonctionnement
+Contrôle 1 / 2 habituel. Aucun nouveau paramètre VST n'est ajouté.
 
 ## Console, sequenceur et edition des boucles (1.16.11)
 

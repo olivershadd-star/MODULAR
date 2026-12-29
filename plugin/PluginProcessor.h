@@ -10,6 +10,7 @@
 #include "MixerCore.h"
 #include "MixerTone.h"
 #include "MasterSchema.h"
+#include "ControlSuiteModel.h"
 class ModularProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
     ModularProcessor();
@@ -74,6 +75,16 @@ public:
     void setModuleType(int identity, int type);
     void setRackOrder(int order);
     void swapRackSlots(int, int);
+    // Lot 1A: message-thread metadata; Suite targets an instance, never a visual position.
+    bool linkControlSuite(int control, int target = -1);
+    void clearControlSuite(int control);
+    bool controlSuiteActive(int control);
+    int controlSuiteTarget(int control);
+    int controlSuitePage(int control);
+    void setControlSuitePage(int control, int page);
+    juce::String controlSuiteSignature(int control);
+    std::vector<std::pair<juce::String, juce::String>> controlSuiteFields(int control);
+    std::vector<std::pair<juce::String, juce::String>> granularSurfaceFields(int identity) const;
     void convertLegacy();
     // 1.15.0 : DERIVE d'un emplacement -> page Vie du chassis.
     void convertDrift();
@@ -159,6 +170,12 @@ public:
     void editBodyParameter(size_t, float);
 
 private:
+    modular_control::SuiteModel controlSuites;
+    juce::CriticalSection controlSuiteLock;
+    void refreshControlInstances();
+    juce::ValueTree saveControlSuites();
+    static bool decodeControlSuites(const juce::ValueTree&, modular_control::SuiteModel&);
+    void restoreControlRecipe(const juce::ValueTree&, bool module, int identity);
     lab::Engine kinetakt;
     anks::kinetakt::Exchange kinetaktExchange;
     anks::kinetakt::Player kinetaktPlayer;

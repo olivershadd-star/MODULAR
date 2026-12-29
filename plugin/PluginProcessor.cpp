@@ -974,7 +974,10 @@ juce::String ModularProcessor::sampleLabel() {
     return sourceName;
 }
 void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
+    const juce::ScopedLock controlLock(controlSuiteLock);
     auto snapshot = state.copyState();
+    snapshot.removeChild(snapshot.getChildWithName("CONTROL_SUITES"), nullptr);
+    snapshot.addChild(saveControlSuites(), -1, nullptr);
     for (int i = 0; i < 8; ++i)
         if ((midiVersion[size_t(i)].load() != midiApplied[size_t(i)].load()))
             snapshot.getChildWithProperty("id", "macro" + juce::String(i + 1))
@@ -1037,6 +1040,7 @@ static float legacyChassis(const juce::ValueTree& tree, const juce::String& id) 
     return 0;
 }
 bool ModularProcessor::restoreState(const void* data, int size, bool instrumentOnly) {
+    const juce::ScopedLock controlLock(controlSuiteLock);
     // Limit allocations from corrupt host state before parsing.
     if (size <= 0 || size > 320 * 1024 * 1024)
         return false;
@@ -1044,6 +1048,9 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
     if (!xml || !xml->hasTagName("ANKS3"))
         return false;
     auto tree = juce::ValueTree::fromXml(*xml);
+    modular_control::SuiteModel restoredControls;
+    if (!decodeControlSuites(tree.getChildWithName("CONTROL_SUITES"), restoredControls))
+        return false;
     juce::MemoryBlock bytes;
     std::unique_ptr<anks::Sample> s;
     const auto encoded = tree.getProperty("audioBase64").toString();
@@ -1102,6 +1109,8 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
     const auto savedChain = tree.getProperty("rackChain").toString();
     tree.removeProperty("rackChain", nullptr);
     state.replaceState(tree);
+    controlSuites = std::move(restoredControls);
+    refreshControlInstances();
     restoreChain(savedChain);
     convertDrift();
     if (!instrumentOnly) {
@@ -1455,12 +1464,17 @@ bool ModularProcessor::chainParameter(const juce::String& id) {
     return id == "rack_order8" || id == "rack_order" || id == "input" || id == "output";
 }
 bool ModularProcessor::saveRecipe(const juce::File& file, bool module, int identity) {
+    const juce::ScopedLock controlLock(controlSuiteLock);
     if (identity < 0 || identity >= slotCount)
         return false;
     auto tree = state.copyState();
     juce::XmlElement xml("ANKS_RECIPE");
     xml.setAttribute("schema", 13);
     xml.setAttribute("kind", module ? "module" : "chain");
+    auto controls = saveControlSuites();
+    if (module)
+        controls.setProperty("moduleSlot", identity, nullptr);
+    xml.addChildElement(controls.createXml().release());
     if (!module) {
         juce::StringArray ids;
         for (int id : rackChain())
@@ -1480,6 +1494,7 @@ bool ModularProcessor::saveRecipe(const juce::File& file, bool module, int ident
     return file.replaceWithText(xml.toString());
 }
 bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int identity) {
+    const juce::ScopedLock controlLock(controlSuiteLock);
     if (identity < 0 || identity >= slotCount || file.getSize() > 1024 * 1024)
         return false;
     auto xml = juce::XmlDocument::parse(file);
@@ -1488,9 +1503,16 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
         xml->getStringAttribute("kind") != (module ? "module" : "chain"))
         return false;
     std::vector<std::pair<juce::RangedAudioParameter*, float>> pending;
+    const auto* controlXml = xml->getChildByName("CONTROL_SUITES");
+    const auto controlTree = controlXml ? juce::ValueTree::fromXml(*controlXml) : juce::ValueTree{};
+    modular_control::SuiteModel validatedControls;
+    if (!decodeControlSuites(controlTree, validatedControls))
+        return false;
     juce::StringArray seen;
     auto prefix = "m" + juce::String(identity + 1) + "_";
     for (auto* e : xml->getChildIterator()) {
+        if (e == controlXml)
+            continue;
         auto key = e->getStringAttribute("id");
         if (seen.contains(key))
             return false;
@@ -1643,6 +1665,7 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
     if (!module)
         restoreChain(xml->getStringAttribute("chain"));
     convertDrift();
+    restoreControlRecipe(controlTree, module, identity);
     {
         const juce::SpinLock::ScopedLockType guard(performanceLock);
         for (auto& m : macros)
@@ -1675,10 +1698,12 @@ int ModularProcessor::moduleType(int identity) const {
     return kind >= Module::Fm ? kind : int(rackTypes[size_t(identity)]->load());
 }
 void ModularProcessor::setModuleType(int identity, int type) {
+    const juce::ScopedLock controlLock(controlSuiteLock);
     if (identity < 0 || identity >= slotCount || type < 0 || type > Module::Last)
         return;
     const bool newKick = type == Module::Kick && moduleType(identity) != Module::Kick;
     if (moduleType(identity) != type) {
+        controlSuites.update(identity, type, juce::Uuid().toString().toStdString());
         const juce::SpinLock::ScopedLockType guard(performanceLock);
         for (auto& m : macros)
             if (m.module == identity)
@@ -1873,3 +1898,4 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
 
 #include "FactoryIO.h"
 #include "BounceStateIO.h"
+#include "ControlSuiteIO.h"

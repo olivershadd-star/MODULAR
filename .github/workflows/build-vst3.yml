@@ -136,6 +136,8 @@ jobs:
           make_latest: "true"
           files: Livraison/*.zip
           body: |
+            **Nouveau 1.16.12 :** premier prototype Controle Suite du Granulaire : reglages complementaires lies aux parametres originaux, cible conservee au deplacement, sauvegarde projet/instrument/recettes/bounce ; modes ecran historiques conserves.
+
             **Nouveau 1.16.11 :** console avec gain d’entree, EQ trois bandes, faders et vumetres stereo gradues ; sequenceur aux couleurs Modular ; acces Editer aux boucles, region debut/fin a la souris et modes Continue/Redeclenchement/Tenue. Anciens projets neutres.
 
             **Nouveau 1.16.10 :** bounces reeditables : Reprendre la construction, retoucher puis Rebouncer sur la meme piste ; etats et sources embarques, autres pistes et mixage conserves, ancien audio protege en cas d’annulation.

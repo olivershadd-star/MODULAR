@@ -60,6 +60,7 @@ juce::ValueTree ModularProcessor::saveBounceConstruction(int bars) {
     for (int i = patch.getNumChildren() - 1; i >= 0; --i)
         if (!patch.getChild(i).hasType("PARAM"))
             patch.removeChild(i, nullptr);
+    patch.addChild(saveControlSuites(), -1, nullptr);
     for (int i = 0; i < 8; ++i)
         if (midiVersion[size_t(i)].load() != midiApplied[size_t(i)].load())
             patch.getChildWithProperty("id", "macro" + juce::String(i + 1))

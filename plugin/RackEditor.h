@@ -520,6 +520,10 @@ public:
         details.setButtonText("...");
         details.setTooltip("Tous les parametres du module");
         details.onClick = [this] {
+            if (anks::isControl(lastType)) {
+                showControlSuiteMenu();
+                return;
+            }
             auto* editor = findParentComponentOfClass<juce::AudioProcessorEditor>();
             auto anchor =
                 editor ? editor->getLocalArea(&details, details.getLocalBounds()) : details.getScreenBounds();
@@ -631,11 +635,21 @@ public:
         browse.setBounds(slotKnobX(0), 78, slotKnobWidth, slotKnobHeight - 14);
         openButton.setBounds(194, 38, 130, 22);
         upButton.setBounds(330, 38, 90, 22);
+        controlMode.setBounds(12, 38, 100, 22);
+        if (processor.controlSuiteActive(identity))
+            role.setBounds(122, 38, getWidth() - 134, 22);
     }
     // 1.14.0 : ecrans suivis par les modules Controle 1 et 2.
     std::array<modular_screens::ScreenDisplay*, 2> screens{};
     void followScreen() {
         if (!anks::isControl(lastType))
+            return;
+        const auto signature = processor.controlSuiteSignature(identity);
+        if (signature != suiteSignature) {
+            rebuild();
+            return;
+        }
+        if (signature.isNotEmpty())
             return;
         auto* screen = controlScreen();
         if (screen && screen->revision() != screenRevision)
@@ -674,6 +688,8 @@ private:
     int screenRevision = -1;
     juce::Slider browse;
     juce::TextButton openButton, upButton;
+    juce::TextButton controlMode;
+    juce::String suiteSignature;
     juce::String prefix() const { return "m" + juce::String(identity + 1) + "_"; }
     // Rang de ce module parmi les modules Controle du meme ecran, dans l'ordre de la chaine (0 = premier).
     int controlRank() const {
@@ -694,6 +710,22 @@ private:
     // CONTROLE 1 / 2 : les potards prennent les reglages de la page affichee sur leur ecran (interrupteurs
     // exclus). Sur une liste (bibliotheque) : Parcourir, Volume de pre-ecoute, Ouvrir / Charger, Remonter.
     bool rebuildControlControls(std::vector<std::pair<juce::String, juce::String>>& fields) {
+        suiteSignature = processor.controlSuiteSignature(identity);
+        controlMode.setVisible(true);
+        controlMode.setButtonText(suiteSignature.isNotEmpty() ? "Suite / Relier" : "Ecran / Suite");
+        if (suiteSignature.isNotEmpty()) {
+            browse.setVisible(false);
+            openButton.setVisible(false);
+            upButton.setVisible(false);
+            fields = processor.controlSuiteFields(identity);
+            const int target = processor.controlSuiteTarget(identity);
+            role.setVisible(true);
+            role.setText(target < 0 ? "Cible absente : Relier dans ..."
+                                   : "Synthe / Granulaire #" + juce::String(target + 1) + " / Suite "
+                                         + juce::String(processor.controlSuitePage(identity) + 1),
+                         juce::dontSendNotification);
+            return true;
+        }
         auto* screen = controlScreen();
         if (!screen)
             return false;
@@ -726,6 +758,9 @@ private:
         return true;
     }
     void setupControlButtons() {
+        addChildComponent(controlMode);
+        controlMode.setComponentID("control_suite_mode");
+        controlMode.onClick = [this] { showControlSuiteMenu(); };
         addChildComponent(browse);
         addChildComponent(openButton);
         addChildComponent(upButton);
@@ -749,6 +784,37 @@ private:
                 screen->ok();
             }
         };
+    }
+    void showControlSuiteMenu() {
+        juce::PopupMenu menu;
+        menu.addItem(1, "Suivre l'ecran (historique)", true,
+                     !processor.controlSuiteActive(identity));
+        menu.addItem(2, "Suite du module precedent (Granulaire)");
+        menu.addSeparator();
+        for (int id : processor.rackChain())
+            if (processor.moduleType(id) == Module::Granular)
+                menu.addItem(100 + id, "Relier : Granulaire #" + juce::String(id + 1));
+        if (processor.controlSuiteActive(identity)) {
+            menu.addSeparator();
+            for (int page = 0; page < 2; ++page)
+                menu.addItem(200 + page, "Suite " + juce::String(page + 1), true,
+                             processor.controlSuitePage(identity) == page);
+        }
+        auto safe = juce::Component::SafePointer<RackSlot>(this);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&controlMode),
+                          [safe, control = identity](int choice) {
+            if (!safe || choice == 0)
+                return;
+            if (choice == 1)
+                safe->processor.clearControlSuite(control);
+            else if (choice == 2)
+                safe->processor.linkControlSuite(control);
+            else if (choice >= 200)
+                safe->processor.setControlSuitePage(control, choice - 200);
+            else if (choice >= 100)
+                safe->processor.linkControlSuite(control, choice - 100);
+            safe->rebuild();
+        });
     }
     void rebuild() {
         if (identity < 0 || rebinding)
@@ -874,7 +940,9 @@ private:
             rebuildKickControls(fields);
         }
         const bool control = anks::isControl(t) && rebuildControlControls(fields);
+        controlMode.setVisible(anks::isControl(t));
         if (!control) {
+            suiteSignature.clear();
             browse.setVisible(false);
             openButton.setVisible(false);
             upButton.setVisible(false);
@@ -1012,13 +1080,7 @@ private:
             std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "grain_freeze", one);
         twoAttachment =
             std::make_unique<State::ButtonAttachment>(processor.state, prefix() + "grain_reverse", two);
-        fields = {{"grain_size", "Grain s"},
-                  {"density", "Densite"},
-                  {"position", "Recul s"},
-                  {"scatter", "Dispersion"},
-                  {"pitch", "Hauteur"},
-                  {lastGrainMode > 0 ? "grain_width" : "grain_softness",
-                   lastGrainMode > 0 ? "Largeur" : "Douceur"}};
+        fields = processor.granularSurfaceFields(identity);
     }
 
     void rebuildSpectralFreezeControls(std::vector<std::pair<juce::String, juce::String>>& fields) {

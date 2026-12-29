@@ -1858,6 +1858,7 @@ void checkOscillatorTypes() {
 #include "test_zcr_plugin.h"
 #include "test_kinetakt_plugin.h"
 #include "test_bounce_edit_plugin.h"
+#include "test_control_suite_plugin.h"
 #include "test_console_plugin.h"
 #include "test_drawing_plugin.h"
 int runTests() {
@@ -2346,6 +2347,12 @@ int runTests() {
             q->setModuleType(0, Module::Control1);
             q->setModuleType(1, Module::Control2);
         }
+        if (std::getenv("ANKS_UI_SUITE")) {
+            q->setModuleType(0, Module::Granular);
+            q->setModuleType(1, Module::Control1);
+            set(*q, "m1_grain_mode", 1);
+            check(q->linkControlSuite(1), "Suite preview binding");
+        }
         // 1.16.0 : apercu des oscillateurs a types (A Analogique, B Table d'onde).
         if (std::getenv("ANKS_UI_OSC")) {
             set(*q, "source_mode", 1);
@@ -2663,6 +2670,7 @@ int runTests() {
     checkBounce();
     checkEditableBounces();
     checkConsoleParameters();
+    checkControlSuites();
     checkLegacyConsoleDefaults();
     checkSamplerPlaybackModes();
     checkNewCatalog(*p, *q);

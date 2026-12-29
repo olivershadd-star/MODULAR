@@ -1,4 +1,11 @@
-# ANKS LABS / MODULAR 1.16.11
+# ANKS LABS / MODULAR 1.16.12
+
+Nouveau 1.16.12 : **Contrôle Suite — premier prototype Granulaire**. Dans un module
+Contrôle 1 ou 2, **Écran / Suite** permet de compléter un granulaire avec ses réglages
+avancés existants (douceur, parcours, fenêtre). La liaison reste sur la même instance
+quand on déplace le rack. Après suppression de la cible, il faut la relier explicitement.
+Les modes écran historiques et les paramètres audio restent inchangés. Voir le
+[suivi du plan](docs/ARCHITECTURE_SUIVI.md) pour les étapes suivantes.
 
 Nouveau 1.16.11 : **console et jeu des boucles**. La console propose gain d'entree,
 EQ grave/medium/aigu, faders et vumetres stereo gradues avec cretes et CLIP. Le
