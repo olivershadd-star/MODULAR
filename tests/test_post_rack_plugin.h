@@ -34,6 +34,24 @@ void postBounceFixture(ModularProcessor& p) {
     runEditableBounce(p);
     check(p.hasBounceState(0), "post bounce construction missing");
 }
+void checkPostRebounce(ModularProcessor& p, const juce::ValueTree& old) {
+    check(p.rebounce(0).isEmpty(), "post rebounce arm");
+    p.cancelBounce();
+    p.serviceBounce();
+    check(bounceLane(p, 0).isEquivalentTo(old), "failed rebounce destroyed prior generation");
+    check(p.rebounce(0).isEmpty(), "post rebounce retry");
+    runEditableBounce(p);
+    check(get(p, "loop1_post_enabled") == 1 && get(p, "loop1_post_cutoff") == 4000
+              && std::abs(get(p, "loop1_post_fx_mix") - .35f) < .001,
+          "rebounce lost downstream rack");
+    const auto construction = bounceLane(p, 0).getChildWithName("BOUNCE_STATE").getChildWithName("ANKS3");
+    check(!construction.getChildWithProperty("id", "loop1_post_enabled").isValid(),
+          "downstream rack was embedded in source construction");
+    p.mixerPeaks[0].store(0);
+    samplerConsoleEnergy(p, 100);
+    check(p.editingBounceTrack() == -1 && get(p, "synth_mute") == 1
+              && p.mixerPeaks[0].load() == 0, "rebounce layered the live source with its audio");
+}
 void checkPostRackBounce() {
     auto p = std::make_unique<ModularProcessor>();
     postBounceFixture(*p);
@@ -44,11 +62,13 @@ void checkPostRackBounce() {
     check(p->resumeBounce(0).isEmpty(), "cannot preview source through post rack");
     check(get(*p, "loop1_post_enabled") == 1 && get(*p, "loop1_post_cutoff") == 4000,
           "source recall overwrote downstream controls");
+    // The bounce fixture deliberately stops transport when capture completes.
+    set(*p, "line_play", 1);
     p->mixerPeaks[0].store(0);
     p->mixerPeaks[1].store(0);
     samplerConsoleEnergy(*p, 400);
-    check(p->mixerPeaks[0].load() == 0 && p->mixerPeaks[1].load() > .001,
-          "source preview leaked to synth bus or did not enter its audio-track rack");
+    check(p->mixerPeaks[0].load() == 0, "source preview leaked to synth bus");
+    check(p->mixerPeaks[1].load() > .001, "playing source did not enter its audio-track rack");
     const auto old = bounceLane(*p, 0).createCopy();
     p->finishBounceEdit();
     p->mixerPeaks[0].store(0);
@@ -56,22 +76,7 @@ void checkPostRackBounce() {
     check(p->editingBounceTrack() == -1 && p->mixerPeaks[0].load() == 0
               && bounceLane(*p, 0).isEquivalentTo(old), "return Audio leaked source or changed its file");
     check(p->resumeBounce(0).isEmpty(), "cannot reopen post source after return Audio");
-    check(p->rebounce(0).isEmpty(), "post rebounce arm");
-    p->cancelBounce();
-    p->serviceBounce();
-    check(bounceLane(*p, 0).isEquivalentTo(old), "failed rebounce destroyed prior generation");
-    check(p->rebounce(0).isEmpty(), "post rebounce retry");
-    runEditableBounce(*p);
-    check(get(*p, "loop1_post_enabled") == 1 && get(*p, "loop1_post_cutoff") == 4000
-              && std::abs(get(*p, "loop1_post_fx_mix") - .35f) < .001,
-          "rebounce lost downstream rack");
-    const auto construction = bounceLane(*p, 0).getChildWithName("BOUNCE_STATE").getChildWithName("ANKS3");
-    check(!construction.getChildWithProperty("id", "loop1_post_enabled").isValid(),
-          "downstream rack was embedded in source construction");
-    p->mixerPeaks[0].store(0);
-    samplerConsoleEnergy(*p, 100);
-    check(p->editingBounceTrack() == -1 && get(*p, "synth_mute") == 1
-              && p->mixerPeaks[0].load() == 0, "rebounce layered the live source with its audio");
+    checkPostRebounce(*p, old);
 }
 void checkPostRackState() {
     auto p = std::make_unique<ModularProcessor>();
