@@ -241,12 +241,10 @@ anks::Stereo ModularProcessor::mixLivePaths(anks::Stereo a, anks::Stereo b) {
     if (postPreview && previewB)
         b = {};
     b = liveBBus.next(b);
-    a.left += b.left;
-    a.right += b.right;
     synthStereoPeak.left = std::max(synthStereoPeak.left, std::abs(a.left));
     synthStereoPeak.right = std::max(synthStereoPeak.right, std::abs(a.right));
     synthBusPeak = std::max({synthBusPeak, std::abs(a.left), std::abs(a.right)});
-    return {a.left + loops.left * loopGain, a.right + loops.right * loopGain};
+    return {a.left + b.left + loops.left * loopGain, a.right + b.right + loops.right * loopGain};
 }
 
 void ModularProcessor::saveLiveHostValues(juce::ValueTree& snapshot) {
