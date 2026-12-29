@@ -58,7 +58,8 @@ juce::ValueTree ModularProcessor::saveBounceSequence() {
 juce::ValueTree ModularProcessor::saveBounceConstruction(int bars) {
     auto patch = state.copyState();
     for (int i = patch.getNumChildren() - 1; i >= 0; --i)
-        if (!patch.getChild(i).hasType("PARAM"))
+        if (!patch.getChild(i).hasType("PARAM")
+            || patch.getChild(i).getProperty("id").toString().startsWith(anks::post::prefix))
             patch.removeChild(i, nullptr);
     patch.addChild(saveControlSuites(), -1, nullptr);
     for (int i = 0; i < 8; ++i)
@@ -143,11 +144,9 @@ juce::String ModularProcessor::resumeBounce(int id) {
         return "Sequence du bounce invalide.";
     juce::MemoryBlock data;
     copyXmlToBinary(*patch.createXml(), data);
-    if (!restoreState(data.getData(), int(data.getSize()), true))
+    if (!restoreState(data.getData(), int(data.getSize()), true, id))
         return "Impossible de reprendre cette construction.";
     restoreBounceSequence(patch);
-    bounceEditing.store(id);
-    putParameter("synth_mute", 0);
     return {};
 }
 juce::String ModularProcessor::rebounce(int id) {
@@ -161,14 +160,18 @@ juce::String ModularProcessor::rebounce(int id) {
     return startBounce(bars, id);
 }
 void ModularProcessor::finishBounceEdit() {
+    const juce::ScopedLock lock(getCallbackLock());
     if (bounceBusy())
         cancelBounce();
+    closePostRackPreview();
     bounceEditing.store(-1);
     clearBounceSequence();
     putParameter("synth_mute", 1);
 }
 void ModularProcessor::completeBounceEdit(int target) {
+    const juce::ScopedLock lock(getCallbackLock());
     if (bounceEditing.load() == target) {
+        closePostRackPreview();
         bounceEditing.store(-1);
         clearBounceSequence();
         putParameter("synth_mute", 1);

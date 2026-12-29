@@ -211,6 +211,8 @@ juce::String ModularProcessor::loadLoopBytes(int id, juce::MemoryBlock bytes, co
     if (bounceEditing.load() == id)
         finishBounceEdit();
     loopFiles[size_t(id)] = {std::move(s), std::move(bytes), name, beats};
+    if (id == 0)
+        audioPostRack.reset();
     kinetaktWaveformSources[size_t(id)] = nullptr;
     return {};
 }
@@ -224,6 +226,8 @@ void ModularProcessor::removeLoop(int id) {
     if (bounceEditing.load() == id)
         finishBounceEdit();
     loopFiles[size_t(id)] = {};
+    if (id == 0)
+        audioPostRack.reset();
     loopPlayer.set(id, nullptr, false, false);
 }
 juce::String ModularProcessor::loopLabel(int id) const {

@@ -201,7 +201,7 @@ struct Loop : SequenceVoice {
     // 1.16.2 : volume de la piste (gain, 1 = 0 dB).
     double level = 1, pan = 0, panNow = 0, peak = 0;
     double cycle = 0;
-    double gain = 0, beats = 0, offset = 0;
+    double gain = 0, insertGain = 0, beats = 0, offset = 0;
     ChannelTone tone;
     SequenceVoice outgoing;
     Stereo stereoPeak{}, lastSequence{}, lastPrimary{}, lastOutgoing{}, transitionResidual{};
@@ -212,7 +212,11 @@ struct Loop : SequenceVoice {
 
 };
 class Loops {
+    using Insert = Stereo (*)(void*, Stereo);
     std::array<Loop, loopLanes> lanes{};
+    int insertLane = -1;
+    void* insertContext = nullptr;
+    Insert insertProcess = nullptr;
     std::vector<double> window;
     double rate = 48000, beat = 0, bpm = 120, pendingBeat = 0, fade = .002;
     bool running = false, previousPlay = false, hasSamples = false, pending = false;
@@ -262,6 +266,11 @@ class Loops {
     }
 
 public:
+    void setInsert(int lane, void* context, Insert process) {
+        insertLane = lane;
+        insertContext = context;
+        insertProcess = process;
+    }
     void prepare(double sr) {
         rate = sr;
         fade = 1 - std::exp(-1 / (sr * .01));
@@ -280,6 +289,7 @@ public:
         running = previousPlay = pending = false;
         for (auto& l : lanes) {
             l.gain = 0;
+            l.insertGain = 0;
             l.panNow = l.pan;
             l.peak = 0;
             l.wasAudible = false;
@@ -319,6 +329,7 @@ public:
         double count = beats > 0 ? beats : s ? double(s->mono.size()) / s->rate * 2 : 4;
         if (l.sample != s || l.beats != count || l.offset != offset) {
             l.gain = 0;
+            l.insertGain = 0;
             l.wasAudible = false;
             clearTransition(l);
         }
@@ -454,7 +465,8 @@ public:
         const double x = (s.mono[i] + (s.mono[j] - s.mono[i]) * f) * edge;
         return {x, x};
     }
-    Stereo next(bool play) {
+    Stereo next(bool play, int overrideLane = -1, Stereo overrideInput = {}) {
+        const bool overrideValid = overrideLane >= 0 && overrideLane < loopLanes;
         if (play && !previousPlay) {
             beat = pending ? pendingBeat : 0;
             running = true;
@@ -469,7 +481,7 @@ public:
             pending = false;
         }
         previousPlay = play;
-        if (!hasSamples) {
+        if (!hasSamples && !overrideValid) {
             if (play)
                 beat += bpm / (60 * rate);
             else {
@@ -481,32 +493,50 @@ public:
         bool auditioning = false;
         for (const auto& l : lanes)
             auditioning |= l.audition && (l.triggered || l.transitionRemaining > 0);
-        if (!play && !running && !auditioning)
+        if (!play && !running && !auditioning && !overrideValid)
             return {};
-        running |= auditioning;
+        running |= auditioning || overrideValid;
         bool any = false;
         for (auto& l : lanes)
             any |= l.solo && l.sample;
         Stereo out;
-        for (auto& l : lanes) {
+        for (int lane = 0; lane < loopLanes; ++lane) {
+            auto& l = lanes[size_t(lane)];
+            const bool overridden = overrideValid && lane == overrideLane;
+            const bool inserted = lane == insertLane && insertProcess != nullptr;
             waitForCycle(l);
-            bool audible = (play || (l.audition && (l.triggered || l.transitionRemaining > 0)))
-                           && l.live && l.sample && !l.mute && (!any || l.solo)
-                           && (!l.sequenced || l.triggered || l.transitionRemaining > 0);
+            const bool sourceAudible = !l.sequenced || l.triggered || l.transitionRemaining > 0;
+            const bool trackAudible = (play || overridden
+                                       || (l.audition && (l.triggered || l.transitionRemaining > 0)))
+                                      && (l.live || overridden) && (l.sample || overridden)
+                                      && !l.mute && (!any || l.solo || overridden);
+            const bool audible = trackAudible && (sourceAudible || overridden);
             if (audible && !l.wasAudible && l.gain < 1e-5)
                 l.sync.reset();
             l.wasAudible = audible;
             l.gain += fade * ((audible ? l.level : 0.) - l.gain);
-            if (l.sample && l.gain > 1e-8) {
-                auto y = l.sequenced ? sequenceSample(l) : synchronizedSample(l, beat - l.offset);
-                if (!l.sequenced) {
+            l.insertGain = inserted ? l.insertGain + fade * ((trackAudible ? l.level : 0.) - l.insertGain)
+                                    : l.gain;
+            const double gain = inserted ? l.insertGain : l.gain;
+            if ((l.sample || overridden) && gain > 1e-8) {
+                auto y = overridden ? overrideInput
+                         : !sourceAudible && inserted ? Stereo{}
+                         : l.sequenced ? sequenceSample(l) : synchronizedSample(l, beat - l.offset);
+                if (!l.sequenced && !overridden) {
                     y.left *= l.sequenceGain;
                     y.right *= l.sequenceGain;
                 }
+                if (inserted) {
+                    // Keep the existing source gate while letting downstream tails reach the console.
+                    const double sourceGain = l.gain / gain;
+                    y.left *= sourceGain;
+                    y.right *= sourceGain;
+                    y = insertProcess(insertContext, y);
+                }
                 y = l.tone.next(y);
                 l.panNow += fade * (std::clamp(l.pan + l.sequencePan, -1., 1.) - l.panNow);
-                const double left = y.left * l.gain * (l.panNow > 0 ? 1 - l.panNow : 1);
-                const double right = y.right * l.gain * (l.panNow < 0 ? 1 + l.panNow : 1);
+                const double left = y.left * gain * (l.panNow > 0 ? 1 - l.panNow : 1);
+                const double right = y.right * gain * (l.panNow < 0 ? 1 + l.panNow : 1);
                 l.peak = std::max({l.peak, std::abs(left), std::abs(right)});
                 l.stereoPeak.left = std::max(l.stereoPeak.left, std::abs(left));
                 l.stereoPeak.right = std::max(l.stereoPeak.right, std::abs(right));
@@ -519,6 +549,8 @@ public:
             bool silent = true;
             for (auto& l : lanes)
                 silent &= l.gain < 1e-7;
+            if (insertProcess && insertLane >= 0 && insertLane < loopLanes)
+                silent &= lanes[size_t(insertLane)].insertGain < 1e-7;
             if (silent) {
                 running = false;
                 beat = 0;

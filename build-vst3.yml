@@ -136,6 +136,8 @@ jobs:
           make_latest: "true"
           files: Livraison/*.zip
           body: |
+            **Nouveau 1.16.14 :** prototype de rack aval sur la piste audio 1 : Filtre/Saturation et FX Rack A/B, ordre inversable, WAV et bounce sur le meme insert ; reprise source sans double lecture, rebounce avant effets aval, sauvegarde et anciens projets conserves.
+
             **Nouveau 1.16.13 :** raccords sampler par deux lectures vivantes, region/hauteur/enveloppe sortantes conservees, retriggers denses bornes, aucune allocation audio et preparation WSOLA limitee a la duree utile. Mode Auto historique conserve ; tests de continuite stereo et memoire.
 
             **Nouveau 1.16.12 :** premier prototype Controle Suite du Granulaire : reglages complementaires lies aux parametres originaux, cible conservee au deplacement, sauvegarde projet/instrument/recettes/bounce ; modes ecran historiques conserves.

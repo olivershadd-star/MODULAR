@@ -10,6 +10,7 @@
 #include "MixerCore.h"
 #include "MixerTone.h"
 #include "MasterSchema.h"
+#include "AudioPostRack.h"
 #include "ControlSuiteModel.h"
 class ModularProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
@@ -51,6 +52,8 @@ public:
     static constexpr int audioTrackCount = anks::kinetakt::audioTracks;
     lab::Engine& sequenceEditor() { return kinetakt; }
     static juce::String consoleParameterId(int lane, int field);
+    static juce::String postRackParameterId(int field);
+    void selectPostRackFx(int side, int kind);
     void requestSampleEditor(int track);
     std::atomic<int> samplerTrackRequested{-1};
     int samplePlaybackMode(int track) const;
@@ -257,6 +260,13 @@ private:
     std::array<LoopFile, loopCount> loopFiles;
     mutable juce::CriticalSection loopFileLock;
     anks::performance::Loops loopPlayer;
+    anks::AudioPostRack audioPostRack;
+    std::array<std::atomic<float>*, anks::post::Count> postRackPointers{};
+    void initPostRack();
+    anks::RackParameters readPostTone() const;
+    anks::RackParameters readPostFx() const;
+    void updatePostRack();
+    void closePostRackPreview();
     std::array<std::atomic<float>*, loopCount> loopMute{}, loopSolo{}, loopPlay{}, loopVolume{};
     std::atomic<float>* waveLevelPointer = nullptr;
     std::atomic<float>* sourceExclusive = nullptr;
@@ -304,7 +314,7 @@ private:
     void restoreLine(const juce::ValueTree&);
     void timerCallback() override;
     void updateLatency();
-    bool restoreState(const void*, int, bool instrumentOnly = false);
+    bool restoreState(const void*, int, bool instrumentOnly = false, int previewTrack = -1);
     void preserveAccompaniment(juce::ValueTree&);
     void readRack();
     std::array<std::atomic<float>*, 11> fmPointers{};

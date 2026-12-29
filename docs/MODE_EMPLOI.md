@@ -1,4 +1,32 @@
-# Modular 1.16.13 — Mode d'emploi
+# Modular 1.16.14 — Mode d'emploi
+
+## Rack aval — piste 1 (prototype 1.16.14)
+
+Charger une WAV ou créer un bounce dans la **piste audio 1**, puis cliquer sur
+**Rack**, à côté d'Éditer. Activer **Rack ON**. Le premier bloc propose Vide,
+Filtre ou Saturation avec huit emplacements de potards. Le second reprend le
+**FX Rack** et ses effets A/B ; les trois points donnent les réglages supplémentaires.
+Les deux blocs restent indépendants du rack de construction du synthé.
+
+**FX > Traitement** inverse les deux blocs. Dans le FX Rack, **B > A** inverse
+les effets internes. Les commandes ON permettent leurs bypass séparés. Le flux
+passe par ces traitements, puis le gain/EQ/panoramique/fader de la piste et le master.
+Un delay peut finir sa queue après une note du sampler.
+
+Sur un bounce, **Reprendre** rappelle sa construction dans le synthé : sa lecture
+WAV est remplacée par cette source vivante, qui traverse le même rack aval.
+La préécoute suit donc la console de la **piste 1** et le niveau général des boucles,
+et non la tranche synthé. **Audio** revient au fichier précédent. **Rebouncer**
+recalcule seulement la construction avant le point de gel ; les traitements aval
+restent actifs et ne sont pas imprimés une seconde fois. Annuler conserve le fichier
+et sa construction précédents.
+
+Les réglages aval sont sauvés dans la création complète. Charger un preset instrument
+ou reprendre une construction ne les écrase pas. Le rack est éteint dans les anciens
+projets. Ce premier prototype concerne uniquement la piste 1 : pas encore de rack
+universel sur chaque piste, de consolidation des effets dans un nouveau WAV, ni de
+banques de macros propres aux pistes audio. Les nouveaux paramètres sont automatisables
+par l'hôte VST.
 
 ## Raccords du sampler (1.16.13)
 

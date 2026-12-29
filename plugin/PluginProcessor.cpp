@@ -119,6 +119,7 @@ ModularProcessor::ModularProcessor()
     synthMute = state.getRawParameterValue("synth_mute");
     lineChoke = state.getRawParameterValue("line_choke");
     initConsoleTone();
+    initPostRack();
     startTimerHz(20);
 }
 void ModularProcessor::prepareToPlay(double sr, int) {
@@ -143,6 +144,7 @@ void ModularProcessor::prepareToPlay(double sr, int) {
     lineDirty = true;
     controlSeconds = 0;
     loopPlayer.prepare(sr);
+    audioPostRack.prepare(sr);
     prepareConsoleTone(sr);
     synthBus.prepare(sr, mixSynthDb->load(), mixSynthPan->load());
     masterBus.prepare(sr, mixMasterDb->load(), 0);
@@ -454,6 +456,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout() {
             juce::ParameterID{"loop" + juce::String(i) + "_sequence_mode", 1},
             "Lecture piste " + juce::String(i),
             juce::StringArray{"Auto (ancien)", "Continue", "Redeclenchement", "Tenue"}, 0));
+    for (int i = 0; i < anks::post::Count; ++i) {
+        const auto& f = anks::post::fields[size_t(i)];
+        add(postRackParameterId(i), "Piste 1 aval " + juce::String(f.label),
+            f.min, f.max, f.step, f.initial, f.skew);
+    }
     return l;
 }
 juce::String ModularProcessor::oscKnobId(int slot, anks::OscType type, int knob) {
@@ -801,8 +808,13 @@ void ModularProcessor::render(juce::AudioBuffer<float>& out, int start, int end)
         y.left *= synthGain;
         y.right *= synthGain;
         bounce.push(float(y.left), float(y.right), lineParams[0]->load() > .5f);
-        auto loops = loopPlayer.next(lineParams[0]->load() > .5f);
+        const bool postPreview = bounceEditing.load() == 0;
+        auto loops = loopPlayer.next(lineParams[0]->load() > .5f, postPreview ? 0 : -1, y);
+        if (postPreview)
+            y = {};
         y = synthBus.next(synthTone.next(y));
+        if (postPreview)
+            y = {};
         synthStereoPeak.left = std::max(synthStereoPeak.left, std::abs(y.left));
         synthStereoPeak.right = std::max(synthStereoPeak.right, std::abs(y.right));
         synthBusPeak = std::max({synthBusPeak, std::abs(y.left), std::abs(y.right)});
@@ -1039,8 +1051,10 @@ static float legacyChassis(const juce::ValueTree& tree, const juce::String& id) 
             return anks::chassisFields[i].initial;
     return 0;
 }
-bool ModularProcessor::restoreState(const void* data, int size, bool instrumentOnly) {
+bool ModularProcessor::restoreState(const void* data, int size, bool instrumentOnly, int previewTrack) {
     const juce::ScopedLock controlLock(controlSuiteLock);
+    if (previewTrack < -1 || previewTrack >= audioTrackCount)
+        return false;
     // Limit allocations from corrupt host state before parsing.
     if (size <= 0 || size > 320 * 1024 * 1024)
         return false;
@@ -1129,6 +1143,12 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
         masterEffects.prepare(audioRate, readMasterSettings());
     }
     prepareFxBanks();
+    if (!instrumentOnly || previewTrack == 0)
+        audioPostRack.reset();
+    if (previewTrack >= 0) {
+        bounceEditing.store(previewTrack);
+        putParameter("synth_mute", 0);
+    }
     return true;
 }
 bool ModularProcessor::savePreset(const juce::File& file) {
@@ -1899,3 +1919,4 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
 #include "FactoryIO.h"
 #include "BounceStateIO.h"
 #include "ControlSuiteIO.h"
+#include "PostRackIO.h"

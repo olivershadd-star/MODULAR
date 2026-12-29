@@ -1,4 +1,12 @@
-# ANKS LABS / MODULAR 1.16.13
+# ANKS LABS / MODULAR 1.16.14
+
+Nouveau 1.16.14 : **premier rack aval sur la piste audio 1**. Le bouton Rack ouvre
+un traitement Filtre/Saturation et un FX Rack A/B, avec inversion de l'ordre.
+Une WAV importée et un bounce passent par le même insert, avant la console.
+Pendant Reprendre, la construction remplace le fichier et traverse cet insert
+une seule fois. Rebouncer conserve le rack aval et capture la source avant lui.
+Le rack est éteint par défaut ; les anciennes sessions conservent leur lecture.
+[Portée et validation du lot 2](docs/VALIDATION_RACK_AVAL_2.md).
 
 Nouveau 1.16.13 : **raccords du sampler**. Dans les nouveaux modes de lecture,
 le fondu de redéclenchement poursuit réellement l'ancienne lecture pendant 2 ms,

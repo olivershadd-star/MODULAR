@@ -15,7 +15,7 @@ if (-not (Test-Path (Join-Path $juce 'CMakeLists.txt'))) {
 }
 cmake -S . -B build-win -A x64 -DANKS_BUILD_PLUGIN=ON "-DANKS_JUCE_PATH=$juce"
 if ($LASTEXITCODE -ne 0) { throw 'Configuration echouee. Verifier Visual Studio C++ et le SDK Windows.' }
-cmake --build build-win --config Release --parallel 2 --target test_sampler_transitions test_control_suite test_master test_kinetakt_loops test_kinetakt_sequence test_kinetakt_ui test_drawing_curve test_mixer test_factory_bank test_bounce test_loop_sync bench_performance test_performance test_light_modules test_morph_source bench_catalog test_tone test_simple_sequence test_granular_v2 test_native_latency test_fm_input_v2 test_stereo_source test_surge test_generators test_control_math test_lightweight_modules test_life_modules test_kick_module test_chassis_sources test_osc_types test_module_refinement test_voice_budget test_six_slots test_core test_bypass_clicks test_realtime bench_audio bench_modules bench_granular_v2 test_fm test_creative test_effects test_rack test_audio_io test_plugin test_mplus
+cmake --build build-win --config Release --parallel 2 --target test_post_rack test_sampler_transitions test_control_suite test_master test_kinetakt_loops test_kinetakt_sequence test_kinetakt_ui test_drawing_curve test_mixer test_factory_bank test_bounce test_loop_sync bench_performance test_performance test_light_modules test_morph_source bench_catalog test_tone test_simple_sequence test_granular_v2 test_native_latency test_fm_input_v2 test_stereo_source test_surge test_generators test_control_math test_lightweight_modules test_life_modules test_kick_module test_chassis_sources test_osc_types test_module_refinement test_voice_budget test_six_slots test_core test_bypass_clicks test_realtime bench_audio bench_modules bench_granular_v2 test_fm test_creative test_effects test_rack test_audio_io test_plugin test_mplus
 if ($LASTEXITCODE -ne 0) { throw 'Compilation echouee.' }
 ctest --test-dir build-win -C Release --output-on-failure
 if ($LASTEXITCODE -ne 0) { throw 'Les tests ont echoue.' }
@@ -33,6 +33,8 @@ Write-Host 'Le script ne copie rien dans les dossiers Ableton ou systeme.'
 $previewApp = Get-ChildItem -Path 'build-win/test_plugin_artefacts/Release' -Filter '*.exe' | Select-Object -First 1
 & $previewApp.FullName --export-presets (Join-Path $PSScriptRoot 'build-win/Presets')
 if ($LASTEXITCODE -ne 0) { throw 'Export de la banque atelier echoue.' }
+& $previewApp.FullName --preview-post (Join-Path $PSScriptRoot 'build-win/Modular-preview-post-rack.png')
+if ($LASTEXITCODE -ne 0) { throw 'Verification rack aval echouee.' }
 $env:ANKS_UI_MIXER = '1'
 $env:ANKS_UI_PREVIEW = Join-Path $PSScriptRoot 'build-win/Modular-preview-mixer.png'
 & $previewApp.FullName

@@ -83,6 +83,12 @@ comme terminés. La vérification visuelle produit `Modular-preview-suite.png`.
 
 ## Données indispensables au lot 1B
 
+Le **lot 2 — prototype piste 1**, livré en 1.16.14, ajoute le rack aval commun
+aux WAV et aux bounces, le passage de la construction vivante par ce même insert,
+et le rebounce de la source avant cet insert. Portée et critères :
+[validation du rack aval](VALIDATION_RACK_AVAL_2.md). L'extension aux autres pistes
+et les deux racks Live du lot 3 restent des étapes séparées.
+
 La version **1.16.13** réalise une première correction ciblée du lot 1B : fondu
 entre deux lectures vivantes, avec état sortant capturé avant les verrous de pas.
 Le travail reste borné à deux lecteurs et les préparations WSOLA hors de leur

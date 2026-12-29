@@ -363,6 +363,13 @@ void checkV17ParameterIndices(ModularProcessor& p) {
     }
     for (int lane = 1; lane <= 16; ++lane)
         expect("loop" + juce::String(lane) + "_sequence_mode");
+    for (auto field : {"enabled", "reverse", "tone_kind", "tone_on", "filter_mode", "cutoff", "q",
+                       "lfo_rate", "lfo_depth", "filter_morph", "filter_follow", "drive", "tone",
+                       "disto_bias", "disto_asym", "input_hp", "disto_mode", "tone_mix", "tone_level",
+                       "fx_on", "fx_a_kind", "fx_b_kind", "fx_a_on", "fx_b_on", "fx_a1", "fx_a2",
+                       "fx_a3", "fx_a4", "fx_a5", "fx_b1", "fx_b2", "fx_b3", "fx_b4", "fx_b5",
+                       "fx_mix", "fx_level", "fx_reverse"})
+        expect("loop1_post_" + juce::String(field));
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
@@ -1860,6 +1867,7 @@ void checkOscillatorTypes() {
 #include "test_bounce_edit_plugin.h"
 #include "test_control_suite_plugin.h"
 #include "test_console_plugin.h"
+#include "test_post_rack_plugin.h"
 #include "test_drawing_plugin.h"
 int runTests() {
     juce::ScopedJuceInitialiser_GUI init;
@@ -2670,6 +2678,7 @@ int runTests() {
     checkBounce();
     checkEditableBounces();
     checkConsoleParameters();
+    checkPostRacks();
     checkControlSuites();
     checkLegacyConsoleDefaults();
     checkSamplerPlaybackModes();
@@ -2708,6 +2717,8 @@ int runTests() {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 3 && juce::String(argv[1]) == "--preview-post")
+        return previewPostRack(juce::File(juce::String(argv[2])));
     if (argc == 3 && juce::String(argv[1]) == "--export-presets") {
         juce::ScopedJuceInitialiser_GUI gui;
         auto p = std::make_unique<ModularProcessor>();

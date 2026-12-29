@@ -268,6 +268,17 @@ public:
             addAndMakeVisible(*c);
         setupVolume(p, i);
         setupBounceButtons();
+        addChildComponent(postRack);
+        postRack.setButtonText("Rack");
+        postRack.setComponentID("loop_post_rack_" + juce::String(index));
+        postRack.setVisible(index == 0);
+        postRack.onClick = [this] {
+            auto* editor = findParentComponentOfClass<juce::AudioProcessorEditor>();
+            const auto anchor = editor ? editor->getLocalArea(&postRack, postRack.getLocalBounds())
+                                       : postRack.getScreenBounds();
+            juce::CallOutBox::launchAsynchronously(
+                sameControlScale(std::make_unique<PostRackPanel>(processor), postRack), anchor, editor);
+        };
         editSample.setButtonText("Editer");
         editSample.setComponentID("loop_sequence_" + juce::String(index));
         editSample.setTooltip("Ouvrir cette boucle dans le sequenceur : region, notes et declenchements.");
@@ -314,6 +325,7 @@ public:
         measures.setSelectedId(id, juce::dontSendNotification);
         const double tempo = processor.loopSourceBpm(index);
         editSample.setEnabled(tempo > 0);
+        postRack.setEnabled(tempo > 0);
         bpm.setText(tempo > 0 ? "Source " + juce::String(tempo, 1) + " BPM" : "Vide",
                     juce::dontSendNotification);
         play.setButtonText(play.getToggleState() ? "Play" : "Stop");
@@ -340,7 +352,8 @@ public:
         audio.setBounds(w - 66, 31, 60, 22);
         measures.setBounds(6, 56, 84, 24);
         editSample.setBounds(96, 56, 64, 24);
-        volume.setBounds(166, 56, w - 172, 24);
+        postRack.setBounds(166, 56, 50, 24);
+        volume.setBounds(index == 0 ? 222 : 166, 56, w - (index == 0 ? 228 : 172), 24);
     }
 
 private:
@@ -348,7 +361,7 @@ private:
     static constexpr std::array<double, 8> beatChoices{{1, 2, 4, 8, 16, 32, 64, 128}};
     ModularProcessor& processor;
     int index;
-    juce::TextButton load, remove, play, resume, audio, editSample;
+    juce::TextButton load, remove, play, resume, audio, editSample, postRack;
     juce::ToggleButton mute, solo;
     juce::Label name, bpm;
     juce::ComboBox measures;

@@ -308,6 +308,7 @@ public:
         choice.setBounds(1, 39, getWidth() - 2, 25);
     }
 };
+#include "PostRackPanel.h"
 #include "PerformancePanels.h"
 #include "MainScreens.h"
 #include "LibraryBrowser.h"

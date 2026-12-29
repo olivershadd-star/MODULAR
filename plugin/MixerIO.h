@@ -19,12 +19,13 @@ void ModularProcessor::updateMixer() {
     updateConsoleTone();
     for (size_t i = 0; i < size_t(loopCount); ++i)
         loopPlayer.set(int(i), loopFiles[i].sample.get(),
-                       i >= size_t(audioTrackCount) || int(i) == bounceEditing.load()
+                       i >= size_t(audioTrackCount) || (int(i) == bounceEditing.load() && i != 0)
                            || loopMute[i]->load() > .5f || (soloSynth && !anyLoopSolo)
                            || (kinetaktEnabled && (kinetaktAudio->mute[i]
                                || (sequenceSolo && !kinetaktAudio->solo[i]))),
                        i < size_t(audioTrackCount) && loopSolo[i]->load() > .5f, loopFiles[i].beats, loopFiles[i].offset,
                        loopPlay[i]->load() > .5f, dbLevel(loopVolume[i]->load()), loopPan[i]->load());
+    updatePostRack();
 }
 void ModularProcessor::publishPeak(std::atomic<float>& meter, double value) {
     float old = meter.load(std::memory_order_relaxed);
