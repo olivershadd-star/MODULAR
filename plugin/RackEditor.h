@@ -789,7 +789,9 @@ private:
         juce::PopupMenu menu;
         menu.addItem(1, "Suivre l'ecran (historique)", true,
                      !processor.controlSuiteActive(identity));
-        menu.addItem(2, "Suite du module precedent (Granulaire)");
+        const int suggested = processor.suggestControlSuiteTarget(identity);
+        menu.addItem(2, suggested < 0 ? "Aucun Granulaire precedent"
+                                     : "Suite : Granulaire #" + juce::String(suggested + 1), suggested >= 0);
         menu.addSeparator();
         for (int id : processor.rackChain())
             if (processor.moduleType(id) == Module::Granular)

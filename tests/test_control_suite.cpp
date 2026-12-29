@@ -23,6 +23,10 @@ void checkPages() {
     check(modular_control::complementPage(all, visible, 1000000).empty(), "overflow page accepted");
     all.resize(18);
     check(modular_control::complementPage(all, visible, 1).size() == 2, "18-parameter complement");
+    all.resize(12);
+    const std::vector<std::string> custom{"p0", "p1", "p3", "p4", "p5", "p7", "p9", "p11"};
+    const std::vector<std::string> four{"p2", "p6", "p8", "p10"};
+    check(modular_control::complementPage(all, custom, 0) == four, "12-parameter custom face");
 }
 void checkIdentity() {
     modular_control::SuiteModel model;

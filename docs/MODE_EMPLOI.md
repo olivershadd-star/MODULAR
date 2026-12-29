@@ -3,8 +3,8 @@
 ## Contrôle Suite du Granulaire (1.16.12)
 
 Placer un module **Contrôle 1** ou **Contrôle 2** après un Granulaire. Son bouton
-**Écran / Suite**, ou **...**, ouvre le choix du mode. Choisir **Suite du module
-précédent**, ou **Relier : Granulaire #1** pour une cible précise. Le prototype
+**Écran / Suite**, ou **...**, ouvre le choix du mode. Choisir **Suite : Granulaire #1** pour la cible précédente proposée,
+ou **Relier : Granulaire #1** pour une cible précise. Le prototype
 complète uniquement le Granulaire ; les autres familles suivront après validation.
 
 En Live / Nuage / Sync, la Suite affiche Douceur, Vitesse parcours et Fenêtre,

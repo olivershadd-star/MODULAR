@@ -77,6 +77,7 @@ public:
     void swapRackSlots(int, int);
     // Lot 1A: message-thread metadata; Suite targets an instance, never a visual position.
     bool linkControlSuite(int control, int target = -1);
+    int suggestControlSuiteTarget(int control) const;
     void clearControlSuite(int control);
     bool controlSuiteActive(int control);
     int controlSuiteTarget(int control);

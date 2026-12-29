@@ -15,6 +15,11 @@ void checkSuiteSurface() {
             check(f.first != "m1_" + visible.first, "Suite duplicates a visible primary knob");
     check(fields[0].first == "m1_grain_softness" && fields[1].first == "m1_grain_scan"
               && fields[2].first == "m1_grain_window", "wrong granular complement");
+    p->setModuleType(2, anks::Module::Filter);
+    p->swapRackSlots(1, 2);
+    p->clearControlSuite(1);
+    check(p->suggestControlSuiteTarget(1) == 0 && p->linkControlSuite(1),
+          "Suite suggestion stopped at an incompatible intermediate module");
     p->setModuleType(2, anks::Module::Control2);
     check(p->linkControlSuite(2, 0) && p->controlSuitePage(2) == 1
               && p->controlSuiteFields(2).empty(), "second Suite repeats first page");

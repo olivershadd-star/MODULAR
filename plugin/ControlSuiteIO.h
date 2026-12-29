@@ -11,16 +11,22 @@ bool ModularProcessor::linkControlSuite(int control, int target) {
     if (control < 0 || control >= slotCount || !anks::isControl(moduleType(control)))
         return false;
     refreshControlInstances();
-    if (target < 0) {
-        for (int id : rackChain()) {
-            if (id == control)
-                break;
-            if (moduleType(id) != anks::Module::Empty && !anks::isControl(moduleType(id)))
-                target = id;
-        }
-    }
+    if (target < 0)
+        target = suggestControlSuiteTarget(control);
     return target >= 0 && target < slotCount && moduleType(target) == anks::Module::Granular
            && controlSuites.link(control, target);
+}
+int ModularProcessor::suggestControlSuiteTarget(int control) const {
+    if (control < 0 || control >= slotCount || !anks::isControl(moduleType(control)))
+        return -1;
+    int target = -1;
+    for (int id : rackChain()) {
+        if (id == control)
+            return target;
+        if (moduleType(id) == anks::Module::Granular)
+            target = id;
+    }
+    return -1;
 }
 void ModularProcessor::clearControlSuite(int control) {
     const juce::ScopedLock lock(controlSuiteLock);
