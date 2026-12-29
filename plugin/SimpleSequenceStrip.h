@@ -198,7 +198,11 @@ public:
         addAndMakeVisible(expand);
         expand.setButtonText("Kinetakt");
         expand.setComponentID("open_kinetakt");
-        expand.onClick = [this] { processor.sequencerViewRequested.store(true); };
+        expand.onClick = [this] { processor.chassis().sequencerViewRequested.store(true); };
+        if (processor.isLiveChild()) {
+            expand.setButtonText("16 pas B");
+            expand.setEnabled(false);
+        }
         refresh();
         startTimerHz(15);
     }

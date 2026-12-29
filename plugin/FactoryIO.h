@@ -2,7 +2,7 @@
 #include "FactoryBank.h"
 namespace modular_factory {
 inline bool accompanimentParameter(const juce::String& id) {
-    return id.startsWith("loop") || id.startsWith("mix_") || id.startsWith("line_") ||
+    return id.startsWith("live_b_") || id.startsWith("loop") || id.startsWith("mix_") || id.startsWith("line_") ||
            id.startsWith("seq_") || id.startsWith("master_") || id == "synth_mute";
 }
 inline void setValue(juce::ValueTree& tree, const juce::String& id, float value) {
@@ -100,6 +100,10 @@ bool ModularProcessor::saveInstrumentPreset(const juce::File& file) {
     getStateInformation(data);
     auto xml = getXmlFromBinary(data.getData(), int(data.getSize()));
     auto tree = juce::ValueTree::fromXml(*xml);
+    tree.removeChild(tree.getChildWithName("LIVE_RACK_B"), nullptr);
+    for (int i = tree.getNumChildren() - 1; i >= 0; --i)
+        if (tree.getChild(i).getProperty("id").toString().startsWith("live_b_"))
+            tree.removeChild(i, nullptr);
     auto performance = tree.getChildWithName("PERFORMANCE");
     for (int i = performance.getNumChildren() - 1; i >= 0; --i)
         if (performance.getChild(i).hasType("LOOP"))

@@ -144,6 +144,10 @@ void ModularProcessor::configureSequenceLoops(int pattern) {
 }
 void ModularProcessor::applySequenceEvent(const anks::kinetakt::Event& e) {
     using anks::kinetakt::Kind;
+    if (e.track == 16) {
+        handleLiveNote(e);
+        return;
+    }
     if (e.kind == Kind::Stop) {
         engine.chokeLine(16);
         loopPlayer.stopSequence();

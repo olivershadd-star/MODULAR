@@ -1,0 +1,107 @@
+#pragma once
+#include "RackEditor.h"
+// One editor at a time; changing the view never prepares, resets or clones audio voices.
+class LiveRackEditor final : public juce::AudioProcessorEditor, private juce::Timer {
+    ModularProcessor& processor;
+    std::shared_ptr<ModularProcessor> heldB;
+    std::unique_ptr<RackEditor> view;
+    juce::TextButton a{"Live A"}, b{"Live B"}, freeze{"Figer le rack"};
+    juce::ToggleButton enabled{"B actif"};
+    juce::ComboBox bars;
+    juce::Slider level, pan;
+    juce::Label status;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> levelA, panA;
+    bool showingB = false;
+public:
+    explicit LiveRackEditor(ModularProcessor& p) : AudioProcessorEditor(p), processor(p) {
+        setResizable(true, true);
+        setResizeLimits(480, 360, 10000, 10000);
+        for (auto* c : std::array<juce::Component*, 8>{&a, &b, &freeze, &enabled, &bars, &level, &pan, &status})
+            addAndMakeVisible(*c);
+        a.setComponentID("live_select_a");
+        b.setComponentID("live_select_b");
+        enabled.setComponentID("live_b_enabled");
+        a.onClick = [this] { select(false); };
+        b.onClick = [this] { select(true); };
+        enabled.onClick = [this] { processor.enableLiveB(enabled.getToggleState()); };
+        configureControls();
+        select(processor.liveEditorFocus.load() == 1);
+        auto initial = modular_ui::initialEditorSize({0, 0, 1280, 800}, modular_ui::savedZoom());
+        if (auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+            initial = modular_ui::initialEditorSize(display->userArea, modular_ui::savedZoom());
+        setSize(initial.x, initial.y);
+        startTimerHz(10);
+    }
+    void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff111114)); }
+    void resized() override {
+        const float scale = std::min(1.f, getWidth() / 1050.f);
+        const auto bounds = [&](int x, int width) {
+            return juce::Rectangle<int>(int(x * scale), 3, int(width * scale), 24);
+        };
+        a.setBounds(bounds(8, 72));
+        b.setBounds(bounds(84, 72));
+        enabled.setBounds(bounds(162, 82));
+        bars.setBounds(bounds(250, 96));
+        freeze.setBounds(bounds(352, 120));
+        level.setBounds(bounds(480, 118));
+        pan.setBounds(bounds(604, 118));
+        status.setBounds(bounds(730, 310));
+        if (view)
+            view->setBounds(0, 32, getWidth(), std::max(1, getHeight() - 32));
+    }
+    int getControlParameterIndex(juce::Component& control) override {
+        for (auto* c = &control; c && c != this; c = c->getParentComponent()) {
+            auto id = c->getComponentID();
+            if (showingB && view && view->isParentOf(c))
+                id = modular_live::hostId(id);
+            if (auto* p = processor.state.getParameter(id))
+                return p->getParameterIndex();
+        }
+        return -1;
+    }
+private:
+    void configureControls() {
+        for (int n : {1, 2, 4, 8})
+            bars.addItem(juce::String(n) + " mesures", n);
+        bars.setSelectedId(1);
+        freeze.setComponentID("live_freeze");
+        freeze.onClick = [this] {
+            const auto error = processor.freezeLiveRack(showingB ? 1 : 0, bars.getSelectedId());
+            status.setText(error.isEmpty() ? "Capture armee" : error, juce::dontSendNotification);
+        };
+        level.setComponentID("live_b_level_db");
+        pan.setComponentID("live_b_pan");
+        for (auto* s : {&level, &pan}) {
+            s->setSliderStyle(juce::Slider::LinearHorizontal);
+            s->setTextBoxStyle(juce::Slider::TextBoxRight, false, 46, 22);
+        }
+        level.setTooltip("Niveau du rack Live B (dB)");
+        pan.setTooltip("Panoramique du rack Live B");
+        levelA = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            processor.state, "live_b_level_db", level);
+        panA = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            processor.state, "live_b_pan", pan);
+        status.setFont(juce::Font{juce::FontOptions{11.f}});
+    }
+    void select(bool next) {
+        view.reset();
+        heldB.reset();
+        showingB = next;
+        if (next)
+            heldB = processor.liveRackHandle();
+        view = std::make_unique<RackEditor>(next ? *heldB : processor);
+        addAndMakeVisible(*view);
+        processor.liveEditorFocus.store(next ? 1 : 0);
+        a.setToggleState(!next, juce::dontSendNotification);
+        b.setToggleState(next, juce::dontSendNotification);
+        resized();
+    }
+    void timerCallback() override {
+        enabled.setToggleState(processor.liveBEnabled(), juce::dontSendNotification);
+        if (showingB && heldB != processor.liveRackHandle())
+            select(true);
+        const int voicesB = heldB ? heldB->activeVoiceCount.load() : 0;
+        status.setText("Voix A : " + juce::String(processor.activeVoiceCount.load())
+            + " / B : " + juce::String(voicesB), juce::dontSendNotification);
+    }
+};

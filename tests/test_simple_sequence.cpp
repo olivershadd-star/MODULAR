@@ -52,6 +52,17 @@ std::vector<Timed> render(int block, double sourceSeconds = 0) {
 }
 int main() {
     try {
+        Player aligned;
+        Pattern alignedPattern;
+        for (auto& step : alignedPattern.steps)
+            step.on = true;
+        aligned.alignStart(1.125, 48000, 120);
+        std::vector<Event> alignedEvents;
+        aligned.process(alignedPattern, 6000, 48000, 120, true, 60, 0,
+                        [&](Event e) { alignedEvents.push_back(e); });
+        check(!alignedEvents.empty() && alignedEvents[0].offset == 3000,
+              "second rack did not join shared sixteenth grid");
+        check(aligned.currentStep() == 5, "second rack started at step zero instead of shared phase");
         auto reference = render(128);
         for (int block : {1, 7, 64, 127, 1024, 8192})
             check(render(block) == reference, "sequence depends on host block size");

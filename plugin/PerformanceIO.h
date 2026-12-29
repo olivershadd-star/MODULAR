@@ -91,7 +91,8 @@ std::vector<std::pair<int, juce::String>> ModularProcessor::macroTargets(int id)
                 add(anks::performance::index(&f), f.label);
     return out;
 }
-void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, double beat, int frames) {
+void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, double beat, int frames,
+                                     int midiFilter) {
     const juce::SpinLock::ScopedTryLockType guard(performanceLock);
     if (!guard.isLocked()) {
         for (const auto& c : macroCache)
@@ -102,7 +103,8 @@ void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, do
     }
     for (auto meta : midi) {
         const auto& m = meta.getMessage();
-        if (!m.isController())
+        if (!m.isController() || (midiFilter > 0 && m.getChannel() != midiFilter)
+            || (midiFilter < 0 && m.getChannel() == -midiFilter))
             continue;
         int learn = midiLearn.exchange(-1);
         if (learn >= 0) {
