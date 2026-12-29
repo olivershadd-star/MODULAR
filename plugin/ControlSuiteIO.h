@@ -165,7 +165,9 @@ void ModularProcessor::restoreControlRecipe(const juce::ValueTree& tree, bool mo
     if (binding.enabled) {
         controlSuites.bindings[size_t(identity)] = binding;
         const int target = controlSuiteTarget(identity);
-        if (target >= 0)
+        if (target >= 0) {
+            controlSuites.bindings[size_t(identity)] = {};
             linkControlSuite(identity, target); // Copy receives the next complementary page.
+        }
     }
 }

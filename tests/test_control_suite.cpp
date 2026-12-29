@@ -43,6 +43,12 @@ void checkIdentity() {
     check(model.target(1) == 0, "copy changed original");
     model.update(2, Module::Control1, "control-two");
     check(model.link(2, 0) && model.bindings[2].page == 1, "successive pages overlap");
+    check(model.link(1, 0) && model.bindings[1].page == 0, "relinking same target changed page");
+    for (int i = 0; i < 20; ++i) {
+        model.update(1, Module::Empty, "deleted-" + std::to_string(i));
+        model.update(1, Module::Control1, "copy-" + std::to_string(i));
+        check(model.link(1, 0) && model.bindings[1].page == 0, "page holes grew past save limit");
+    }
     check(!model.link(1, 1) && !model.link(12, 0), "invalid control link accepted");
     model.update(1, Module::Empty, "control-deleted");
     check(!model.bindings[1].enabled, "deleted control retained binding");

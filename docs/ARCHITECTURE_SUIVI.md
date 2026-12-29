@@ -69,11 +69,13 @@ pour le prototype de contrôle.
 | 7 | Pistes dépliées et automations longues sans remise à zéro parasite |
 | 8 | Rendus différés, mesures et validation d'écoute studio |
 
-Pour 1A : test natif des pages de complément (18 et 20 paramètres, huit visibles
+Pour 1A : test natif des pages de complément (12, 18 et 20 paramètres, huit visibles
 non consécutifs), identité, remplacement, copie. Tests du plug-in : vrais potards,
 réglages dormants par algorithme, déplacement, suppression, ancien projet,
 rejet d'état malformé, sauvegarde projet/instrument/chaîne/module et rappel de bounce.
-Les anciens tests des contrôles écran et du contrat de paramètres restent actifs.
+Les tests vérifient aussi le mélange Suite / contrôles écran, le recyclage des pages
+après suppression et un audio identique échantillon par échantillon. Les anciens
+tests des contrôles écran et du contrat de paramètres restent actifs.
 
 Le prototype concerne un module pour valider la mécanique. A/B, MIDI pickup,
 contrôles hors des dix slots, banques de macros et rack aval ne sont pas annoncés

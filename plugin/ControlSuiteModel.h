@@ -53,10 +53,15 @@ struct SuiteModel {
             return false;
         auto& binding = bindings[size_t(control)];
         const auto& uid = instances[size_t(destination)].uid;
+        if (binding.enabled && binding.target == uid)
+            return true;
         int page = 0;
-        for (int i = 0; i < count; ++i)
-            if (i != control && bindings[size_t(i)].enabled && bindings[size_t(i)].target == uid)
-                page = std::max(page, bindings[size_t(i)].page + 1);
+        while (std::any_of(bindings.begin(), bindings.end(), [&](const auto& other) {
+            return &other != &binding && other.enabled && other.target == uid && other.page == page;
+        }))
+            ++page;
+        if (page >= count)
+            return false;
         binding = {true, uid, page};
         return true;
     }

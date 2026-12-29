@@ -130,10 +130,36 @@ void checkSuiteAudioNeutrality() {
     }
     check(energy > 1e-6, "Suite neutrality fixture was silent");
 }
+void checkSuiteAndLegacyPages() {
+    auto p = std::make_unique<ModularProcessor>();
+    suiteFixture(*p);
+    p->setModuleType(1, anks::Module::Control2);
+    check(p->linkControlSuite(1), "mixed Suite binding");
+    p->setModuleType(2, anks::Module::Control2);
+    p->setModuleType(3, anks::Module::Control2);
+    set(*p, "ob_type", float(int(anks::OscType::TableOnde)));
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
+    auto* engine = dynamic_cast<modular_screens::EngineCase*>(findAny(*editor, "engine_case"));
+    auto* files = dynamic_cast<modular_screens::FilesCase*>(findAny(*editor, "files_case"));
+    check(engine && files, "mixed control screens missing");
+    engine->followTypes();
+    files->screen.showPage(5);
+    auto* first = dynamic_cast<RackSlot*>(findAny(*editor, "module_slot_2"));
+    auto* second = dynamic_cast<RackSlot*>(findAny(*editor, "module_slot_3"));
+    check(first && second, "mixed control panels missing");
+    first->followScreen();
+    second->followScreen();
+    check(findControl(*first, "ob_wt_01") && findControl(*second, "ob_wt_09"),
+          "Suite consumed a historical screen page");
+    p->clearControlSuite(1);
+    first->followScreen();
+    check(findControl(*first, "ob_wt_09"), "screen page did not refresh after Suite mode change");
+}
 void checkControlSuites() {
     checkSuiteSurface();
     checkSuiteWidget();
     checkSuiteProjectAndInstrument();
     checkSuiteRecipesAndBounce();
     checkSuiteAudioNeutrality();
+    checkSuiteAndLegacyPages();
 }

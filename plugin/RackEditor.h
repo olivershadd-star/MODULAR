@@ -652,7 +652,7 @@ public:
         if (signature.isNotEmpty())
             return;
         auto* screen = controlScreen();
-        if (screen && screen->revision() != screenRevision)
+        if (screen && (screen->revision() != screenRevision || controlRank() != lastControlRank))
             rebuild();
         if (screen && browse.isVisible())
             browse.setValue(screen->currentRow(), juce::dontSendNotification);
@@ -686,6 +686,7 @@ private:
     std::array<std::unique_ptr<ParamKnob>, 8> knobs;
     std::array<juce::String, 8> targetNames;
     int screenRevision = -1;
+    int lastControlRank = -1;
     juce::Slider browse;
     juce::TextButton openButton, upButton;
     juce::TextButton controlMode;
@@ -697,7 +698,7 @@ private:
         for (int id : processor.rackChain()) {
             if (id == identity)
                 return rank;
-            if (processor.moduleType(id) == lastType)
+            if (processor.moduleType(id) == lastType && !processor.controlSuiteActive(id))
                 ++rank;
         }
         return 0;
@@ -730,6 +731,7 @@ private:
         if (!screen)
             return false;
         screenRevision = screen->revision();
+        lastControlRank = controlRank();
         const bool list = screen->current().list;
         browse.setVisible(list);
         openButton.setVisible(list);
@@ -744,7 +746,7 @@ private:
         }
         // 1.16.0 : un deuxieme module Controle du meme ecran prend les reglages suivants (9 a 16), et ainsi
         // de suite, dans l'ordre de la chaine.
-        int skip = 8 * controlRank();
+        int skip = 8 * lastControlRank;
         for (const auto& row : screen->visibleRows()) {
             if (row.paramId.isEmpty() || row.toggle || !row.knob)
                 continue;
