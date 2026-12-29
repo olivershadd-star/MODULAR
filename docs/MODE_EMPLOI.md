@@ -1,4 +1,23 @@
-# Modular 1.16.12 — Mode d'emploi
+# Modular 1.16.13 — Mode d'emploi
+
+## Raccords du sampler (1.16.13)
+
+Les modes **Redéclenchement** et **Tenue** utilisent maintenant un fondu de 2 ms
+entre deux lectures vivantes. Si les verrous d'un pas changent le début, la fin,
+la hauteur ou l'enveloppe juste avant la note, la sortie précédente conserve ses
+propres réglages pendant sa courte extinction. La nouvelle note démarre avec
+les nouveaux réglages. Le fondu reste stéréo.
+
+Les retriggers très rapprochés ne multiplient pas les lecteurs : deux au maximum
+par piste, uniquement pendant la transition. Le mixeur et l'EQ restent communs.
+Les transitions sont effacées à l'arrêt du séquenceur, au reset ou au remplacement
+d'un sample. La lecture **Continue** et le mode **Auto** conservent leur chemin de
+lecture ; aucune nouvelle option ne modifie les anciens projets.
+
+Cette correction vise les raccords du lecteur, pas les discontinuités déjà présentes
+dans un fichier, ni toutes les transitions de l'arrangeur. Les cas historiques
+6.anksres et V08 restent à vérifier avec leurs WAV. Les mesures CPU de CI ou de
+conteneur ne remplacent pas le test sur l'ordinateur du studio.
 
 ## Contrôle Suite du Granulaire (1.16.12)
 

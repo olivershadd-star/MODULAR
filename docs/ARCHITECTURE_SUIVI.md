@@ -83,6 +83,13 @@ comme terminés. La vérification visuelle produit `Modular-preview-suite.png`.
 
 ## Données indispensables au lot 1B
 
+La version **1.16.13** réalise une première correction ciblée du lot 1B : fondu
+entre deux lectures vivantes, avec état sortant capturé avant les verrous de pas.
+Le travail reste borné à deux lecteurs et les préparations WSOLA hors de leur
+durée utile sont supprimées. Les tests synthétiques et la vérification mémoire
+sont détaillés dans [la validation du sampler](VALIDATION_SAMPLER_1B.md).
+Le lot 1B n'est pas déclaré entièrement validé sans les projets audio réels.
+
 Les projets **6.anksres**, **V08** et leurs WAV ne sont pas présents dans les fichiers
 fournis avec ce plan. Les anciens chiffres de raccord figurant dans le plan sont
 des observations historiques, pas des mesures reproduites sur cette version.

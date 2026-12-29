@@ -1,6 +1,8 @@
 #pragma once
 #include "Engine.h"
 #include "MixerTone.h"
+#include <type_traits>
+#include <limits>
 namespace anks::performance {
 // 1.15.2 : 16 pistes de boucles (6 avant).
 inline constexpr int loopLanes = 16;
@@ -121,7 +123,7 @@ public:
         pitch = std::exp2(semitones / 12.);
         step = source ? source->rate / rate * pitch : 1;
     }
-    Stereo next(double beat, double bpm) {
+    Stereo next(double beat, double bpm, int framesAvailable = std::numeric_limits<int>::max()) {
         if (!source || source->mono.empty())
             return {};
         const double count = double(source->mono.size()) * (regionEnd - regionStart);
@@ -151,7 +153,8 @@ public:
         }
         // Calculate the next alignment ahead of time; six lanes use different work phases,
         // while their audio grain boundaries and musical positions stay identical.
-        if (age == preparationPhase) {
+        // A fading reader need not align a grain it will never reach.
+        if (age == preparationPhase && framesAvailable > hop - age) {
             double nextBeat = beat + (hop - age) * bpm / (60 * rate);
             double future = wrap(nextBeat / std::max(.0001, beats), 1.) * count;
             preparedStart = align(future, startB + hop * step);
@@ -180,8 +183,17 @@ inline double inferLoopBeats(const Sample& s, double bpm) {
         value *= 2;
     return value;
 }
-struct Loop {
+// Copyable playback state only: a transition never duplicates a mixer/EQ or allocates a voice.
+struct SequenceVoice {
     const Sample* sample = nullptr;
+    SyncLoop sync;
+    bool synchronized = true, triggered = false, gate = false, naturalRegion = false;
+    double launch = 0, shot = 0, start = 0, end = 1, pitch = 0, velocity = 1;
+    double sequenceGain = 1, envelope = 0, attack = 0, release = 0;
+    double decay = 0, sustain = 1, age = 0, notePitch = 0;
+};
+static_assert(std::is_trivially_copyable_v<SequenceVoice>, "Audio transitions must not allocate on copy");
+struct Loop : SequenceVoice {
     bool mute = false, solo = false, wasAudible = false;
     // 1.15.2 : Play / Stop. armed = le bouton ; live = la piste joue. Un Play attend le debut du cycle
     // suivant de la boucle (son « 1 ») ; un Stop coupe tout de suite (avec le fondu habituel).
@@ -190,15 +202,12 @@ struct Loop {
     double level = 1, pan = 0, panNow = 0, peak = 0;
     double cycle = 0;
     double gain = 0, beats = 0, offset = 0;
-    SyncLoop sync;
     ChannelTone tone;
-    Stereo stereoPeak{}, lastSequence{}, retriggerFrom{};
-    int retriggerRemaining = 0, retriggerLength = 1;
-    bool sequenced = false, synchronized = true, triggered = false, gate = false, gated = true;
-    bool audition = false, naturalRegion = false;
-    double launch = 0, shot = 0, start = 0, end = 1, pitch = 0, velocity = 1;
-    double sequenceGain = 1, sequencePan = 0, envelope = 0, attack = 0, release = 0;
-    double decay = 0, sustain = 1, age = 0, notePitch = 0;
+    SequenceVoice outgoing;
+    Stereo stereoPeak{}, lastSequence{}, lastPrimary{}, lastOutgoing{}, transitionResidual{};
+    int transitionRemaining = 0, transitionLength = 1;
+    bool transitionPending = false, sequenced = false, gated = true, audition = false;
+    double sequencePan = 0;
     int origin = 0;
 
 };
@@ -207,6 +216,42 @@ class Loops {
     std::vector<double> window;
     double rate = 48000, beat = 0, bpm = 120, pendingBeat = 0, fade = .002;
     bool running = false, previousPlay = false, hasSamples = false, pending = false;
+
+    static void clearTransition(Loop& l) {
+        l.transitionRemaining = 0;
+        l.transitionPending = false;
+        l.outgoing.sample = nullptr;
+        l.lastSequence = l.lastPrimary = l.lastOutgoing = l.transitionResidual = {};
+    }
+    static double sequenceValue(const Loop& l, int param, double value) {
+        const std::array<double, 9> mapped{
+            value * 48 - 24, std::min(value, .999), std::max(value, l.start + .001),
+            value * value * 2, value * value * 2, value, value * value * 4, value * 2, value * 2 - 1};
+        return mapped[size_t(param)];
+    }
+    void beginTransition(Loop& l) const {
+        if (!l.naturalRegion || !l.sequenced || l.transitionPending || l.gain <= 1e-8
+            || (!l.triggered && l.transitionRemaining == 0))
+            return;
+        const bool overlapping = l.transitionRemaining > 0;
+        const bool keepOutgoing = overlapping && l.outgoing.triggered
+                                  && l.transitionRemaining * 2 >= l.transitionLength;
+        const bool copyPrimary = l.triggered && !keepOutgoing;
+        const auto previous = copyPrimary ? l.lastPrimary : l.lastOutgoing;
+        if (copyPrimary)
+            l.outgoing = static_cast<const SequenceVoice&>(l);
+        // Keep the dominant, still-moving voice during very dense retriggers.
+        // Repeatedly copying a quiet restarted voice would accumulate the residual as a DC offset.
+        // A new trig replaces the incoming reader, not an unbounded chain of old readers.
+        // Only the residual of an overlapping fade is carried, and expires with this 2 ms fade.
+        l.transitionResidual = overlapping
+                                   ? Stereo{l.lastSequence.left - previous.left,
+                                            l.lastSequence.right - previous.right}
+                                   : Stereo{};
+        l.transitionLength = std::max(16, int(rate * .002));
+        l.transitionRemaining = l.transitionLength;
+        l.transitionPending = true;
+    }
 
     // Une piste remise sur Play repart au debut du cycle suivant de sa boucle.
     void waitForCycle(Loop& l) const {
@@ -241,6 +286,7 @@ public:
             l.sync.reset();
             l.triggered = l.gate = false;
             l.envelope = 0;
+            clearTransition(l);
         }
     }
     double peak(int id) const { return lanes[size_t(id)].peak; }
@@ -274,6 +320,7 @@ public:
         if (l.sample != s || l.beats != count || l.offset != offset) {
             l.gain = 0;
             l.wasAudible = false;
+            clearTransition(l);
         }
         l.sample = s;
         l.mute = mute;
@@ -287,6 +334,9 @@ public:
     }
     void sequence(int id, bool managed, bool synchronized, bool gated = true, bool naturalRegion = false) {
         auto& l = lanes[size_t(id)];
+        if (l.synchronized != synchronized || l.naturalRegion != naturalRegion
+            || (l.sequenced && !managed && !(l.audition && l.triggered)))
+            clearTransition(l);
         if (l.sequenced && !managed && !(l.audition && l.triggered)) {
             l.start = l.pitch = l.notePitch = l.sequencePan = 0;
             l.end = l.sequenceGain = 1;
@@ -299,25 +349,19 @@ public:
     }
     void sequenceParameter(int id, int param, double value) {
         auto& l = lanes[size_t(id)];
-        switch (param) {
-        case 0: l.pitch = value * 48 - 24; break;
-        case 1: l.start = std::min(value, .999); break;
-        case 2: l.end = std::max(value, l.start + .001); break;
-        case 3: l.attack = value * value * 2; break;
-        case 4: l.decay = value * value * 2; break;
-        case 5: l.sustain = value; break;
-        case 6: l.release = value * value * 4; break;
-        case 7: l.sequenceGain = value * 2; break;
-        case 8: l.sequencePan = value * 2 - 1; break;
-        default: break;
-        }
+        const std::array<double*, 9> fields{&l.pitch, &l.start, &l.end, &l.attack, &l.decay,
+                                          &l.sustain, &l.release, &l.sequenceGain, &l.sequencePan};
+        if (param < 0 || param >= int(fields.size()))
+            return;
+        const double mapped = sequenceValue(l, param, value);
+        if (*fields[size_t(param)] != mapped)
+            beginTransition(l);
+        *fields[size_t(param)] = mapped;
         l.sync.region(l.start, std::min(1., l.end), l.pitch + l.notePitch);
     }
     void trigger(int id, int velocity, int token, int note = 60, bool audition = false) {
         auto& l = lanes[size_t(id)];
-        l.retriggerFrom = l.lastSequence;
-        l.retriggerLength = std::max(16, int(rate * .002));
-        l.retriggerRemaining = l.triggered && l.naturalRegion ? l.retriggerLength : 0;
+        beginTransition(l);
         l.launch = pending ? pendingBeat : beat;
         l.shot = l.sample ? l.start * l.sample->mono.size() : 0;
         l.velocity = std::clamp(velocity, 1, 127) / 127.;
@@ -338,16 +382,18 @@ public:
     void stopSequence() {
         for (auto& l : lanes) {
             l.triggered = l.gate = false;
+            clearTransition(l);
             l.sequenceGain = 1;
             l.sequencePan = 0;
             l.sync.region(0, 1, 0);
         }
     }
-    Stereo synchronizedSample(Loop& l, double position) {
+    Stereo synchronizedSample(SequenceVoice& l, double position,
+                              int framesAvailable = std::numeric_limits<int>::max()) {
         const double ratio = l.naturalRegion ? std::clamp(l.end - l.start, .001, 1.) : 1;
-        return l.sync.next(position / ratio, bpm / ratio);
+        return l.sync.next(position / ratio, bpm / ratio, framesAvailable);
     }
-    Stereo sequenceSample(Loop& l) {
+    Stereo voiceSample(SequenceVoice& l, int framesAvailable = std::numeric_limits<int>::max()) {
         if (!l.sample)
             return {};
         l.age += 1 / rate;
@@ -366,7 +412,7 @@ public:
         }
         Stereo out;
         if (l.synchronized)
-            out = synchronizedSample(l, beat - l.launch);
+            out = synchronizedSample(l, beat - l.launch, framesAvailable);
         else {
             out = shotSample(l);
             l.shot += l.sample->rate / rate * std::exp2((l.pitch + l.notePitch) / 12.);
@@ -375,15 +421,25 @@ public:
         }
         const double gain = l.envelope * l.velocity * l.sequenceGain;
         out = {out.left * gain, out.right * gain};
-        if (l.retriggerRemaining > 0) {
-            const double previous = double(l.retriggerRemaining--) / l.retriggerLength;
-            out.left += (l.retriggerFrom.left - out.left) * previous;
-            out.right += (l.retriggerFrom.right - out.right) * previous;
+        return out;
+    }
+    Stereo sequenceSample(Loop& l) {
+        l.transitionPending = false;
+        auto out = voiceSample(l);
+        l.lastPrimary = out;
+        if (l.transitionRemaining > 0) {
+            const auto prior = voiceSample(l.outgoing, l.transitionRemaining);
+            l.lastOutgoing = prior;
+            const double weight = double(l.transitionRemaining--) / l.transitionLength;
+            out.left += (prior.left + l.transitionResidual.left - out.left) * weight;
+            out.right += (prior.right + l.transitionResidual.right - out.right) * weight;
+            if (l.transitionRemaining == 0)
+                l.outgoing.sample = nullptr;
         }
         l.lastSequence = out;
         return out;
     }
-    static Stereo shotSample(const Loop& l) {
+    static Stereo shotSample(const SequenceVoice& l) {
         const auto& s = *l.sample;
         if (s.mono.empty() || l.shot < 0 || l.shot >= s.mono.size() || l.shot >= l.end * s.mono.size())
             return {};
@@ -424,7 +480,7 @@ public:
         }
         bool auditioning = false;
         for (const auto& l : lanes)
-            auditioning |= l.audition && l.triggered;
+            auditioning |= l.audition && (l.triggered || l.transitionRemaining > 0);
         if (!play && !running && !auditioning)
             return {};
         running |= auditioning;
@@ -434,8 +490,9 @@ public:
         Stereo out;
         for (auto& l : lanes) {
             waitForCycle(l);
-            bool audible = (play || (l.audition && l.triggered)) && l.live && l.sample && !l.mute && (!any || l.solo)
-                           && (!l.sequenced || l.triggered);
+            bool audible = (play || (l.audition && (l.triggered || l.transitionRemaining > 0)))
+                           && l.live && l.sample && !l.mute && (!any || l.solo)
+                           && (!l.sequenced || l.triggered || l.transitionRemaining > 0);
             if (audible && !l.wasAudible && l.gain < 1e-5)
                 l.sync.reset();
             l.wasAudible = audible;

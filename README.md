@@ -1,4 +1,12 @@
-# ANKS LABS / MODULAR 1.16.12
+# ANKS LABS / MODULAR 1.16.13
+
+Nouveau 1.16.13 : **raccords du sampler**. Dans les nouveaux modes de lecture,
+le fondu de redéclenchement poursuit réellement l'ancienne lecture pendant 2 ms,
+avec sa région, sa hauteur et son enveloppe. Les retriggers rapprochés restent
+limités à deux lecteurs, sans allocation audio ni copie du mixeur. Les préparations
+WSOLA que la lecture sortante n'atteindra jamais sont évitées. Le mode Auto
+historique et les formats de sauvegarde sont conservés. Voir la
+[validation du lot 1B](docs/VALIDATION_SAMPLER_1B.md) et les cas réels encore à vérifier.
 
 Nouveau 1.16.12 : **Contrôle Suite — premier prototype Granulaire**. Dans un module
 Contrôle 1 ou 2, **Écran / Suite** permet de compléter un granulaire avec ses réglages
