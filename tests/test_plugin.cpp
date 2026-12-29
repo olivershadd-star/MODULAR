@@ -3,6 +3,7 @@
 #include "RackEditor.h"
 #include "SampleIO.h"
 #include <iostream>
+#include <set>
 #include <stdexcept>
 #include <cstdlib>
 #include <thread>
@@ -370,7 +371,26 @@ void checkV17ParameterIndices(ModularProcessor& p) {
                        "fx_a3", "fx_a4", "fx_a5", "fx_b1", "fx_b2", "fx_b3", "fx_b4", "fx_b5",
                        "fx_mix", "fx_level", "fx_reverse"})
         expect("loop1_post_" + juce::String(field));
+    const int historicalCount = index;
+    for (auto id : {"live_b_enabled", "live_b_level_db", "live_b_pan", "live_b_sequence"})
+        expect(id);
+    for (int i = 0; i < historicalCount; ++i) {
+        auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(p.getParameters()[i]);
+        const auto id = parameter->paramID;
+        const bool sourceFlag = id == "loop" || id == "synth_mute" || id == "line_choke";
+        const bool shared = id.startsWith("loop") || id.startsWith("mix_") || id.startsWith("line_")
+                            || id.startsWith("seq_") || id.startsWith("master_")
+                            || id.startsWith("preview_");
+        if (sourceFlag || !shared)
+            expect("live_b_" + id);
+    }
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
+    std::set<juce::uint32> hostIds;
+    for (auto* parameter : p.getParameters()) {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter);
+        const auto id = juce::uint32(ranged->paramID.hashCode()) & 0x7fffffffu;
+        check(hostIds.insert(id).second, "duplicate VST3 host parameter ID");
+    }
     for (int i = 1; i <= 8; ++i) {
         auto pre = "m" + juce::String(i) + "_";
         auto type = p.state.getParameter(pre + "type")->getNormalisableRange();
@@ -1869,6 +1889,8 @@ void checkOscillatorTypes() {
 #include "test_console_plugin.h"
 #include "test_post_rack_plugin.h"
 #include "test_drawing_plugin.h"
+#include "test_live_plugin.h"
+#include "bench_live_plugin.h"
 int runTests() {
     juce::ScopedJuceInitialiser_GUI init;
     // 1.16.0 : Figer, presets et Ma table ecrivent dans un dossier temporaire, pas dans les Documents.
@@ -1881,6 +1903,9 @@ int runTests() {
 #endif
     auto p = std::make_unique<ModularProcessor>();
     checkV17ParameterIndices(*p);
+    // ctest runs the complete Live suite once; image exports reuse the tested binary.
+    if (std::getenv("ANKS_UI_PREVIEW") == nullptr)
+        checkLiveRacks();
     checkLifeModules();
     checkPitchAndWheel();
     checkScreenScroll();
@@ -2717,6 +2742,12 @@ int runTests() {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 3 && juce::String(argv[1]) == "--preview-live-a")
+        return previewLiveRack(juce::File(juce::String(argv[2])), false);
+    if (argc == 3 && juce::String(argv[1]) == "--preview-live-b")
+        return previewLiveRack(juce::File(juce::String(argv[2])), true);
+    if (argc == 2 && juce::String(argv[1]) == "--bench-live")
+        return modular_live_bench::run();
     if (argc == 3 && juce::String(argv[1]) == "--preview-post")
         return previewPostRack(juce::File(juce::String(argv[2])));
     if (argc == 3 && juce::String(argv[1]) == "--export-presets") {

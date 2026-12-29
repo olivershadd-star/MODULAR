@@ -1,4 +1,13 @@
-# ANKS LABS / MODULAR 1.16.14
+# ANKS LABS / MODULAR 1.17.0
+
+Nouveau 1.17.0 : **deux racks Live A/B indépendants et polyphoniques**.
+Chaque rack conserve sa source, ses modules et ses macros. Le transport et le master
+restent communs. **Figer le rack** bounce la construction sélectionnée puis coupe
+son calcul, en conservant l'autre rack. B est désactivé par défaut ; canal MIDI 2
+quand il est actif. Sa ligne 16 pas rejoint le transport commun.
+[Utilisation et portée](docs/VALIDATION_LIVE_3.md). Le ZIP inclut les mesures comparées
+CPU/mémoire de la machine de compilation (`performance-live-pair.csv`).
+
 
 Nouveau 1.16.14 : **premier rack aval sur la piste audio 1**. Le bouton Rack ouvre
 un traitement Filtre/Saturation et un FX Rack A/B, avec inversion de l'ordre.
@@ -65,13 +74,13 @@ un séquenceur Kinétakt, 15 pistes audio, une table de mixage, un master et 8 m
 
 Aucun clavier MIDI n’est obligatoire ; un MPK Mini ou tout contrôleur MIDI se branche sur les macros et la molette.
 
-## Ce qu’il y a dedans (1.16.11)
+## Ce qu’il y a dedans (1.17.0)
 
 | Partie | Contenu |
 |---|---|
 | **Sources** (au choix) | **Wave** : bibliothèque de tes dossiers avec pré-écoute, début / fin / boucle / envers, racine détectée, bouton Clear. **Oscillateurs** A et B, 15 types chacun (Historique, Analogique, Table d’onde, FM, Formant, Bruit, Numérique sale, Excitation, Super, Replieur, Distorsion de phase, Additif, Corde, Métal, Machine à cordes), bruit, sous-oscillateur, sync, FM, anneau. **ZCR** : les 200 presets sombres de la RMC7. |
 | **Châssis** | Enveloppe ADSR, glissé, transposition ±24, plage du bend, molette de modulation assignable, page **Vie** (vie de la source et vie du rack), page **Figer** (la source en WAV). |
-| **Rack** | 10 emplacements (A à J), 6 visibles : Double corps, Filtre / EQ, Saturation, Granulaire, Décalage de fréquence, Freeze spectral, Semi-modulaire, Ring mod, Bitcrusher, Phaser, Peigne, FM, Wavetable, 4 modules Surge, LPG, Texture slew, Saturation à mémoire, Suiveur, **FX Rack** (Airwindows), Bande magnétique, Kick, Contrôle 1 et 2. |
+| **Rack par moteur Live** | 10 emplacements (A à J), 6 visibles : Double corps, Filtre / EQ, Saturation, Granulaire, Décalage de fréquence, Freeze spectral, Semi-modulaire, Ring mod, Bitcrusher, Phaser, Peigne, FM, Wavetable, 4 modules Surge, LPG, Texture slew, Saturation à mémoire, Suiveur, **FX Rack** (Airwindows), Bande magnétique, Kick, Contrôle 1 et 2. |
 | **Séquence** | Ligne simple de 16 pas, ou **Kinétakt** : 15 pistes audio + la piste 16 pour le synthé, 64 pas, conditions, micro-timing, locks, scènes, patterns A–P et Song. |
 | **Audio** | Pistes de boucles calées au tempo (hauteur conservée), Play / Stop au début du cycle, bounce du synthé vers une piste libre. |
 | **Mixage et master** | Console : volume, balance, mute / solo, vumètres. Master : compresseur et limiteur stéréo (éteints au départ). |

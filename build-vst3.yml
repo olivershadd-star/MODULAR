@@ -61,6 +61,7 @@ jobs:
           Copy-Item -Path (Join-Path $projectPath 'build-win/Mode_emploi.html') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'third_party/airwindows/LICENSE') -Destination (Join-Path $stagePath 'AIRWINDOWS-LICENSE.txt')
           Copy-Item -Path (Join-Path $projectPath 'build-win/performance-workspace.csv') -Destination $stagePath
+          Copy-Item -Path (Join-Path $projectPath 'build-win/performance-live-pair.csv') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'third_party/kinetakt/UPSTREAM-LICENSE') -Destination (Join-Path $stagePath 'KINETAKT-LICENSE.txt')
           Copy-Item -Path (Join-Path $projectPath 'LICENSE') -Destination $stagePath
           Copy-Item -Path (Join-Path $projectPath 'THIRD_PARTY_NOTICES.md') -Destination $stagePath
@@ -136,6 +137,8 @@ jobs:
           make_latest: "true"
           files: Livraison/*.zip
           body: |
+            **Nouveau 1.17.0 :** deux racks Live A/B independants et polyphoniques, sources/modules/macros propres, transport/master communs, ligne 16 pas B synchronisee ; Figer capture puis coupe seulement le rack choisi, reprise dans le bon moteur, parametres historiques conserves. B desactive par defaut, canal MIDI 2 quand actif. Mesures CPU/memoire comparees incluses ; validation studio a effectuer.
+
             **Nouveau 1.16.14 :** prototype de rack aval sur la piste audio 1 : Filtre/Saturation et FX Rack A/B, ordre inversable, WAV et bounce sur le meme insert ; reprise source sans double lecture, rebounce avant effets aval, sauvegarde et anciens projets conserves.
 
             **Nouveau 1.16.13 :** raccords sampler par deux lectures vivantes, region/hauteur/enveloppe sortantes conservees, retriggers denses bornes, aucune allocation audio et preparation WSOLA limitee a la duree utile. Mode Auto historique conserve ; tests de continuite stereo et memoire.

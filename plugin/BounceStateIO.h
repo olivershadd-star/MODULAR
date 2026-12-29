@@ -13,7 +13,8 @@ bool ModularProcessor::validBounceConstruction(const juce::ValueTree& saved) {
     const double tempo = double(saved.getProperty("tempo", 0));
     if (!saved.hasType("BOUNCE_STATE") || int(saved.getProperty("version", 0)) != 1
         || !patch.isValid() || (bars != 1 && bars != 2 && bars != 4 && bars != 8)
-        || !std::isfinite(tempo) || tempo < 20 || tempo > 400)
+        || !std::isfinite(tempo) || tempo < 20 || tempo > 400
+        || int(saved.getProperty("liveRack", 0)) < 0 || int(saved.getProperty("liveRack", 0)) > 1)
         return false;
     const auto performance = patch.getChildWithName("PERFORMANCE");
     for (int i = 0; i < performance.getNumChildren(); ++i)
@@ -57,9 +58,12 @@ juce::ValueTree ModularProcessor::saveBounceSequence() {
 }
 juce::ValueTree ModularProcessor::saveBounceConstruction(int bars) {
     auto patch = state.copyState();
+    if (liveMirror)
+        liveMirror->snapshot(patch);
     for (int i = patch.getNumChildren() - 1; i >= 0; --i)
         if (!patch.getChild(i).hasType("PARAM")
-            || patch.getChild(i).getProperty("id").toString().startsWith(anks::post::prefix))
+            || patch.getChild(i).getProperty("id").toString().startsWith(anks::post::prefix)
+            || patch.getChild(i).getProperty("id").toString().startsWith("live_b_"))
             patch.removeChild(i, nullptr);
     patch.addChild(saveControlSuites(), -1, nullptr);
     for (int i = 0; i < 8; ++i)
@@ -144,9 +148,31 @@ juce::String ModularProcessor::resumeBounce(int id) {
         return "Sequence du bounce invalide.";
     juce::MemoryBlock data;
     copyXmlToBinary(*patch.createXml(), data);
+    const int rack = int(saved.getProperty("liveRack", 0));
+    const int oldTrack = bounceEditing.load(), oldRack = editingLiveRack.load();
+    if (rack == 1) {
+        auto& b = liveRackB();
+        if (!b.restoreState(data.getData(), int(data.getSize()), true))
+            return "Impossible de reprendre la construction Live B.";
+        b.restoreLine(patch.getChildWithName("SIMPLE_SEQUENCE"));
+        const juce::ScopedLock lock(getCallbackLock());
+        enableLiveB(true);
+        if (oldTrack >= 0 && oldRack != rack)
+            muteLiveRack(oldRack);
+        editingLiveRack.store(1);
+        liveEditorFocus.store(1);
+        bounceEditing.store(id);
+        b.putParameter("synth_mute", 0);
+        if (id == 0)
+            audioPostRack.reset();
+        return {};
+    }
     if (!restoreState(data.getData(), int(data.getSize()), true, id))
         return "Impossible de reprendre cette construction.";
+    if (oldTrack >= 0 && oldRack != rack)
+        muteLiveRack(oldRack);
     restoreBounceSequence(patch);
+    liveEditorFocus.store(0);
     return {};
 }
 juce::String ModularProcessor::rebounce(int id) {
@@ -157,23 +183,25 @@ juce::String ModularProcessor::rebounce(int id) {
         const juce::ScopedLock lock(loopFileLock);
         bars = int(loopFiles[size_t(id)].construction.getProperty("bars", 1));
     }
-    return startBounce(bars, id);
+    return startLiveBounce(editingLiveRack.load(), bars, id, false);
 }
 void ModularProcessor::finishBounceEdit() {
     const juce::ScopedLock lock(getCallbackLock());
-    if (bounceBusy())
+    if (bounceBusy() && bounceLiveRack.load() == editingLiveRack.load())
         cancelBounce();
     closePostRackPreview();
     bounceEditing.store(-1);
-    clearBounceSequence();
-    putParameter("synth_mute", 1);
+    if (editingLiveRack.load() == 0)
+        clearBounceSequence();
+    muteLiveRack(editingLiveRack.load());
 }
 void ModularProcessor::completeBounceEdit(int target) {
     const juce::ScopedLock lock(getCallbackLock());
     if (bounceEditing.load() == target) {
         closePostRackPreview();
         bounceEditing.store(-1);
-        clearBounceSequence();
-        putParameter("synth_mute", 1);
+        if (editingLiveRack.load() == 0)
+            clearBounceSequence();
+        muteLiveRack(editingLiveRack.load());
     }
 }

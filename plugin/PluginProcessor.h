@@ -12,10 +12,16 @@
 #include "MasterSchema.h"
 #include "AudioPostRack.h"
 #include "ControlSuiteModel.h"
+#include "LiveParameterMirror.h"
+#include "LiveAlignment.h"
 class ModularProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
-    ModularProcessor();
-    ~ModularProcessor() override { stopTimer(); }
+    explicit ModularProcessor(ModularProcessor* liveOwner = nullptr);
+    ~ModularProcessor() override {
+        stopTimer();
+        liveBPublished.store(nullptr);
+        liveBStorage.reset();
+    }
     const juce::String getName() const override { return "Modular"; }
     void prepareToPlay(double, int) override;
     void releaseResources() override {
@@ -26,6 +32,9 @@ public:
         loopPlayer.reset();
         lineCursor = -1;
         activeVoiceCount.store(0);
+        if (liveBStorage)
+            liveBStorage->releaseResources();
+        preparedAudio.store(false);
     }
     bool isBusesLayoutSupported(const BusesLayout& l) const override {
         return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
@@ -43,6 +52,20 @@ public:
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    bool isLiveChild() const { return liveOwner != nullptr; }
+    ModularProcessor& chassis() { return liveOwner ? *liveOwner : *this; }
+    ModularProcessor& liveRackB();
+    std::shared_ptr<ModularProcessor> liveRackHandle() {
+        const juce::ScopedLock lock(controlSuiteLock);
+        liveRackB();
+        return std::atomic_load(&liveBStorage);
+    }
+    void enableLiveB(bool);
+    bool liveBEnabled() const;
+    int liveBVoiceCount() const { return liveVoiceCountB.load(); }
+    juce::String freezeLiveRack(int rack, int bars);
+    std::atomic<uint64_t> liveRenderedSamples{0};
+    std::atomic<int> liveEditorFocus{0};
     bool saveRecipe(const juce::File&, bool module, int identity = 0);
     bool loadRecipe(const juce::File&, bool module, int identity = 0);
     std::array<juce::String, 8> modulationTargetLabels(int identity) const;
@@ -145,14 +168,14 @@ public:
     void setLoopBeats(int, double);
     juce::String startBounce(int bars, int destination = -1);
     bool hasBounceState(int) const;
-    int editingBounceTrack() const { return bounceEditing.load(); }
+    int editingBounceTrack() const { return liveOwner ? liveOwner->editingBounceTrack() : bounceEditing.load(); }
     juce::String resumeBounce(int);
     juce::String rebounce(int);
     void finishBounceEdit();
     void cancelBounce();
     void serviceBounce();
     juce::String bounceMessage() const;
-    bool bounceBusy() const { return bounceReserved.load() >= 0; }
+    bool bounceBusy() const { return liveOwner ? liveOwner->bounceBusy() : bounceReserved.load() >= 0; }
     void selectFx(int, int, int);
     double liveModulation(const juce::String&) const;
     std::vector<std::pair<int, juce::String>> macroTargets(int) const;
@@ -174,6 +197,39 @@ public:
     void editBodyParameter(size_t, float);
 
 private:
+    ModularProcessor* liveOwner = nullptr;
+    std::shared_ptr<ModularProcessor> liveBStorage;
+    std::atomic<ModularProcessor*> liveBPublished{nullptr};
+    std::unique_ptr<LiveParameterMirror> liveMirror;
+    std::atomic<bool> preparedAudio{false};
+    bool liveBlockReady = false, liveWasEnabled = false;
+    int liveBlockSamples = 0;
+    anks::performance::StereoGain liveBBus;
+    std::unique_ptr<anks::LiveAlignment> liveAlignment;
+    std::atomic<int> rackLatency{0}, liveReportedLatency{0}, liveVoiceCountB{0};
+    std::atomic<int> bounceLiveRack{0}, editingLiveRack{0};
+    int nextBounceRack = 0;
+    bool freezeAfterBounce = false;
+    std::atomic<float>* liveBEnable = nullptr;
+    std::atomic<float>* liveBLevel = nullptr;
+    std::atomic<float>* liveBPan = nullptr;
+    std::atomic<float>* liveBSequence = nullptr;
+    std::atomic<float>* rawParameter(const juce::String&) const;
+    void prepareLiveB(double);
+    void beginLiveBlock(const juce::MidiBuffer&, bool, double, double, int);
+    int collectLiveEvents(int, int, double, double, bool, int);
+    anks::Stereo renderLiveA();
+    anks::Stereo renderLiveB();
+    void alignLivePaths(anks::Stereo&, anks::Stereo&);
+    anks::Stereo mixLivePaths(anks::Stereo, anks::Stereo);
+    void handleLiveNote(const anks::kinetakt::Event&);
+    juce::ValueTree saveLiveRackB();
+    void saveLiveHostValues(juce::ValueTree&);
+    bool stageLiveRackB(const juce::ValueTree&, std::unique_ptr<ModularProcessor>&);
+    juce::String startLiveBounce(int, int, int, bool);
+    void muteLiveRack(int);
+    void updateLiveParameters();
+    void interruptLiveBounce();
     modular_control::SuiteModel controlSuites;
     juce::CriticalSection controlSuiteLock;
     void refreshControlInstances();
@@ -295,7 +351,7 @@ private:
     static void publishPeak(std::atomic<float>&, double);
     double controlSeconds = 0, loopGain = .25;
     void prepareFxBanks();
-    void processMacros(const juce::MidiBuffer&, bool, double, int);
+    void processMacros(const juce::MidiBuffer&, bool, double, int, int midiFilter = 0);
     static void saveDrawing(juce::ValueTree&, const anks::performance::Drawing&);
     static bool restoreDrawing(const juce::ValueTree&, anks::performance::Drawing&);
     void applyMacro(int module, int field, double output);
@@ -361,8 +417,8 @@ private:
     std::array<std::atomic<float>*, anks::rackSlotCount> rackTypes{}, rackKinds{}, surgeKinds{};
     std::array<std::array<std::atomic<float>*, anks::rackFields.size()>, anks::rackSlotCount> rackPointers{};
     double freePpq = 0, audioRate = 48000;
-    static juce::AudioProcessorValueTreeState::ParameterLayout layout();
-    static void addSlotParameters(juce::AudioProcessorValueTreeState::ParameterLayout&, int);
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout(bool root = true);
+    static void addSlotParameters(modular_live::ParameterLayout&, int);
     void restoreChain(const juce::String&);
     static bool chainParameter(const juce::String&);
     float value(const char* id) const { return state.getRawParameterValue(id)->load(); }

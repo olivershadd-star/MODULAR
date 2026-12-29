@@ -2,7 +2,13 @@
 // Included after PerformanceIO's definitions. All conversion runs on the message
 // thread. The audio callback never encodes, allocates, opens files or commits slots.
 juce::String ModularProcessor::startBounce(int bars, int destination) {
+    if (liveOwner)
+        return liveOwner->startLiveBounce(1, bars, destination, false);
     serviceBounce();
+    const auto heldRack = nextBounceRack == 1 ? std::atomic_load(&liveBStorage) : nullptr;
+    auto* capturedRack = nextBounceRack == 1 ? heldRack.get() : this;
+    if (!capturedRack)
+        return "Rack Live indisponible.";
     if (destination < -1 || destination >= audioTrackCount)
         return "Piste de bounce invalide.";
     if (destination >= 0 && (destination != bounceEditing.load() || !hasBounceState(destination)))
@@ -12,7 +18,7 @@ juce::String ModularProcessor::startBounce(int bars, int destination) {
         const juce::ScopedLock lock(getCallbackLock());
         if (bounceBusy())
             return "Un bounce est deja en cours.";
-        if (synthMute->load() > .5f)
+        if (capturedRack->synthMute->load() > .5f)
             return "Reactiver le synthe avant le bounce.";
         {
             const juce::ScopedLock files(loopFileLock);
@@ -34,12 +40,15 @@ juce::String ModularProcessor::startBounce(int bars, int destination) {
     } catch (const std::bad_alloc&) {
         return "Memoire insuffisante pour le bounce.";
     }
-    auto construction = saveBounceConstruction(bars);
+    auto construction = capturedRack->saveBounceConstruction(bars);
+    construction.setProperty("liveRack", nextBounceRack, nullptr);
     const juce::ScopedLock lock(getCallbackLock());
     const juce::ScopedLock files(loopFileLock);
     if (bounceBusy())
         return "Un bounce est deja en cours.";
-    if (rate != audioRate || tempo != lineParams[1]->load() || synthMute->load() > .5f)
+    if (nextBounceRack == 1 && capturedRack != liveBPublished.load())
+        return "Rack B modifie : relancer le bounce.";
+    if (rate != audioRate || tempo != lineParams[1]->load() || capturedRack->synthMute->load() > .5f)
         return "Reglages modifies : relancer le bounce.";
     int target = -1;
     for (int i = 0; i < audioTrackCount; ++i)
@@ -54,6 +63,7 @@ juce::String ModularProcessor::startBounce(int bars, int destination) {
     }
     if (target < 0)
         return "Les 15 pistes sont occupees. Liberer une piste avant le bounce.";
+    bounceLiveRack.store(nextBounceRack);
     bounceConstruction = std::move(construction);
     bounceReplacing = destination >= 0;
     ++bounceGeneration;
@@ -63,10 +73,16 @@ juce::String ModularProcessor::startBounce(int bars, int destination) {
     return {};
 }
 void ModularProcessor::cancelBounce() {
+    if (liveOwner) {
+        liveOwner->cancelBounce();
+        return;
+    }
     const juce::ScopedLock lock(getCallbackLock());
     bounce.abort();
 }
 juce::String ModularProcessor::bounceMessage() const {
+    if (liveOwner)
+        return liveOwner->bounceMessage();
     using B = anks::performance::BounceCapture;
     auto phase = bounce.state();
     const int slot = bounceReserved.load() + 1;
@@ -172,6 +188,8 @@ void ModularProcessor::serviceBounce() {
                 loopPlayer.set(target, nullptr, false, false);
                 loopFiles[size_t(target)] = std::move(captured);
                 replaced = bounceReplacing;
+                if (freezeAfterBounce)
+                    muteLiveRack(bounceLiveRack.load());
             } else
                 message = "Bounce abandonne : piste occupee (aucun ecrasement).";
         }
@@ -179,6 +197,7 @@ void ModularProcessor::serviceBounce() {
         bounceReserved.store(-1);
         bounceConstruction = {};
         bounceReplacing = false;
+        freezeAfterBounce = false;
     }
     if (replaced)
         completeBounceEdit(target);

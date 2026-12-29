@@ -76,11 +76,11 @@ inline void BrandCase::paint(juce::Graphics& g) {
     g.setColour(juce::Colour(0xffa59992));
     g.setFont(9);
     g.drawText("ANKS LABS  /  " + juce::String(version), 72, 40, 150, 14, juce::Justification::centredLeft);
-    const float load = processor.audioLoad.load(), peak = processor.audioLoadPeak.load();
+    const float load = processor.chassis().audioLoad.load(), peak = processor.chassis().audioLoadPeak.load();
     g.setFont(11);
     g.drawText("Processeur " + juce::String(juce::roundToInt(load * 100)) + " %  |  pic " +
                    juce::String(juce::roundToInt(peak * 100)) + " %  |  retards " +
-                   juce::String(juce::int64(processor.lateCallbacks.load())),
+                   juce::String(juce::int64(processor.chassis().lateCallbacks.load())),
                12, getHeight() - 66, getWidth() - 24, 18, juce::Justification::centredLeft);
     auto bar = juce::Rectangle<float>(12, float(getHeight() - 45), float(getWidth() - 24), 6);
     g.setColour(juce::Colour(0xff2a2328));
@@ -910,9 +910,9 @@ private:
         meterArea = area.removeFromBottom(8);
     }
     void timerCallback() override {
-        meter = std::max(processor.meterPeak.exchange(0), meter * .85f);
+        meter = std::max(processor.chassis().meterPeak.exchange(0), meter * .85f);
         for (size_t i = 0; i < levels.size(); ++i)
-            levels[i] = std::max(processor.masterMeters[i].exchange(0), levels[i] * .85f);
+            levels[i] = std::max(processor.chassis().masterMeters[i].exchange(0), levels[i] * .85f);
         repaint(meterArea.expanded(2));
         repaint(0, 0, getWidth() - 80, 32);
     }

@@ -75,9 +75,8 @@ void ModularProcessor::selectPostRackFx(int side, int kind) {
 void ModularProcessor::closePostRackPreview() {
     if (bounceEditing.load() != 0)
         return;
-    engine.panic();
-    synthGain = 0;
-    synthSleeping = true;
-    synthTone.prepare(audioRate);
+    muteLiveRack(editingLiveRack.load());
+    if (editingLiveRack.load() == 0)
+        synthTone.prepare(audioRate);
     audioPostRack.reset();
 }

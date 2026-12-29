@@ -39,6 +39,19 @@ public:
     }
     int currentStep() const { return cursor; }
     double playPosition() const { return beat; }
+    void alignStart(double ppq, double sr, double bpm) {
+        if (running || !std::isfinite(ppq) || ppq < 0 || sr < 8000 || bpm <= 0)
+            return;
+        held = {};
+        beat = ppq;
+        stepNumber = uint64_t(std::ceil(ppq * 4 - 1e-8));
+        nextBeat = double(stepNumber) * .25;
+        frames = uint64_t(std::llround(ppq * 60 / bpm * sr));
+        seconds = double(frames) / sr;
+        beatError = 0;
+        cursor = -1;
+        running = true;
+    }
     template <class Sink> void stop(Sink&& sink) {
         for (auto& h : held)
             if (h.active) {

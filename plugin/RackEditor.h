@@ -1495,7 +1495,7 @@ public:
     static constexpr int designWidth = modular_ui::designWidth, designHeight = modular_ui::designHeight;
     RackEditor(ModularProcessor& p)
         : AudioProcessorEditor(p), processor(p), brand(p), files(p), engineScreen(p), voice(p), rack(p),
-          loops(p), macros(p), drawPanel(p), mixer(p), kinetaktPanel(p) {
+          loops(p.chassis()), macros(p), drawPanel(p), mixer(p.chassis()), kinetaktPanel(p.chassis()) {
         setResizable(true, true);
         setLookAndFeel(&theme);
         zoom = modular_ui::savedZoom();
@@ -1591,7 +1591,7 @@ private:
     void showSequencer(bool enabled) {
         if (enabled) {
             showMixer(false);
-            processor.enableKinetakt();
+            processor.chassis().enableKinetakt();
             drawPanel.setVisible(false);
         }
         rack.setVisible(!enabled);
@@ -1607,7 +1607,10 @@ private:
         modular_ui::saveZoom(zoom);
         auto size =
             modular_ui::initialEditorSize(lastWorkArea.isEmpty() ? displayWorkArea() : lastWorkArea, zoom);
-        setSize(size.x, size.y);
+        if (auto* outer = findParentComponentOfClass<juce::AudioProcessorEditor>())
+            outer->setSize(size.x, size.y);
+        else
+            setSize(size.x, size.y);
         resized();
     }
     static juce::Rectangle<int> displayWorkArea() {
@@ -1616,7 +1619,7 @@ private:
         return {0, 0, 1280, 800};
     }
     void fitStandalone() {
-        if (processor.wrapperType != juce::AudioProcessor::wrapperType_Standalone)
+        if (processor.chassis().wrapperType != juce::AudioProcessor::wrapperType_Standalone)
             return;
         auto* window = findParentComponentOfClass<juce::DocumentWindow>();
         if (!window)
@@ -1641,9 +1644,9 @@ private:
     }
     void timerCallback() override {
         fitStandalone();
-        if (processor.sequencerViewRequested.exchange(false)) {
+        if (processor.chassis().sequencerViewRequested.exchange(false)) {
             showSequencer(true);
-            const int track = processor.samplerTrackRequested.exchange(-1);
+            const int track = processor.chassis().samplerTrackRequested.exchange(-1);
             if (track >= 0)
                 kinetaktPanel.openSample(track);
         }
