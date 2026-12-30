@@ -22,6 +22,24 @@ void runEditableBounce(ModularProcessor& p) {
     check(!p.bounceBusy(), "editable bounce never completed");
     set(p, "line_play", 0);
 }
+void checkNoRecursiveAccompaniment(const juce::ValueTree& tree) {
+    check(!tree.hasType("LOOP") && !tree.hasType("BOUNCE_STATE"),
+          "construction recursively saved accompaniment or other bounces");
+    for (const auto& child : tree)
+        checkNoRecursiveAccompaniment(child);
+}
+void checkConstructionMacros(const juce::ValueTree& construction) {
+    const auto performance = construction.getChildWithName("PERFORMANCE");
+    check(performance.getNumChildren() == 9, "construction macro envelope lost its frozen format");
+    for (int i = 0; i < 8; ++i)
+        check(performance.getChild(i).hasType("MACRO"), "historical macro envelope changed");
+    const auto banks = performance.getChild(8);
+    check(banks.hasType("MACRO_BANKS") && int(banks.getProperty("version", 0)) == 1
+              && banks.getNumChildren() == 24, "construction did not retain the other three banks");
+    for (const auto& child : banks)
+        check(child.hasType("MACRO"), "unexpected resource inside macro banks");
+    checkNoRecursiveAccompaniment(performance);
+}
 void checkBounceRecall() {
     auto p = std::make_unique<ModularProcessor>();
     p->prepareToPlay(48000, 128);
@@ -43,8 +61,7 @@ void checkBounceRecall() {
     runEditableBounce(*p);
     check(p->hasBounceState(0), "bounce lacks construction");
     auto construction = bounceLane(*p, 0).getChildWithName("BOUNCE_STATE").getChild(0);
-    check(construction.getChildWithName("PERFORMANCE").getNumChildren() == 8,
-          "construction recursively saved accompaniment or other bounces");
+    checkConstructionMacros(construction);
     p->clearSample();
     p->setModuleType(8, anks::Module::Empty);
     set(*p, "loop1_level", -9);
