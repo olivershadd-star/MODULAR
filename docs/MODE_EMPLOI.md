@@ -1,4 +1,36 @@
-# Modular 1.17.1 — Mode d'emploi
+# Modular 1.17.2 — Mode d'emploi
+
+## Variantes independantes (1.17.2)
+
+Le bouton **Var. 1 / 16** dans la barre du haut ouvre les variantes du projet.
+Arretez le sequenceur et la lecture d'Ableton, puis choisissez **Creer une variation
+independante**. Vous travaillez maintenant dans la copie ; l'original reste dans
+la liste. Vous pouvez renommer la variante courante (40 caracteres maximum).
+
+La variante conserve les deux racks Live, les sources embarquees, les reglages,
+les quatre banques de macros et leurs courbes, les sequences, les boucles et leurs
+constructions de bounce. Modifiez la copie et rebouncez normalement. Le meme menu
+permet de retrouver l'original, puis de revenir a la copie avec ses retouches.
+Les changements sont retenus au changement de variante et lors de la sauvegarde
+du projet. Pensez a sauvegarder le projet sur disque avant de quitter.
+
+La console est commune : niveaux, panoramiques, mute/solo de la console, gain/EQ
+et mastering gardent leurs valeurs courantes au rappel d'une variante. Les
+reglages internes des modules, y compris leurs sorties, restent propres a chaque
+variante. Les controles de lecture des boucles et leurs regions sont aussi locaux.
+
+Les variantes inactives ne font pas tourner leurs moteurs audio. Elles occupent
+de la memoire pour leurs reglages et leurs fichiers : les chaines audio identiques
+sont partagees entre variantes et stockees dans une table commune. Le fichier
+conserve aussi l'etat courant historique pour la compatibilite. La limite existante
+de chargement d'un projet reste 320 Mio ; la taille peut augmenter avec les nouveaux
+rendus. Un preset instrument n'embarque pas les variantes du projet.
+
+Le rappel recharge les lecteurs a l'arret : relachez les touches avant de le lancer.
+Ce premier volet ne fait pas encore l'enchainement des variantes pendant la lecture,
+les occurrences liees ni l'arrangeur. Il ne faut pas confondre les variantes 1-16
+avec les racks Live A/B, les memoires A/B des modules ou les patterns Kinetakt.
+
 
 ## Contrôles, banques et mémoires de module (1.17.1)
 

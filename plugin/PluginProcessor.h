@@ -15,6 +15,7 @@
 #include "LiveParameterMirror.h"
 #include "MacroControlModel.h"
 #include "LiveAlignment.h"
+#include "VariantBank.h"
 class ModularProcessor final : public juce::AudioProcessor, private juce::Timer,
                                private juce::AudioProcessorValueTreeState::Listener {
 public:
@@ -69,6 +70,12 @@ public:
     juce::String freezeLiveRack(int rack, int bars);
     std::atomic<uint64_t> liveRenderedSamples{0};
     std::atomic<int> liveEditorFocus{0};
+    juce::String duplicateVariant();
+    juce::String selectVariant(int);
+    int currentVariant() const;
+    juce::String variantName(int) const;
+    void renameVariant(const juce::String&);
+    bool hasVariant(int) const;
     bool saveRecipe(const juce::File&, bool module, int identity = 0);
     bool loadRecipe(const juce::File&, bool module, int identity = 0);
     std::array<juce::String, 8> modulationTargetLabels(int identity) const;
@@ -358,6 +365,12 @@ private:
                         juce::StringArray&, int&) const;
     std::array<std::array<std::atomic<float>*, 16>, anks::rackSlotCount> fxPointers{};
     std::array<bool, anks::rackSlotCount> fxPrepared{};
+    modular_variants::Bank variants;
+    bool recallingVariant = false, capturingVariant = false;
+    juce::ValueTree variantSnapshot();
+    juce::ValueTree saveVariants(const juce::ValueTree&);
+    juce::String variantChangeError() const;
+    void preserveVariantMixer(juce::ValueTree&);
     struct LoopFile {
         std::unique_ptr<anks::Sample> sample;
         juce::MemoryBlock bytes;

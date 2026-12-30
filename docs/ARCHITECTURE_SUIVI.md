@@ -125,3 +125,11 @@ Les identifiants des anciens paramètres restent figés ; les 24 valeurs supplé
 par rack sont ajoutées après eux. Les banques sont destinées à la construction avant gel.
 Le routage multicible/relatif et la généralisation aux traitements aval restent à étudier.
 Les lots 5 à 8 et les mesures sur le PC du studio restent à réaliser.
+
+## Lot 5A — variantes de construction a l'arret (1.17.2)
+
+Premiere livraison ciblee du lot 5 : seize instantanes independants, copie/renommage,
+rappel par le chemin de projet existant, console commune et ressources audio
+partagees entre variantes. Aucun changement de DSP ou d'identifiant VST.
+Voir [le contrat et les limites](VALIDATION_VARIANTES_5A.md). Les occurrences liees,
+la copie de piste et les transitions musicales restent pour la suite du lot 5/6.

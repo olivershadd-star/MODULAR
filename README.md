@@ -1,4 +1,13 @@
-# ANKS LABS / MODULAR 1.17.1
+# ANKS LABS / MODULAR 1.17.2
+
+Nouveau 1.17.2 : **variantes independantes a l'arret**, jusqu'a seize constructions
+par projet, accessibles par le bouton Var. de la barre superieure. Dupliquer,
+modifier, rebouncer puis revenir a l'original. Les racks Live, sources, sequences,
+macros et bounces sont propres a la variante ; la console et le mastering restent
+communs. Les variantes partagent les donnees audio identiques dans leur table de
+ressources, sans faire tourner de moteurs supplementaires.
+[Portee et verification du lot 5A](docs/VALIDATION_VARIANTES_5A.md).
+
 
 Nouveau 1.17.1 : **Contrôle Suite pour les familles de modules audio**, quatre banques
 renommables de huit macros par rack Live et **deux mémoires de réglages A/B par module**.

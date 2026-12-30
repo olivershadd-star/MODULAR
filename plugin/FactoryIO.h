@@ -101,6 +101,7 @@ bool ModularProcessor::saveInstrumentPreset(const juce::File& file) {
     auto xml = getXmlFromBinary(data.getData(), int(data.getSize()));
     auto tree = juce::ValueTree::fromXml(*xml);
     tree.removeChild(tree.getChildWithName("LIVE_RACK_B"), nullptr);
+    tree.removeChild(tree.getChildWithName("VARIANTS"), nullptr);
     for (int i = tree.getNumChildren() - 1; i >= 0; --i)
         if (tree.getChild(i).getProperty("id").toString().startsWith("live_b_"))
             tree.removeChild(i, nullptr);

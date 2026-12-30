@@ -1895,6 +1895,7 @@ void checkOscillatorTypes() {
 #include "test_drawing_plugin.h"
 #include "test_live_plugin.h"
 #include "test_controls4_plugin.h"
+#include "test_variants_plugin.h"
 #include "bench_live_plugin.h"
 int runTests() {
     juce::ScopedJuceInitialiser_GUI init;
@@ -1912,6 +1913,7 @@ int runTests() {
     if (std::getenv("ANKS_UI_PREVIEW") == nullptr) {
         checkLiveRacks();
         checkLot4Controls();
+        checkVariants();
     }
     checkLifeModules();
     checkPitchAndWheel();
@@ -2749,6 +2751,8 @@ int runTests() {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 3 && juce::String(argv[1]) == "--preview-variants")
+        return previewVariants(juce::File(juce::String(argv[2])));
     if (argc == 3 && juce::String(argv[1]) == "--preview-controls")
         return previewControls4(juce::File(juce::String(argv[2])));
     if (argc == 3 && juce::String(argv[1]) == "--preview-live-a")

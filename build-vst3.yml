@@ -137,6 +137,8 @@ jobs:
           make_latest: "true"
           files: Livraison/*.zip
           body: |
+            **Nouveau 1.17.2 :** seize variantes de construction independantes par projet, copie/renommage/rappel a l'arret, racks Live et bounces conserves par variante, console et mastering communs. Ressources audio identiques partagees entre variantes, aucun moteur audio supplementaire. Anciens parametres VST et traitements audio conserves. Premier volet du lot 5 ; arrangeur a venir.
+
             **Nouveau 1.17.1 :** Controle Suite etendu aux familles de modules audio, quatre banques actives de huit macros par rack Live, rattrapage MIDI au changement de banque, identites protegees contre les remplacements et deux memoires A/B par module sans DSP duplique. Reglages avances pilotables ; projets, recettes et bounces conservent les nouveaux etats. Anciens identifiants VST inchanges.
 
             **Nouveau 1.17.0 :** deux racks Live A/B independants et polyphoniques, sources/modules/macros propres, transport/master communs, ligne 16 pas B synchronisee ; Figer capture puis coupe seulement le rack choisi, reprise dans le bon moteur, parametres historiques conserves. B desactive par defaut, canal MIDI 2 quand actif. Mesures CPU/memoire comparees incluses ; validation studio a effectuer.

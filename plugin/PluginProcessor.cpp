@@ -1075,6 +1075,9 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
                              sourceBytes.getSize() > 0 ? sourceBytes.toBase64Encoding() : juce::String{},
                              nullptr);
     }
+    snapshot.removeChild(snapshot.getChildWithName("VARIANTS"), nullptr);
+    if (!liveOwner && !capturingVariant && variants.enabled())
+        snapshot.addChild(saveVariants(snapshot), -1, nullptr);
     auto xml = snapshot.createXml();
     copyXmlToBinary(*xml, dest);
 }
@@ -1115,6 +1118,12 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
     if (!xml || !xml->hasTagName("ANKS3"))
         return false;
     auto tree = juce::ValueTree::fromXml(*xml);
+    modular_variants::Bank restoredVariants;
+    const auto variantTree = tree.getChildWithName("VARIANTS");
+    if (!instrumentOnly && !liveOwner && !recallingVariant
+        && !modular_variants::Bank::decode(variantTree, restoredVariants))
+        return false;
+    tree.removeChild(variantTree, nullptr);
     std::unique_ptr<ModularProcessor> stagedLive;
     std::shared_ptr<ModularProcessor> retiredLive;
     const bool replaceLive = !liveOwner && !instrumentOnly;
@@ -1247,6 +1256,8 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
         audioPostRack.reset();
     if (!liveOwner && !instrumentOnly)
         liveEditorFocus.store(bounceEditing.load() >= 0 ? editingLiveRack.load() : 0);
+    if (!instrumentOnly && !liveOwner && !recallingVariant)
+        variants = std::move(restoredVariants);
     if (previewTrack >= 0) {
         editingLiveRack.store(0);
         bounceEditing.store(previewTrack);
@@ -2053,3 +2064,4 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
 #include "ModuleCompareIO.h"
 #include "PostRackIO.h"
 #include "LiveRackIO.h"
+#include "VariantIO.h"

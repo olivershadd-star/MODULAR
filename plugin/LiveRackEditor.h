@@ -6,7 +6,7 @@ class LiveRackEditor final : public juce::AudioProcessorEditor, private juce::Ti
     ModularProcessor& processor;
     std::shared_ptr<ModularProcessor> heldB;
     std::unique_ptr<RackEditor> view;
-    juce::TextButton a{"Live A"}, b{"Live B"}, freeze{"Figer le rack"};
+    juce::TextButton a{"Live A"}, b{"Live B"}, freeze{"Figer le rack"}, variant{"Variantes"};
     juce::ToggleButton enabled{"B actif"};
     juce::ComboBox bars;
     juce::Slider level, pan;
@@ -19,8 +19,8 @@ public:
         setLookAndFeel(&theme);
         setResizable(true, true);
         setResizeLimits(480, 360, 10000, 10000);
-        for (auto* c : std::array<juce::Component*, 8>{
-                 &a, &b, &freeze, &enabled, &bars, &level, &pan, &status})
+        for (auto* c : std::array<juce::Component*, 9>{
+                 &a, &b, &freeze, &enabled, &bars, &level, &pan, &status, &variant})
             addAndMakeVisible(*c);
         a.setComponentID("live_select_a");
         b.setComponentID("live_select_b");
@@ -31,6 +31,9 @@ public:
             actionError.clear();
             processor.enableLiveB(enabled.getToggleState());
         };
+        variant.setComponentID("variant_select");
+        variant.setTooltip("Variantes independantes : copie et rappel a l'arret, console partagee.");
+        variant.onClick = [this] { chooseVariant(); };
         configureControls();
         select(processor.liveEditorFocus.load() == 1);
         auto initial = modular_ui::initialEditorSize({0, 0, 1280, 800}, modular_ui::savedZoom());
@@ -54,7 +57,8 @@ public:
         freeze.setBounds(bounds(352, 120));
         level.setBounds(bounds(480, 118));
         pan.setBounds(bounds(604, 118));
-        status.setBounds(bounds(730, 310));
+        status.setBounds(bounds(730, 176));
+        variant.setBounds(bounds(912, 128));
         if (view)
             view->setBounds(0, 32, getWidth(), std::max(1, getHeight() - 32));
     }
@@ -69,6 +73,34 @@ public:
         return -1;
     }
 private:
+    void renameCurrentVariant() {
+        juce::AlertWindow dialog("Nom de la variante", "40 caracteres maximum",
+                                juce::MessageBoxIconType::NoIcon);
+        dialog.addTextEditor("name", processor.variantName(processor.currentVariant()));
+        dialog.addButton("Renommer", 1, juce::KeyPress(juce::KeyPress::returnKey));
+        dialog.addButton("Annuler", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+        if (dialog.runModalLoop() == 1)
+            processor.renameVariant(dialog.getTextEditorContents("name"));
+    }
+    void chooseVariant() {
+        juce::PopupMenu menu;
+        for (int i = 0; i < modular_variants::count; ++i)
+            if (processor.hasVariant(i))
+                menu.addItem(i + 1, juce::String(i + 1) + " / " + processor.variantName(i),
+                             true, processor.currentVariant() == i);
+        menu.addSeparator();
+        menu.addItem(100, "Creer une variation independante");
+        menu.addItem(101, "Renommer la variante courante");
+        const int chosen = menu.show();
+        if (chosen == 101)
+            renameCurrentVariant();
+        else if (chosen != 0) {
+            actionError = chosen == 100 ? processor.duplicateVariant() : processor.selectVariant(chosen - 1);
+            if (actionError.isEmpty())
+                select(processor.liveEditorFocus.load() == 1);
+        }
+        timerCallback();
+    }
     void configureControls() {
         for (int n : {1, 2, 4, 8})
             bars.addItem(juce::String(n) + " mesures", n);
@@ -109,6 +141,7 @@ private:
         resized();
     }
     void timerCallback() override {
+        variant.setButtonText("Var. " + juce::String(processor.currentVariant() + 1) + " / 16");
         enabled.setToggleState(processor.liveBEnabled(), juce::dontSendNotification);
         const bool requestedB = processor.liveEditorFocus.load() == 1;
         if (requestedB != showingB)
