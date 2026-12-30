@@ -1,4 +1,54 @@
-# Modular 1.17.0 — Mode d'emploi
+# Modular 1.17.1 — Mode d'emploi
+
+## Contrôles, banques et mémoires de module (1.17.1)
+
+**Quatre banques par rack Live.** Le menu en haut des macros choisit A (1–8),
+B (9–16), C (17–24) ou D (25–32). Les quatre banques travaillent ensemble : le menu
+change uniquement les huit potards visibles et la banque commandée par MIDI.
+Double-cliquez le nom LIFE, MOTION, LIVE ou ARRANGE pour le renommer.
+Chaque macro garde ses réglages, son LFO, son dessin et son geste REC propres.
+L'éditeur de dessin ouvre les huit macros de la banque concernée ; son annulation
+reste indépendante pour chaque macro.
+
+**MIDI.** Les CC appris s'appliquent à la banque choisie du rack concerné. Au changement
+de banque, rejoignez la valeur affichée avec votre potard pour prendre la main :
+il ne fait plus sauter la valeur dès son premier mouvement. Les huit macros historiques
+conservent leur comportement initial tant qu'on ne change pas de banque. Live B
+continue à recevoir le canal 2 quand il est actif. Les verrous Kinétakt continuent
+à commander les huit macros historiques, même si une autre banque est affichée.
+
+**Une cible claire.** Une macro vise un paramètre d'une instance ou du châssis.
+Les réglages avancés, notamment le deuxième corps, les fréquences d'EQ ou le balayage
+du grain, peuvent maintenant être ciblés. Les banques nouvelles n'écrasent pas
+silencieusement un autre contrôleur absolu du même paramètre : la première banque
+prioritaire A, puis B, C, D est conservée ; le conflit est indiqué. Les anciens
+routages multiples de la banque A gardent leur priorité historique.
+
+**Contrôle Suite.** Dans un module Contrôle 1/2, ouvrez « ... », choisissez Suite puis
+l'instance à compléter. Les commandes déjà visibles sur l'original sont retirées de
+la Suite. Un deuxième Contrôle prend la page suivante. Les modes Écran restent disponibles.
+Selon l'algorithme, certaines commandes restent en sommeil. Quand la page n'a plus de
+commandes supplémentaires, le panneau le signale.
+
+**Identité.** Déplacer un module conserve ses cibles. Supprimer ou remplacer l'instance,
+même en revenant au même type par automation, invalide ses anciennes liaisons. La macro
+signale « Cible absente » ; ouvrez ses détails et utilisez « Relier à cette instance »
+pour confirmer une nouvelle destination. La Suite dispose de sa propre commande Relier.
+
+**A/B dans un module.** Les petits boutons A et B de son en-tête comparent deux jeux de
+réglages de ce module. Ils sont distincts des deux racks Live et des deux oscillateurs.
+Au premier usage, les deux mémoires partent des réglages actuels. Choisissez B,
+modifiez le module, puis revenez à A pour comparer. Dans « ... », A→B et B→A copient
+les réglages. Aucun deuxième traitement DSP n'est créé. Les macros continuent à agir
+sur les paramètres courants ; elles peuvent donc prendre le dessus sur un réglage
+comparé. Les réglages dormants sont conservés dans les deux mémoires.
+
+Un projet, un preset instrument et un bounce gardent les quatre banques, les liens
+et les mémoires A/B. Une recette de module copie ses deux mémoires vers une nouvelle
+instance indépendante. Les fichiers anciens chargent leurs huit macros en banque A,
+avec les trois autres banques non assignées. L'arrangeur et les routages multicibles
+ou relatifs ne sont pas ajoutés par cette livraison.
+
 
 ## Deux racks Live A/B (1.17.0)
 

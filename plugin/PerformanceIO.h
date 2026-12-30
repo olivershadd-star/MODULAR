@@ -1,16 +1,32 @@
 #pragma once
 #include "DrawingIO.h"
+#include "MacroBankIO.h"
 ModularProcessor::MacroInfo ModularProcessor::macroInfo(int i) const {
+    if (i < 0 || i >= macroCount)
+        return {};
     const juce::SpinLock::ScopedLockType guard(performanceLock);
-    return {macros[size_t(i)], macroPointers[size_t(i)]->load(), macroOutputs[size_t(i)].load()};
+    const auto& m = macros[size_t(i)];
+    const bool orphan = m.module >= 0 && m.module < slotCount
+                        && macroTargetEpoch[size_t(i)].load() != instanceEpochs[size_t(m.module)].load();
+    return {m, macroPointers[size_t(i)]->load(), macroOutputs[size_t(i)].load(),
+            orphan, !orphan && m.module >= 0 && effectiveMacroModule(i) < 0};
 }
 void ModularProcessor::setMacro(int i, const anks::performance::Macro& m) {
-    if (i < 0 || i > 7)
+    if (i < 0 || i >= macroCount)
         return;
+    const juce::ScopedLock lock(controlSuiteLock);
+    refreshControlInstances();
     const juce::SpinLock::ScopedLockType guard(performanceLock);
+    const bool changed = macros[size_t(i)].module != m.module || macros[size_t(i)].field != m.field;
     macros[size_t(i)] = m;
+    if ((changed || macroTargetUids[size_t(i)].isEmpty()) && m.module >= 0 && m.module < slotCount) {
+        macroTargetUids[size_t(i)] = juce::String(controlSuites.instances[size_t(m.module)].uid);
+        macroTargetEpoch[size_t(i)].store(instanceEpochs[size_t(m.module)].load());
+    }
 }
 void ModularProcessor::recordMacro(int i) {
+    if (i < 0 || i >= macroCount)
+        return;
     const juce::SpinLock::ScopedLockType guard(performanceLock);
     if (macros[size_t(i)].record || macros[size_t(i)].recording) {
         macros[size_t(i)].record = macros[size_t(i)].recording = false;
@@ -21,10 +37,14 @@ void ModularProcessor::recordMacro(int i) {
     macros[size_t(i)].recording = false;
 }
 void ModularProcessor::clearMacro(int i) {
+    if (i < 0 || i >= macroCount)
+        return;
     const juce::SpinLock::ScopedLockType guard(performanceLock);
     macros[size_t(i)].clear();
 }
 void ModularProcessor::learnMacro(int i) {
+    if (i < 0 || i >= macroCount)
+        return;
     midiLearn.store(midiLearn.load() == i ? -1 : i);
 }
 void ModularProcessor::prepareFxBanks() {
@@ -89,6 +109,10 @@ std::vector<std::pair<int, juce::String>> ModularProcessor::macroTargets(int id)
         for (const auto& f : anks::lifeFields)
             if (f.group == p.type)
                 add(anks::performance::index(&f), f.label);
+    for (const auto& detail : moduleDetailFields(id))
+        for (size_t i = 0; i < anks::rackFields.size(); ++i)
+            if (detail.first == anks::rackFields[i].id && anks::performance::target(p, int(i)).field)
+                add(int(i), detail.second);
     return out;
 }
 void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, double beat, int frames,
@@ -96,7 +120,9 @@ void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, do
     const juce::SpinLock::ScopedTryLockType guard(performanceLock);
     if (!guard.isLocked()) {
         for (const auto& c : macroCache)
-            applyMacro(c.module, c.field, c.output);
+            if (c.module == slotCount || (c.module >= 0
+                && c.epoch == instanceEpochs[size_t(c.module)].load()))
+                applyMacro(c.module, c.field, c.output);
         applyWheel();
         controlSeconds += frames / audioRate;
         return;
@@ -110,27 +136,39 @@ void ModularProcessor::processMacros(const juce::MidiBuffer& midi, bool play, do
         if (learn >= 0) {
             macros[size_t(learn)].cc = m.getControllerNumber();
             macros[size_t(learn)].channel = m.getChannel();
+            macroPickup[size_t(learn)].caught = true;
         }
         readWheel(m);
-        for (int i = 0; i < 8; ++i)
-            if (macros[size_t(i)].cc == m.getControllerNumber() &&
+        for (int i = 0; i < macroCount; ++i)
+            if (i / 8 == activeMacroBank.load() && macros[size_t(i)].cc == m.getControllerNumber() &&
                 (macros[size_t(i)].channel == 0 || macros[size_t(i)].channel == m.getChannel())) {
-                midiValues[size_t(i)].store(m.getControllerValue() / 127.f);
+                const float value = m.getControllerValue() / 127.f;
+                if (!macroPickup[size_t(i)].accept(value, macroPointers[size_t(i)]->load()))
+                    continue;
+                midiValues[size_t(i)].store(value);
                 midiVersion[size_t(i)].fetch_add(1);
             }
     }
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < macroCount; ++i) {
         auto& m = macros[size_t(i)];
         double value = (midiVersion[size_t(i)].load() != midiApplied[size_t(i)].load())
                            ? midiValues[size_t(i)].load()
                            : macroPointers[size_t(i)]->load();
-        if (std::isfinite(kinetaktMacros[size_t(i)]))
+        if (i >= 8 && m.module < 0 && !m.record && !m.recording) {
+            macroOutputs[size_t(i)].store(float(value));
+            macroCache[size_t(i)] = {};
+            continue;
+        }
+        if (i < 8 && std::isfinite(kinetaktMacros[size_t(i)]))
             value = kinetaktMacros[size_t(i)];
         double output = m.evaluate(value, beat, controlSeconds, play);
         macroOutputs[size_t(i)].store(float(output));
-        macroCache[size_t(i)] = {m.module, m.field, output, m.low, m.high,
-                               m.mode == 0 && !m.hasCurve && !m.record && !m.recording};
-        applyMacro(m.module, m.field, output);
+        const int destination = effectiveMacroModule(i);
+        macroCache[size_t(i)] = {destination, m.field, output, m.low, m.high,
+                               m.mode == 0 && !m.hasCurve && !m.record && !m.recording,
+                               destination >= 0 && destination < slotCount
+                                   ? instanceEpochs[size_t(destination)].load() : 0};
+        applyMacro(destination, m.field, output);
     }
     applyWheel();
     controlSeconds += frames / audioRate;
@@ -145,9 +183,11 @@ void ModularProcessor::applyMacro(int module, int field, double output) {
 void ModularProcessor::readWheel(const juce::MidiMessage& m) {
     if (m.getControllerNumber() != 1)
         return;
-    for (const auto& macro : macros)
+    for (int index = activeMacroBank.load() * 8; index < activeMacroBank.load() * 8 + 8; ++index) {
+        const auto& macro = macros[size_t(index)];
         if (macro.cc == 1 && (macro.channel == 0 || macro.channel == m.getChannel()))
             return;
+    }
     modWheel = m.getControllerValue() / 127.;
     const int dest = int(std::lround(chassisPointers[anks::mod_wheel]->load()));
     if (dest >= anks::wheelFirstMacro && dest < anks::wheelFirstMacro + 8) {
@@ -164,8 +204,10 @@ double ModularProcessor::liveModulation(const juce::String& id) const {
     const juce::SpinLock::ScopedTryLockType guard(performanceLock);
     if (!guard.isLocked())
         return std::numeric_limits<double>::quiet_NaN();
-    for (int i = 7; i >= 0; --i) {
+    for (int i = macroCount - 1; i >= 0; --i) {
         const auto& m = macros[size_t(i)];
+        if (effectiveMacroModule(i) < 0)
+            continue;
         if (m.module == anks::performance::engineTarget && anks::performance::engineField(m.field) &&
             id == anks::chassisFields[size_t(m.field)].id)
             return anks::performance::chassisValue(anks::chassisFields[size_t(m.field)],
@@ -270,29 +312,12 @@ juce::ValueTree ModularProcessor::savePerformance(bool includeLoops) const {
     juce::ValueTree t("PERFORMANCE");
     {
         const juce::SpinLock::ScopedLockType guard(performanceLock);
-        for (const auto& m : macros) {
-            juce::ValueTree a("MACRO");
-            a.setProperty("module", m.module, nullptr);
-            a.setProperty("field", m.field, nullptr);
-            a.setProperty("mode", m.mode, nullptr);
-            a.setProperty("shape", m.shape, nullptr);
-            a.setProperty("cc", m.cc, nullptr);
-            a.setProperty("channel", m.channel, nullptr);
-            a.setProperty("low", m.low, nullptr);
-            a.setProperty("high", m.high, nullptr);
-            a.setProperty("cycles", m.cycles, nullptr);
-            a.setProperty("hz", m.hz, nullptr);
-            a.setProperty("depth", m.depth, nullptr);
-            a.setProperty("sync", m.sync, nullptr);
-            a.setProperty("hasCurve", m.hasCurve, nullptr);
-            juce::String text;
-            for (float v : m.curve)
-                text += juce::String(v, 6) + ",";
-            a.setProperty("curve", text, nullptr);
-            saveDrawing(a, m.drawing);
+        for (int i = 0; i < 8; ++i) {
+            auto a = saveMacroSettings(i);
             t.addChild(a, -1, nullptr);
         }
     }
+    t.addChild(saveMacroBanks(), -1, nullptr);
     if (includeLoops) {
         const juce::ScopedLock lock(loopFileLock);
         t.setProperty("editingBounce", bounceEditing.load(), nullptr);
@@ -311,13 +336,20 @@ juce::ValueTree ModularProcessor::savePerformance(bool includeLoops) const {
     }
     return t;
 }
-bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo, bool keepLoops) {
+bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo, bool keepLoops,
+                                         bool keepMidi) {
     const int liveRack = int(t.getProperty("editingLiveRack", 0));
     if (liveRack < 0 || liveRack > 1)
         return false;
     const bool keepOtherCapture = keepLoops && !liveOwner && bounceLiveRack.load() == 1 && bounceBusy();
     std::array<LoopFile, loopCount> loaded;
-    std::array<anks::performance::Macro, 8> settings;
+    auto prepared = std::make_unique<std::array<anks::performance::Macro, macroCount>>();
+    auto& settings = *prepared;
+    std::array<juce::String, macroCount> incomingUids{};
+    juce::StringArray names;
+    int selectedBank = 0;
+    if (!readMacroBanks(t.getChildWithName("MACRO_BANKS"), settings, names, selectedBank))
+        return false;
     int mi = 0, li = 0;
     for (int n = 0; n < t.getNumChildren(); ++n) {
         auto a = t.getChild(n);
@@ -325,36 +357,9 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
             if (mi >= 8)
                 return false;
             auto& m = settings[size_t(mi++)];
-            m.module = juce::jlimit(-1, slotCount, int(a.getProperty("module", -1)));
-            m.field = juce::jlimit(
-                0, int(anks::rackFields.size() + anks::lightFields.size() + 9 + anks::lifeFields.size()),
-                int(a.getProperty("field", 1)));
-            m.mode = juce::jlimit(0, 2, int(a.getProperty("mode", 0)));
-            m.shape = juce::jlimit(0, 3, int(a.getProperty("shape", 0)));
-            m.cc = juce::jlimit(-1, 127, int(a.getProperty("cc", -1)));
-            m.channel = juce::jlimit(0, 16, int(a.getProperty("channel", 0)));
-            auto read = [&](const char* key, double def, double min, double max) {
-                double v = double(a.getProperty(key, def));
-                return std::isfinite(v) ? juce::jlimit(min, max, v) : def;
-            };
-            m.low = read("low", 0, 0, 1);
-            m.high = read("high", 1, 0, 1);
-            m.cycles = read("cycles", 1, .0625, 16);
-            m.hz = read("hz", 1, .01, 20);
-            m.depth = read("depth", 1, 0, 1);
-            m.sync = bool(a.getProperty("sync", true));
-            m.hasCurve = bool(a.getProperty("hasCurve", false));
-            auto points = juce::StringArray::fromTokens(a.getProperty("curve").toString(), ",", "");
-            if (m.hasCurve && points.size() < anks::performance::points)
+            if (!readMacroSettings(a, m))
                 return false;
-            for (int i = 0; i < juce::jmin(points.size(), anks::performance::points); ++i) {
-                auto v = points[i].getDoubleValue();
-                if (!std::isfinite(v) || v < 0 || v > 1)
-                    return false;
-                m.curve[size_t(i)] = float(v);
-            }
-            if (!restoreDrawing(a, m.drawing))
-                return false;
+            incomingUids[size_t(mi - 1)] = a.getProperty("targetUid").toString();
         } else if (a.hasType("LOOP") && !keepLoops) {
             if (li >= loopCount)
                 return false;
@@ -381,15 +386,21 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
             l.construction = construction.createCopy();
         }
     }
+    for (const auto& node : t.getChildWithName("MACRO_BANKS"))
+        incomingUids[size_t(int(node.getProperty("index")))] = node.getProperty("targetUid").toString();
     const juce::ScopedLock lock(getCallbackLock());
     {
         const juce::SpinLock::ScopedLockType guard(performanceLock);
-        if (keepLoops)
+        if (keepMidi)
             for (size_t i = 0; i < settings.size(); ++i) {
                 settings[i].cc = macros[i].cc;
                 settings[i].channel = macros[i].channel;
             }
         macros = settings;
+        macroTargetUids = incomingUids;
+        activeMacroBank.store(selectedBank);
+        for (int bank = 0; bank < 4; ++bank)
+            macroBankNames[size_t(bank)] = names[bank];
         if (!keepOtherCapture) {
             ++bounceGeneration;
             bounceReserved.store(-1);
@@ -414,8 +425,12 @@ bool ModularProcessor::restorePerformance(const juce::ValueTree& t, double tempo
     for (auto& c : macroCache)
         c = {};
     midiLearn = -1;
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < macroCount; ++i) {
         midiApplied[i].store(midiVersion[i].load());
+        macroPickup[size_t(i)] = {};
+        if (selectedBank != 0 && i / 8 == selectedBank)
+            macroPickup[size_t(i)].reset();
+    }
     return true;
 }
 

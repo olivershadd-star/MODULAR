@@ -112,3 +112,16 @@ Le protocole de vérification et les limites sont décrits dans
 [VALIDATION_LIVE_3.md](VALIDATION_LIVE_3.md). Le banc CPU/mémoire est fourni dans
 le téléchargement ; les mesures sur la machine du studio restent à faire avant
 une extension du nombre de moteurs. Les lots 4 à 8 restent à réaliser.
+
+
+## Lot 4 — contrôles des modules (1.17.1)
+
+Généralisation des Suites par catalogue partagé avec les détails et déclaration des
+huit commandes réellement affichées. Identités protégées par un compteur d'événements
+sur les sélecteurs de type, y compris les changements rapides aller-retour.
+Quatre banques actives de huit macros par rack Live, mémoires A/B par instance et
+extensions XML optionnelles. Détails : [validation du lot 4](VALIDATION_CONTROLES_4.md).
+Les identifiants des anciens paramètres restent figés ; les 24 valeurs supplémentaires
+par rack sont ajoutées après eux. Les banques sont destinées à la construction avant gel.
+Le routage multicible/relatif et la généralisation aux traitements aval restent à étudier.
+Les lots 5 à 8 et les mesures sur le PC du studio restent à réaliser.

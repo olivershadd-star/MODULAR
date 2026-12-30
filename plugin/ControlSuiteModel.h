@@ -35,6 +35,9 @@ struct SuiteModel {
     void update(int slot, int type, const std::string& uid) {
         if (slot < 0 || slot >= count || instances[size_t(slot)].type == type)
             return;
+        renew(slot, type, uid);
+    }
+    void renew(int slot, int type, const std::string& uid) {
         instances[size_t(slot)] = {uid, type};
         bindings[size_t(slot)] = {};
     }

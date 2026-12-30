@@ -2,9 +2,15 @@
 // UI/save metadata. No callback dependency and no additional DSP/value storage.
 void ModularProcessor::refreshControlInstances() {
     const juce::ScopedLock lock(controlSuiteLock);
-    for (int i = 0; i < slotCount; ++i)
-        if (controlSuites.instances[size_t(i)].type != moduleType(i))
-            controlSuites.update(i, moduleType(i), juce::Uuid().toString().toStdString());
+    for (int i = 0; i < slotCount; ++i) {
+        const auto epoch = instanceEpochs[size_t(i)].load();
+        if (controlSuites.instances[size_t(i)].type != moduleType(i)
+            || observedEpochs[size_t(i)] != epoch) {
+            controlSuites.renew(i, moduleType(i), juce::Uuid().toString().toStdString());
+            controlSurfaces[size_t(i)].clear();
+        }
+        observedEpochs[size_t(i)] = epoch;
+    }
 }
 bool ModularProcessor::linkControlSuite(int control, int target) {
     const juce::ScopedLock lock(controlSuiteLock);
@@ -13,16 +19,18 @@ bool ModularProcessor::linkControlSuite(int control, int target) {
     refreshControlInstances();
     if (target < 0)
         target = suggestControlSuiteTarget(control);
-    return target >= 0 && target < slotCount && moduleType(target) == anks::Module::Granular
+    return target >= 0 && target < slotCount && moduleType(target) != anks::Module::Empty && !anks::isControl(moduleType(target))
            && controlSuites.link(control, target);
 }
 int ModularProcessor::suggestControlSuiteTarget(int control) const {
     if (control < 0 || control >= slotCount || !anks::isControl(moduleType(control)))
         return -1;
-    int target = -1;
+    int target = -1, fallback = -1;
     for (int id : rackChain()) {
         if (id == control)
-            return target;
+            return target >= 0 ? target : fallback;
+        if (moduleType(id) != anks::Module::Empty && !anks::isControl(moduleType(id)))
+            fallback = id;
         if (moduleType(id) == anks::Module::Granular)
             target = id;
     }
@@ -42,7 +50,7 @@ int ModularProcessor::controlSuiteTarget(int control) {
     const juce::ScopedLock lock(controlSuiteLock);
     refreshControlInstances();
     const int id = controlSuites.target(control);
-    return id >= 0 && moduleType(id) == anks::Module::Granular ? id : -1;
+    return id >= 0 && moduleType(id) != anks::Module::Empty && !anks::isControl(moduleType(id)) ? id : -1;
 }
 int ModularProcessor::controlSuitePage(int control) {
     const juce::ScopedLock lock(controlSuiteLock);
@@ -59,10 +67,18 @@ juce::String ModularProcessor::controlSuiteSignature(int control) {
         return {};
     const auto& binding = controlSuites.bindings[size_t(control)];
     const int target = controlSuiteTarget(control);
-    const auto mode = target < 0 ? -1.f : state.getRawParameterValue(
-        "m" + juce::String(target + 1) + "_grain_mode")->load();
-    return juce::String(binding.target) + ":" + juce::String(binding.page) + ":"
-           + juce::String(target) + ":" + juce::String(mode);
+    juce::String signature = juce::String(binding.target) + ":" + juce::String(binding.page)
+                             + ":" + juce::String(target);
+    if (target >= 0) {
+        for (const auto* key : {"grain_mode", "filter_mode", "link", "aw_a_kind", "aw_b_kind",
+                                "dsp_v2", "lfo_sync"})
+            signature += ":" + juce::String(rawParameter("m" + juce::String(target + 1) + "_" + key)->load());
+        for (const auto& field : moduleDetailFields(target))
+            signature += ":" + field.first;
+        for (const auto& field : controlSurfaces[size_t(target)])
+            signature += ":" + field.first;
+    }
+    return signature;
 }
 std::vector<std::pair<juce::String, juce::String>>
 ModularProcessor::granularSurfaceFields(int id) const {
@@ -77,6 +93,8 @@ std::vector<std::pair<juce::String, juce::String>> ModularProcessor::controlSuit
     const int target = controlSuiteTarget(control);
     if (target < 0)
         return {};
+    if (moduleType(target) != anks::Module::Granular)
+        return genericControlFields(target, controlSuitePage(control));
     const auto prefix = "m" + juce::String(target + 1) + "_";
     const bool modern = state.getRawParameterValue(prefix + "grain_mode")->load() > 0;
     std::vector<std::string> all, visible;
@@ -150,12 +168,16 @@ void ModularProcessor::restoreControlRecipe(const juce::ValueTree& tree, bool mo
         return;
     if (!module) {
         controlSuites = incoming;
+        acceptInstanceEpochs();
         refreshControlInstances();
+        bindRestoredMacros();
         return;
     }
     // A module import is a new instance, even when replacing the same module type.
+    instanceEpochs[size_t(identity)].fetch_add(1);
     controlSuites.instances[size_t(identity)].type = -1;
     refreshControlInstances();
+    bindRestoredMacros();
     if (!tree.isValid() || !anks::isControl(moduleType(identity)))
         return;
     const int origin = int(tree.getProperty("moduleSlot", -1));

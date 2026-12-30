@@ -305,7 +305,8 @@ void ModularProcessor::applySequenceParameter(const anks::kinetakt::Event& e) {
         kinetaktMacros.fill(std::numeric_limits<double>::quiet_NaN());
         for (size_t i = 0; i < macroCache.size(); ++i) {
             const auto& cache = macroCache[i];
-            if (cache.manual)
+            if (cache.manual && (cache.module == anks::performance::engineTarget
+                || (cache.module >= 0 && cache.epoch == instanceEpochs[size_t(cache.module)].load())))
                 applyMacro(cache.module, cache.field,
                            cache.low + (cache.high - cache.low) * macroPointers[i]->load());
         }
@@ -315,7 +316,8 @@ void ModularProcessor::applySequenceParameter(const anks::kinetakt::Event& e) {
         const size_t slot = size_t(e.parameter - lab::TrigCcFirst);
         kinetaktMacros[slot] = e.value;
         const auto& cache = macroCache[slot];
-        if (cache.manual) {
+        if (cache.manual && (cache.module == anks::performance::engineTarget
+                || (cache.module >= 0 && cache.epoch == instanceEpochs[size_t(cache.module)].load()))) {
             const double output = std::clamp(cache.low + (cache.high - cache.low) * e.value, 0., 1.);
             applyMacro(cache.module, cache.field, output);
             macroOutputs[slot].store(float(output));

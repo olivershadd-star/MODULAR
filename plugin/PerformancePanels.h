@@ -4,6 +4,7 @@ class MacroSettingsPanel final : public juce::Component {
     int index;
     juce::ComboBox module, target, mode, shape;
     juce::ToggleButton sync;
+    juce::TextButton relink{"Relier a cette instance"};
     std::array<juce::Slider, 5> knobs;
     std::array<juce::Label, 9> labels;
     bool updating = false;
@@ -90,7 +91,7 @@ public:
             if (m.module >= 0) {
                 auto* base = processor.state.getParameter(engine ? juce::String("lr_amount")
                                                                  : "m" + juce::String(m.module + 1) + "_mix");
-                auto* macro = processor.state.getParameter("macro" + juce::String(index + 1));
+                auto* macro = processor.state.getParameter(ModularProcessor::macroParameterId(index));
                 macro->setValueNotifyingHost(base->getValue());
             }
         };
@@ -106,7 +107,10 @@ public:
         sync.onClick = [this] {
             save();
         };
-        setSize(420, 420);
+        addAndMakeVisible(relink);
+        relink.setComponentID("macro_relink");
+        relink.onClick = [this] { processor.relinkMacro(index); };
+        setSize(420, 450);
     }
     void resized() override {
         juce::ComboBox* boxes[] = {&module, &target, &mode, &shape};
@@ -115,6 +119,7 @@ public:
             boxes[n]->setBounds(156, 12 + n * 38, 250, 28);
         }
         sync.setBounds(12, 167, 380, 28);
+        relink.setBounds(12, 414, 394, 24);
         for (int n = 0; n < 5; ++n) {
             labels[size_t(n + 4)].setBounds(12, 205 + n * 39, 140, 28);
             knobs[size_t(n)].setBounds(156, 205 + n * 39, 250, 28);
@@ -132,7 +137,7 @@ public:
     // 1.15.2 : le crayon ouvre la fenetre de dessin de la macro (fournie par la fenetre principale).
     std::function<void(int)> onDraw;
     MacroCard(ModularProcessor& p, int i) : processor(p), index(i), knob(p) {
-        knob.bind("macro" + juce::String(i + 1), "Macro " + juce::String(i + 1));
+        knob.bind(ModularProcessor::macroParameterId(i), "Macro " + juce::String(i + 1));
         for (auto* c :
              std::array<juce::Component*, 7>{{&knob, &details, &record, &clear, &learn, &status, &draw}})
             addAndMakeVisible(*c);
@@ -212,7 +217,9 @@ private:
         learn.setButtonText(processor.learningMacro() == index ? "CC ?"
                             : m.cc >= 0                        ? "CC " + juce::String(m.cc)
                                                                : "MIDI");
-        status.setText(m.module < 0 ? "Non assignee"
+        status.setText(info.orphaned ? "Cible absente / Relier"
+                       : info.conflict ? "Conflit / priorite banque A-B-C-D"
+                       : m.module < 0 ? "Non assignee"
                                     : (m.module == anks::performance::engineTarget
                                            ? juce::String("Moteur")
                                            : "Instance " + juce::String(m.module + 1)) +
@@ -225,12 +232,27 @@ private:
         repaint();
     }
 };
-class MacrosPanel final : public juce::Component {
+class MacrosPanel final : public juce::Component, private juce::Timer {
+    ModularProcessor& processor;
     juce::Label title;
+    juce::ComboBox bank;
     std::array<std::unique_ptr<MacroCard>, 8> cards;
-
+    std::function<void(int)> drawCallback;
+    int boundBank = -1;
+    void rebuild() {
+        boundBank = processor.macroBank();
+        bank.setSelectedId(boundBank + 1, juce::dontSendNotification);
+        for (int i = 0; i < 8; ++i) {
+            cards[size_t(i)] = std::make_unique<MacroCard>(processor, processor.macroBank() * 8 + i);
+            cards[size_t(i)]->onDraw = drawCallback;
+            addAndMakeVisible(*cards[size_t(i)]);
+        }
+        title.setText(processor.macroBankName(processor.macroBank()), juce::dontSendNotification);
+        resized();
+    }
 public:
     void setDrawCallback(const std::function<void(int)>& open) {
+        drawCallback = open;
         for (auto& c : cards)
             c->onDraw = open;
     }
@@ -240,20 +262,37 @@ public:
         g.setColour(juce::Colour(0xff3d3036));
         g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 8, 1);
     }
-    MacrosPanel(ModularProcessor& p) {
+    MacrosPanel(ModularProcessor& p) : processor(p) {
         setComponentID("macros_panel");
         addAndMakeVisible(title);
-        title.setText("MACROS / GESTES / LFO / DESSIN", juce::dontSendNotification);
-        for (int i = 0; i < 8; ++i) {
-            cards[size_t(i)] = std::make_unique<MacroCard>(p, i);
-            addAndMakeVisible(*cards[size_t(i)]);
-        }
+        title.setEditable(false, true);
+        title.setTooltip("Double-clic : renommer la banque. Les quatre banques restent actives.");
+        title.onTextChange = [this] { processor.setMacroBankName(processor.macroBank(), title.getText()); };
+        addAndMakeVisible(bank);
+        bank.setComponentID("macro_bank_select");
+        bank.addItemList(juce::StringArray{"A / 1-8", "B / 9-16", "C / 17-24", "D / 25-32"}, 1);
+        bank.setSelectedId(p.macroBank() + 1, juce::dontSendNotification);
+        bank.onChange = [this] {
+            processor.setMacroBank(bank.getSelectedId() - 1);
+            rebuild();
+        };
+        rebuild();
+        startTimerHz(10);
     }
     void resized() override {
-        title.setBounds(8, 6, getWidth() - 16, 28);
-        int w = (getWidth() - 24) / 2, h = (getHeight() - 76) / 4;
+        title.setBounds(8, 6, getWidth() - 166, 28);
+        bank.setBounds(getWidth() - 150, 6, 142, 28);
+        const int w = (getWidth() - 24) / 2, h = (getHeight() - 76) / 4;
         for (int i = 0; i < 8; ++i)
-            cards[size_t(i)]->setBounds(8 + (i % 2) * (w + 8), 40 + (i / 2) * (h + 8), w, h);
+            if (cards[size_t(i)])
+                cards[size_t(i)]->setBounds(8 + (i % 2) * (w + 8), 40 + (i / 2) * (h + 8), w, h);
+    }
+private:
+    void timerCallback() override {
+        if (processor.macroBank() != boundBank)
+            rebuild();
+        else if (title.getText() != processor.macroBankName(boundBank))
+            title.setText(processor.macroBankName(boundBank), juce::dontSendNotification);
     }
 };
 #include "DrawingEditor.h"

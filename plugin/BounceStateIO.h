@@ -18,7 +18,8 @@ bool ModularProcessor::validBounceConstruction(const juce::ValueTree& saved) {
         return false;
     const auto performance = patch.getChildWithName("PERFORMANCE");
     for (int i = 0; i < performance.getNumChildren(); ++i)
-        if (!performance.getChild(i).hasType("MACRO"))
+        if (!performance.getChild(i).hasType("MACRO")
+            && !performance.getChild(i).hasType("MACRO_BANKS"))
             return false;
     return !patch.getChildWithName("BOUNCE_STATE").isValid();
 }
@@ -66,7 +67,8 @@ juce::ValueTree ModularProcessor::saveBounceConstruction(int bars) {
             || patch.getChild(i).getProperty("id").toString().startsWith("live_b_"))
             patch.removeChild(i, nullptr);
     patch.addChild(saveControlSuites(), -1, nullptr);
-    for (int i = 0; i < 8; ++i)
+    patch.addChild(saveModuleComparisons(), -1, nullptr);
+    for (int i = 0; i < macroCount; ++i)
         if (midiVersion[size_t(i)].load() != midiApplied[size_t(i)].load())
             patch.getChildWithProperty("id", "macro" + juce::String(i + 1))
                 .setProperty("value", midiValues[size_t(i)].load(), nullptr);

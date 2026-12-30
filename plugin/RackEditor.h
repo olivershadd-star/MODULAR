@@ -313,55 +313,22 @@ public:
 #include "MainScreens.h"
 #include "LibraryBrowser.h"
 #include "TopCases.h"
+#include "ModuleFieldCatalog.h"
 #include "MixerPanel.h"
 class ModuleDetails final : public juce::Component {
 public:
     ModuleDetails(ModularProcessor& p, int identity, int type) {
+        for (auto* button : {&copyA, &copyB})
+            addAndMakeVisible(*button);
+        copyA.setButtonText("A -> B");
+        copyB.setButtonText("B -> A");
+        copyA.onClick = [&p, identity] { p.copyModuleVersion(identity, 0, 1); };
+        copyB.onClick = [&p, identity] { p.copyModuleVersion(identity, 1, 0); };
         auto prefix = "m" + juce::String(identity + 1) + "_";
         bool eqMode =
             type == Module::Filter && p.state.getRawParameterValue(prefix + "filter_mode")->load() > 3.5f;
         for (auto& f : anks::rackFields) {
-            bool show = f.group == 0 ||
-                        (f.group == 100 &&
-                         (type == Module::RingMod || type == Module::Phaser || type == Module::Comb) &&
-                         (type != Module::RingMod || juce::String(f.id) == "fx_frequency")) ||
-                        (type == Module::Phaser && f.group == 6) || f.group == 100 + type ||
-                        (type < Module::RingMod && f.group == type) ||
-                        (type == Module::Resonator && (f.group == 10 || f.group == 11)) ||
-                        (type == Module::Filter && eqMode && f.group == 12) ||
-                        ((type == Module::Saturation || type == Module::Delay) && f.group == 30);
-            if (type >= Module::SurgeWaveshaper) {
-                auto key = juce::String(f.id);
-                show = f.group == 0 || (type == Module::SurgeWaveshaper && f.group == 116) ||
-                       (type == Module::SurgeTreemonster &&
-                        (f.group == 117 || key == "sg_low" || key == "sg_high")) ||
-                       (type == Module::SurgeRotary && (f.group == 118 || key == "sg_drive")) ||
-                       (type == Module::SurgeCombulator && f.group == 119);
-            } else if (type >= Module::Fm) {
-                auto key = juce::String(f.id);
-                show = f.group == 0 ||
-                       (type == Module::Fm && (key.startsWith("gen_") || key.startsWith("fm_input_"))) ||
-                       (type == Module::Wavetable &&
-                        (key.startsWith("wt_") || key == "gen_tune" || key == "gen_index"));
-            } else if (f.group == 114) {
-                auto key = juce::String(f.id);
-                show = key == "color"
-                           ? (type == Module::FrequencyShifter || type == Module::SpectralFreeze ||
-                              type == Module::RingMod || type == Module::BitCrusher || type == Module::Comb)
-                           : (type == Module::FrequencyShifter || type == Module::RingMod ||
-                              type == Module::Comb);
-            }
-            if (type == Module::Delay && juce::String(f.id) == "input_hp")
-                show = true;
-            if (type == Module::Filter && eqMode && f.group == 2 && juce::String(f.id) != "filter_mode")
-                show = false;
-            if (juce::String(f.id) == "dsp_v2" && type != Module::FrequencyShifter &&
-                type != Module::SpectralFreeze && type != Module::Fm)
-                show = false;
-            if (juce::String(f.id).startsWith("fm_input_") && type != Module::Fm)
-                show = false;
-            if (type >= Module::LowPassGate)
-                show = false;
+            const bool show = modular_control::detailField(f, type, eqMode);
             if (!show)
                 continue;
             juce::String id(f.id), label(f.label);
@@ -459,7 +426,7 @@ public:
         addAndMakeVisible(view);
         view.setViewedComponent(&content, false);
         content.setSize(312, ((int(controls.size()) + 3) / 4) * 96);
-        setSize(330, juce::jmin(400, content.getHeight() + 12));
+        setSize(330, juce::jmin(434, content.getHeight() + 46));
     }
     ~ModuleDetails() override { view.setViewedComponent(nullptr, false); }
     // Reglages des modules de vie (DERIVE, BANDE) : menus pour les reglages en crans.
@@ -483,12 +450,15 @@ public:
         controls.push_back(std::move(control));
     }
     void resized() override {
-        view.setBounds(getLocalBounds());
+        copyA.setBounds(8, 4, 150, 26);
+        copyB.setBounds(166, 4, 150, 26);
+        view.setBounds(0, 34, getWidth(), getHeight() - 34);
         for (size_t i = 0; i < controls.size(); ++i)
             controls[i]->setBounds(8 + int(i % 4) * 76, int(i / 4) * 96, knobWidth, knobHeight);
     }
 
 private:
+    juce::TextButton copyA, copyB;
     juce::Component content;
     juce::Viewport view;
     std::vector<std::unique_ptr<juce::Component>> controls;
@@ -515,6 +485,16 @@ public:
                 processor.setModuleType(identity, type.getSelectedId() - 1);
             rebuild();
         };
+        addAndMakeVisible(versionA);
+        addAndMakeVisible(versionB);
+        versionA.setButtonText("A");
+        versionB.setButtonText("B");
+        versionA.setComponentID("module_ab_a_" + juce::String(position));
+        versionB.setComponentID("module_ab_b_" + juce::String(position));
+        versionA.setTooltip("Memoire A des reglages du module");
+        versionB.setTooltip("Memoire B des reglages du module");
+        versionA.onClick = [this] { processor.selectModuleVersion(identity, 0); rebuild(); };
+        versionB.onClick = [this] { processor.selectModuleVersion(identity, 1); rebuild(); };
         addAndMakeVisible(on);
         on.setButtonText("ON");
         addAndMakeVisible(details);
@@ -615,7 +595,9 @@ public:
     }
     void resized() override {
         // 1.13.0 : en-tete 24 px, ligne d'options 22 px, 8 potards de 64 x 82 sur toute la largeur.
-        type.setBounds(56, 10, getWidth() - 56 - 12 - 92, 24);
+        type.setBounds(56, 10, getWidth() - 56 - 12 - 92 - 52, 24);
+        versionA.setBounds(getWidth() - 152, 10, 22, 24);
+        versionB.setBounds(getWidth() - 126, 10, 22, 24);
         on.setBounds(getWidth() - 100, 10, 56, 24);
         details.setBounds(getWidth() - 40, 10, 28, 24);
         selection.setBounds(12, 38, lastType == Module::FxRack ? 140 : 170, 22);
@@ -673,6 +655,7 @@ public:
     }
 
 private:
+    juce::TextButton versionA, versionB;
     ModularProcessor& processor;
     int slot = 0, identity = -1, lastType = -1, count = 0, bodyChoice = 1, lastFxA = -1, lastFxB = -1;
     bool rebinding = false, lastSync = false, lastInput = false, lastModern = false;
@@ -723,7 +706,8 @@ private:
             const int target = processor.controlSuiteTarget(identity);
             role.setVisible(true);
             role.setText(target < 0 ? "Cible absente : Relier dans ..."
-                                   : "Synthe / Granulaire #" + juce::String(target + 1) + " / Suite "
+                         : fields.empty() ? "Toutes les commandes visibles / page epuisee"
+                                   : "Instance #" + juce::String(target + 1) + " / Suite "
                                          + juce::String(processor.controlSuitePage(identity) + 1),
                          juce::dontSendNotification);
             return true;
@@ -793,15 +777,15 @@ private:
         menu.addItem(1, "Suivre l'ecran (historique)", true,
                      !processor.controlSuiteActive(identity));
         const int suggested = processor.suggestControlSuiteTarget(identity);
-        menu.addItem(2, suggested < 0 ? "Aucun Granulaire precedent"
-                                     : "Suite : Granulaire #" + juce::String(suggested + 1), suggested >= 0);
+        menu.addItem(2, suggested < 0 ? "Aucun module precedent"
+                                     : "Suite : instance #" + juce::String(suggested + 1), suggested >= 0);
         menu.addSeparator();
         for (int id : processor.rackChain())
-            if (processor.moduleType(id) == Module::Granular)
-                menu.addItem(100 + id, "Relier : Granulaire #" + juce::String(id + 1));
+            if (processor.moduleType(id) != Module::Empty && !anks::isControl(processor.moduleType(id)))
+                menu.addItem(100 + id, "Relier : instance #" + juce::String(id + 1));
         if (processor.controlSuiteActive(identity)) {
             menu.addSeparator();
-            for (int page = 0; page < 2; ++page)
+            for (int page = 0; page < ModularProcessor::slotCount; ++page)
                 menu.addItem(200 + page, "Suite " + juce::String(page + 1), true,
                              processor.controlSuitePage(identity) == page);
         }
@@ -830,6 +814,11 @@ private:
         if (lastType == Module::Resonator && selection.getSelectedId() != 3)
             bodyChoice = juce::jlimit(1, 2, selection.getSelectedId());
         lastType = t;
+        const bool compare = t != Module::Empty && !anks::isControl(t);
+        versionA.setVisible(compare);
+        versionB.setVisible(compare);
+        versionA.setToggleState(processor.moduleVersion(identity) == 0, juce::dontSendNotification);
+        versionB.setToggleState(processor.moduleVersion(identity) == 1, juce::dontSendNotification);
         if (t == Module::EnvelopeFollower)
             targetNames = processor.modulationTargetLabels(identity);
         lastInput = processor.moduleHasInput(identity);
@@ -976,6 +965,13 @@ private:
             fields.emplace_back("mix", t == Module::EnvelopeFollower ? "Dose globale" : "Mix");
             fields.emplace_back(t == Module::EnvelopeFollower ? "ef_offset" : "level",
                                 t == Module::EnvelopeFollower ? "Decalage" : "Sortie dB");
+        }
+        if (!anks::isControl(t)) {
+            auto visible = fields;
+            for (auto* widget : std::array<juce::Component*, 4>{&selection, &one, &two, &fxB})
+                if (widget->isVisible() && widget->getComponentID().startsWith(prefix()))
+                    visible.emplace_back(widget->getComponentID().substring(prefix().length()), "Visible");
+            processor.registerControlSurface(identity, visible);
         }
         count = int(fields.size());
         for (size_t i = 0; i < knobs.size(); ++i) {

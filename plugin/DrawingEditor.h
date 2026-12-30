@@ -8,19 +8,19 @@ public:
     bool snap = false;
     void sync() {
         if (!dragging)
-            history[size_t(macro)].bind(processor.macroInfo(macro).settings.drawing);
+            macroHistory().bind(processor.macroInfo(macro).settings.drawing);
         repaint();
     }
-    const Drawing& drawing() const { return history[size_t(macro)].current; }
+    const Drawing& drawing() const { return macroHistory().current; }
     void select(int index) {
-        macro = juce::jlimit(0, 7, index);
+        macro = juce::jlimit(0, ModularProcessor::macroCount - 1, index);
         selected.fill(false);
         sync();
         tool = drawing().nodeCount > 1 ? 2 : drawing().detailed ? 1 : 0;
     }
     template <class F> void change(F&& f) {
         sync();
-        auto& h = history[size_t(macro)];
+        auto& h = macroHistory();
         if (h.current.locked)
             return;
         h.remember();
@@ -39,7 +39,7 @@ public:
         tool = 1;
     }
     void undo(bool forward) {
-        auto& h = history[size_t(macro)];
+        auto& h = macroHistory();
         if (forward ? h.redo() : h.undo()) {
             publish();
             selected.fill(false);
@@ -47,13 +47,13 @@ public:
         }
     }
     void reset() {
-        const auto initial = history[size_t(macro)].initial;
+        const auto initial = macroHistory().initial;
         change([&](auto& d) { d = initial; });
         selected.fill(false);
         tool = drawing().nodeCount > 1 ? 2 : drawing().detailed ? 1 : 0;
     }
     void lock() {
-        auto& d = history[size_t(macro)].current;
+        auto& d = macroHistory().current;
         d.locked = !d.locked;
         publish(false);
     }
@@ -80,7 +80,13 @@ public:
     void mouseUp(const juce::MouseEvent&) override;
 private:
     ModularProcessor& processor;
-    std::array<anks::performance::DrawHistory, 8> history;
+    mutable std::array<std::unique_ptr<anks::performance::DrawHistory>, ModularProcessor::macroCount> history;
+    anks::performance::DrawHistory& macroHistory() const {
+        auto& h = history[size_t(macro)];
+        if (!h)
+            h = std::make_unique<anks::performance::DrawHistory>();
+        return *h;
+    }
     std::array<bool, anks::performance::drawNodeLimit> selected{};
     std::array<anks::performance::DrawNode, anks::performance::drawNodeLimit> original{};
     bool dragging = false, selecting = false;
@@ -108,7 +114,7 @@ private:
     void dragPoints(juce::Point<float> p);
     void beginPoints(const juce::MouseEvent&);
     void publish(bool activate = true) {
-        auto& h = history[size_t(macro)];
+        auto& h = macroHistory();
         const auto external = processor.macroInfo(macro).settings.drawing;
         if (external != h.saved) {
             h.bind(external);
@@ -143,7 +149,7 @@ inline void DrawGrid::mouseDown(const juce::MouseEvent& e) {
         selected.fill(false);
         return;
     }
-    history[size_t(macro)].remember();
+    macroHistory().remember();
     dragging = true;
     if (tool == 2)
         beginPoints(e);
@@ -154,7 +160,7 @@ inline void DrawGrid::mouseDown(const juce::MouseEvent& e) {
     repaint();
 }
 inline void DrawGrid::beginPoints(const juce::MouseEvent& e) {
-    auto& d = history[size_t(macro)].current;
+    auto& d = macroHistory().current;
     d.toPoints();
     grabbed = hit(e.position, false);
     if (e.mods.isPopupMenu() || e.mods.isAltDown()) {
@@ -188,7 +194,7 @@ inline void DrawGrid::mouseDrag(const juce::MouseEvent& e) {
     if (!dragging)
         return;
     end = e.position;
-    auto& d = history[size_t(macro)].current;
+    auto& d = macroHistory().current;
     if (selecting) {
         const auto rect = juce::Rectangle<float>::leftTopRightBottom(
             std::min(start.x, end.x), std::min(start.y, end.y),
@@ -217,7 +223,7 @@ inline void DrawGrid::mouseUp(const juce::MouseEvent&) {
     repaint();
 }
 inline void DrawGrid::stepStroke(juce::Point<float> p) {
-    auto& d = history[size_t(macro)].current;
+    auto& d = macroHistory().current;
     const int step = std::min(d.steps() - 1, int(p.x * d.steps()));
     const int from = lastX < 0 ? step : lastX;
     for (int k = std::min(from, step); k <= std::max(from, step); ++k)
@@ -228,7 +234,7 @@ inline void DrawGrid::stepStroke(juce::Point<float> p) {
     lastX = step;
 }
 inline void DrawGrid::drawStroke(juce::Point<float> p) {
-    auto& d = history[size_t(macro)].current;
+    auto& d = macroHistory().current;
     if (brush) {
         const int cell = std::min(divisions - 1, int(p.x * divisions));
         const int begin = cell * anks::performance::drawResolution / divisions;
@@ -249,7 +255,7 @@ inline void DrawGrid::drawStroke(juce::Point<float> p) {
     lastY = p.y;
 }
 inline void DrawGrid::dragPoints(juce::Point<float> p) {
-    auto& d = history[size_t(macro)].current;
+    auto& d = macroHistory().current;
     const auto begin = position(start, !juce::ModifierKeys::getCurrentModifiers().isShiftDown());
     float dx = p.x - begin.x, dy = p.y - begin.y;
     float low = -1, high = 1, lowY = -1, highY = 1;
@@ -380,6 +386,7 @@ class DrawingTab final : public juce::Button {
 public:
     DrawingTab(ModularProcessor& p, int index) : juce::Button("Macro " + juce::String(index + 1)),
                                                processor(p), macro(index) {}
+    void setMacro(int index) { macro = index; }
     void paintButton(juce::Graphics& g, bool over, bool) override {
         g.setColour(juce::Colour(getToggleState() ? 0xff493039 : over ? 0xff30242b : 0xff211b21));
         g.fillRect(getLocalBounds().reduced(1));
@@ -462,7 +469,7 @@ inline void MacroDrawPanel::setupTabs() {
         tab->setComponentID("draw_tab_" + juce::String(i));
         addAndMakeVisible(*tab);
         tab->onClick = [this, i] {
-            grid.select(i);
+            grid.select((grid.macro / 8) * 8 + i);
             refresh();
         };
     }
@@ -610,7 +617,8 @@ inline void MacroDrawPanel::refresh() {
     active.setToggleState(m.mode == 2, juce::dontSendNotification);
     updating = false;
     for (int i = 0; i < 8; ++i) {
-        tabs[size_t(i)]->setToggleState(i == grid.macro, juce::dontSendNotification);
+        tabs[size_t(i)]->setMacro((grid.macro / 8) * 8 + i);
+        tabs[size_t(i)]->setToggleState(i == grid.macro % 8, juce::dontSendNotification);
         tabs[size_t(i)]->repaint();
     }
     for (int i = 0; i < 3; ++i)

@@ -384,6 +384,10 @@ void checkV17ParameterIndices(ModularProcessor& p) {
         if (sourceFlag || !shared)
             expect("live_b_" + id);
     }
+    for (int macro = 9; macro <= 32; ++macro) {
+        expect("macro" + juce::String(macro));
+        expect("live_b_macro" + juce::String(macro));
+    }
     check(p.getParameters().size() == index, "duplicate or missing appended host parameter");
     std::set<juce::uint32> hostIds;
     for (auto* parameter : p.getParameters()) {
@@ -1890,6 +1894,7 @@ void checkOscillatorTypes() {
 #include "test_post_rack_plugin.h"
 #include "test_drawing_plugin.h"
 #include "test_live_plugin.h"
+#include "test_controls4_plugin.h"
 #include "bench_live_plugin.h"
 int runTests() {
     juce::ScopedJuceInitialiser_GUI init;
@@ -1904,8 +1909,10 @@ int runTests() {
     auto p = std::make_unique<ModularProcessor>();
     checkV17ParameterIndices(*p);
     // ctest runs the complete Live suite once; image exports reuse the tested binary.
-    if (std::getenv("ANKS_UI_PREVIEW") == nullptr)
+    if (std::getenv("ANKS_UI_PREVIEW") == nullptr) {
         checkLiveRacks();
+        checkLot4Controls();
+    }
     checkLifeModules();
     checkPitchAndWheel();
     checkScreenScroll();
@@ -2742,6 +2749,8 @@ int runTests() {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 3 && juce::String(argv[1]) == "--preview-controls")
+        return previewControls4(juce::File(juce::String(argv[2])));
     if (argc == 3 && juce::String(argv[1]) == "--preview-live-a")
         return previewLiveRack(juce::File(juce::String(argv[2])), false);
     if (argc == 3 && juce::String(argv[1]) == "--preview-live-b")

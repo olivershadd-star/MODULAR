@@ -59,7 +59,7 @@ inline bool load(const juce::ValueTree& tree, anks::performance::Drawing& d) {
 }
 }
 void ModularProcessor::setMacroDrawing(int index, const anks::performance::Drawing& drawing, bool activate) {
-    if (index < 0 || index >= 8)
+    if (index < 0 || index >= macroCount)
         return;
     const juce::SpinLock::ScopedLockType guard(performanceLock);
     macros[size_t(index)].drawing = drawing;
@@ -67,7 +67,7 @@ void ModularProcessor::setMacroDrawing(int index, const anks::performance::Drawi
         macros[size_t(index)].mode = 2;
 }
 void ModularProcessor::activateDrawing(int index, bool enabled) {
-    if (index < 0 || index >= 8)
+    if (index < 0 || index >= macroCount)
         return;
     const juce::SpinLock::ScopedLockType guard(performanceLock);
     macros[size_t(index)].mode = enabled ? 2 : 0;

@@ -2,6 +2,7 @@
 #include "Engine.h"
 #include "LoopSync.h"
 #include "DrawingCurve.h"
+#include "ExtendedMacroTargets.h"
 namespace anks::performance {
 constexpr int points = 512;
 struct Macro {
@@ -79,7 +80,7 @@ inline ParameterTarget target(RackParameters& p, int index) {
             return {&p.mix, nullptr, field};
         if (index == 2)
             return {&p.level, nullptr, field};
-        return {};
+        return advancedTarget(p, index);
     }
     index -= int(rackFields.size());
     if (index >= 0 && index < int(lightFields.size()))

@@ -83,7 +83,7 @@ ModularProcessor::ModularProcessor(ModularProcessor* owner)
     toneEnabled = rawParameter("tone_source");
     tonePresetPointer = rawParameter("tone_preset");
     engine.setVoiceSources(toneBank.pointers());
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < macroCount; ++i)
         macroPointers[size_t(i)] = rawParameter("macro" + juce::String(i + 1));
     for (size_t i = 0; i < anks::chassisFieldCount; ++i)
         chassisPointers[i] = rawParameter(anks::chassisFields[i].id);
@@ -127,6 +127,7 @@ ModularProcessor::ModularProcessor(ModularProcessor* owner)
         liveBPan = state.getRawParameterValue("live_b_pan");
         liveBSequence = state.getRawParameterValue("live_b_sequence");
     }
+    initTypeListeners();
     startTimerHz(20);
 }
 void ModularProcessor::prepareToPlay(double sr, int) {
@@ -483,6 +484,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout ModularProcessor::layout(boo
     }
     // Frozen 1.16.14 boundary. New A controls must be added after finishLiveParameters().
     l.finishLiveParameters();
+    for (int i = 8; i < macroCount; ++i)
+        add(macroParameterId(i), "Macro " + juce::String(i + 1), 0, 1, .0001f, 0);
     return l.release();
 }
 juce::String ModularProcessor::oscKnobId(int slot, anks::OscType type, int knob) {
@@ -1038,7 +1041,9 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
     }
     snapshot.removeChild(snapshot.getChildWithName("CONTROL_SUITES"), nullptr);
     snapshot.addChild(saveControlSuites(), -1, nullptr);
-    for (int i = 0; i < 8; ++i)
+    snapshot.removeChild(snapshot.getChildWithName("MODULE_AB"), nullptr);
+    snapshot.addChild(saveModuleComparisons(), -1, nullptr);
+    for (int i = 0; i < macroCount; ++i)
         if ((midiVersion[size_t(i)].load() != midiApplied[size_t(i)].load()))
             snapshot.getChildWithProperty("id", "macro" + juce::String(i + 1))
                 .setProperty("value", midiValues[size_t(i)].load(), nullptr);
@@ -1121,6 +1126,9 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
     tree.removeChild(liveTree, nullptr);
     if (stagedLive && !liveAlignment)
         liveAlignment = std::make_unique<anks::LiveAlignment>();
+    std::array<ModuleCompare, slotCount> restoredComparisons{};
+    if (!readModuleComparisons(tree.getChildWithName("MODULE_AB"), restoredComparisons))
+        return false;
     modular_control::SuiteModel restoredControls;
     if (!decodeControlSuites(tree.getChildWithName("CONTROL_SUITES"), restoredControls))
         return false;
@@ -1164,7 +1172,7 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
         tree.removeChild(oldLine, nullptr);
     if (!restorePerformance(tree.getChildWithName("PERFORMANCE"),
                             double(tree.getChildWithProperty("id", "line_bpm").getProperty("value", 120)),
-                            instrumentOnly || liveOwner != nullptr))
+                            instrumentOnly || liveOwner != nullptr, instrumentOnly))
         return false;
     const juce::ScopedLock lock(getCallbackLock());
     const juce::ScopedLock metadataLock(sampleStateLock);
@@ -1205,13 +1213,18 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
         if (liveBStorage) {
             liveBStorage->liveMirror->suspended.store(false);
             liveBStorage->liveMirror->sync();
+            liveBStorage->acceptInstanceEpochs();
+            liveBStorage->bindRestoredMacros();
             liveBStorage->startTimerHz(20);
             if (preparedAudio)
                 liveBPublished.store(liveBStorage.get(), std::memory_order_release);
         }
     }
+    moduleComparisons = std::move(restoredComparisons);
     controlSuites = std::move(restoredControls);
+    acceptInstanceEpochs();
     refreshControlInstances();
+    bindRestoredMacros();
     restoreChain(savedChain);
     convertDrift();
     if (!instrumentOnly) {
@@ -1589,6 +1602,9 @@ bool ModularProcessor::saveRecipe(const juce::File& file, bool module, int ident
     if (module)
         controls.setProperty("moduleSlot", identity, nullptr);
     xml.addChildElement(controls.createXml().release());
+    auto comparisons = saveModuleComparisons(module ? identity : -1);
+    comparisons.setProperty("moduleSlot", identity, nullptr);
+    xml.addChildElement(comparisons.createXml().release());
     if (!module) {
         juce::StringArray ids;
         for (int id : rackChain())
@@ -1622,10 +1638,15 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
     modular_control::SuiteModel validatedControls;
     if (!decodeControlSuites(controlTree, validatedControls))
         return false;
+    const auto* compareXml = xml->getChildByName("MODULE_AB");
+    const auto compareTree = compareXml ? juce::ValueTree::fromXml(*compareXml) : juce::ValueTree{};
+    std::array<ModuleCompare, slotCount> incomingComparisons{};
+    if (!readModuleComparisons(compareTree, incomingComparisons))
+        return false;
     juce::StringArray seen;
     auto prefix = "m" + juce::String(identity + 1) + "_";
     for (auto* e : xml->getChildIterator()) {
-        if (e == controlXml)
+        if (e == controlXml || e == compareXml)
             continue;
         auto key = e->getStringAttribute("id");
         if (seen.contains(key))
@@ -1780,6 +1801,8 @@ bool ModularProcessor::loadRecipe(const juce::File& file, bool module, int ident
         restoreChain(xml->getStringAttribute("chain"));
     convertDrift();
     restoreControlRecipe(controlTree, module, identity);
+    importModuleComparisons(incomingComparisons, module, identity,
+                            int(compareTree.getProperty("moduleSlot", identity)));
     {
         const juce::SpinLock::ScopedLockType guard(performanceLock);
         for (auto& m : macros)
@@ -1797,6 +1820,8 @@ int ModularProcessor::rackOrderIndex() const {
                          : juce::jlimit(0, 719, int(rackOrder->load()));
 }
 int ModularProcessor::moduleType(int identity) const {
+    if (liveMirror && liveMirror->suspended.load())
+        return storedModuleType(identity);
     int life = int(lifeKinds[size_t(identity)]->load());
     if (anks::isLife(life))
         return life;
@@ -1838,6 +1863,7 @@ void ModularProcessor::setModuleType(int identity, int type) {
         float(type >= Module::LowPassGate && type <= Module::EnvelopeFollower ? type : -1));
     put(prefix + "fx_kind", float(type == Module::FxRack ? 24 : -1));
     put(prefix + "life_kind", float(anks::isLife(type) ? type : -1));
+    observedEpochs[size_t(identity)] = instanceEpochs[size_t(identity)].load();
     // KICK choisi : il sonne tout de suite en corps seul (Mix au maximum).
     if (newKick)
         put(prefix + "mix", 1);
@@ -1932,7 +1958,7 @@ void ModularProcessor::timerCallback() {
     if (!liveOwner)
         serviceBounce();
     prepareFxBanks();
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < macroCount; ++i)
         if (auto version = midiVersion[i].load(); version != midiApplied[i].load()) {
             auto* p = state.getParameter("macro" + juce::String(i + 1));
             p->setValueNotifyingHost(midiValues[i].load());
@@ -2023,5 +2049,7 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
 #include "FactoryIO.h"
 #include "BounceStateIO.h"
 #include "ControlSuiteIO.h"
+#include "ModuleControlIO.h"
+#include "ModuleCompareIO.h"
 #include "PostRackIO.h"
 #include "LiveRackIO.h"

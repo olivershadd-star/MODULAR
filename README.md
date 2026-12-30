@@ -1,4 +1,13 @@
-# ANKS LABS / MODULAR 1.17.0
+# ANKS LABS / MODULAR 1.17.1
+
+Nouveau 1.17.1 : **Contrôle Suite pour les familles de modules audio**, quatre banques
+renommables de huit macros par rack Live et **deux mémoires de réglages A/B par module**.
+Les 32 macros restent actives ensemble ; changer la banque affichée ne change pas le son.
+Le MIDI utilise un rattrapage de valeur au changement de banque. Les liens suivent
+l'instance, y compris après déplacement, rappel et bounce ; un remplacement demande
+une nouvelle liaison. Les anciens paramètres VST conservent leur identifiant et leur index.
+[Utilisation et validation du lot 4](docs/VALIDATION_CONTROLES_4.md).
+
 
 Nouveau 1.17.0 : **deux racks Live A/B indépendants et polyphoniques**.
 Chaque rack conserve sa source, ses modules et ses macros. Le transport et le master

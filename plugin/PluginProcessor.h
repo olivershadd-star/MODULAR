@@ -13,12 +13,15 @@
 #include "AudioPostRack.h"
 #include "ControlSuiteModel.h"
 #include "LiveParameterMirror.h"
+#include "MacroControlModel.h"
 #include "LiveAlignment.h"
-class ModularProcessor final : public juce::AudioProcessor, private juce::Timer {
+class ModularProcessor final : public juce::AudioProcessor, private juce::Timer,
+                               private juce::AudioProcessorValueTreeState::Listener {
 public:
     explicit ModularProcessor(ModularProcessor* liveOwner = nullptr);
     ~ModularProcessor() override {
         stopTimer();
+        removeTypeListeners();
         liveBPublished.store(nullptr);
         liveBStorage.reset();
     }
@@ -99,6 +102,9 @@ public:
     void setRackChain(const std::array<int, anks::rackSlotCount>&);
     int moduleType(int identity) const;
     void setModuleType(int identity, int type);
+    int moduleVersion(int);
+    bool selectModuleVersion(int, int);
+    bool copyModuleVersion(int, int, int);
     void setRackOrder(int order);
     void swapRackSlots(int, int);
     // Lot 1A: message-thread metadata; Suite targets an instance, never a visual position.
@@ -111,6 +117,8 @@ public:
     void setControlSuitePage(int control, int page);
     juce::String controlSuiteSignature(int control);
     std::vector<std::pair<juce::String, juce::String>> controlSuiteFields(int control);
+    void registerControlSurface(int, const std::vector<std::pair<juce::String, juce::String>>&);
+    std::vector<std::pair<juce::String, juce::String>> moduleDetailFields(int) const;
     std::vector<std::pair<juce::String, juce::String>> granularSurfaceFields(int identity) const;
     void convertLegacy();
     // 1.15.0 : DERIVE d'un emplacement -> page Vie du chassis.
@@ -150,8 +158,16 @@ public:
     struct MacroInfo {
         anks::performance::Macro settings;
         float manual = 0, output = 0;
+        bool orphaned = false, conflict = false;
     };
+    static constexpr int macroCount = modular_macro::count;
+    static juce::String macroParameterId(int index) { return "macro" + juce::String(index + 1); }
+    int macroBank() const { return activeMacroBank.load(); }
+    void setMacroBank(int);
+    juce::String macroBankName(int) const;
+    void setMacroBankName(int, const juce::String&);
     MacroInfo macroInfo(int) const;
+    void relinkMacro(int);
     void setMacro(int, const anks::performance::Macro&);
     void setMacroDrawing(int, const anks::performance::Drawing&, bool activate = true);
     void activateDrawing(int, bool);
@@ -230,9 +246,34 @@ private:
     void muteLiveRack(int);
     void updateLiveParameters();
     void interruptLiveBounce();
+    std::array<std::atomic<uint64_t>, slotCount> instanceEpochs{};
+    std::array<uint64_t, slotCount> observedEpochs{};
+    std::array<juce::String, slotCount * 6> typeListenerIds{}, hostTypeListenerIds{};
+    std::array<std::vector<std::pair<juce::String, juce::String>>, slotCount> controlSurfaces{};
+    void initTypeListeners();
+    void removeTypeListeners();
+    void parameterChanged(const juce::String&, float) override;
+    void acceptInstanceEpochs();
+    int storedModuleType(int) const;
+    void bindRestoredMacros();
+    int effectiveMacroModule(int) const;
+    struct ModuleCompare {
+        juce::String uid;
+        int type = -1, selected = 0;
+        std::array<juce::ValueTree, 2> sides{};
+    };
+    std::array<ModuleCompare, slotCount> moduleComparisons{};
+    juce::ValueTree captureModuleValues(int) const;
+    void applyModuleValues(int, const juce::ValueTree&);
+    bool validModuleSide(const juce::ValueTree&) const;
+    ModuleCompare& ensureModuleCompare(int);
+    juce::ValueTree saveModuleComparisons(int only = -1);
+    bool readModuleComparisons(const juce::ValueTree&, std::array<ModuleCompare, slotCount>&) const;
+    void importModuleComparisons(const std::array<ModuleCompare, slotCount>&, bool, int, int);
     modular_control::SuiteModel controlSuites;
     juce::CriticalSection controlSuiteLock;
     void refreshControlInstances();
+    std::vector<std::pair<juce::String, juce::String>> genericControlFields(int, int);
     juce::ValueTree saveControlSuites();
     static bool decodeControlSuites(const juce::ValueTree&, modular_control::SuiteModel&);
     void restoreControlRecipe(const juce::ValueTree&, bool module, int identity);
@@ -295,15 +336,26 @@ private:
         double output = 0;
         double low = 0, high = 1;
         bool manual = true;
+        uint64_t epoch = 0;
     };
-    std::array<CachedMacro, 8> macroCache;
+    std::array<CachedMacro, macroCount> macroCache;
     mutable juce::SpinLock performanceLock;
-    std::array<anks::performance::Macro, 8> macros;
-    std::array<std::atomic<float>*, 8> macroPointers{};
-    std::array<std::atomic<float>, 8> macroOutputs{}, midiValues{};
-    std::array<std::atomic<bool>, 8> midiPending{};
-    std::array<std::atomic<uint64_t>, 8> midiVersion{}, midiApplied{};
-    std::atomic<int> midiLearn{-1};
+    std::array<anks::performance::Macro, macroCount> macros;
+    std::array<std::atomic<float>*, macroCount> macroPointers{};
+    std::array<std::atomic<float>, macroCount> macroOutputs{}, midiValues{};
+    std::array<std::atomic<bool>, macroCount> midiPending{};
+    std::array<std::atomic<uint64_t>, macroCount> midiVersion{}, midiApplied{};
+    std::atomic<int> midiLearn{-1}, activeMacroBank{0};
+    std::array<juce::String, 4> macroBankNames{{"LIFE", "MOTION", "LIVE", "ARRANGE"}};
+    std::array<modular_macro::Pickup, macroCount> macroPickup{};
+    std::array<juce::String, macroCount> macroTargetUids{};
+    std::array<std::atomic<uint64_t>, macroCount> macroTargetEpoch{};
+    juce::ValueTree saveMacroSettings(int) const;
+    static bool readMacroSettings(const juce::ValueTree&, anks::performance::Macro&);
+    static bool readMacroCurve(const juce::ValueTree&, anks::performance::Macro&);
+    juce::ValueTree saveMacroBanks() const;
+    bool readMacroBanks(const juce::ValueTree&, std::array<anks::performance::Macro, macroCount>&,
+                        juce::StringArray&, int&) const;
     std::array<std::array<std::atomic<float>*, 16>, anks::rackSlotCount> fxPointers{};
     std::array<bool, anks::rackSlotCount> fxPrepared{};
     struct LoopFile {
@@ -360,7 +412,8 @@ private:
     void readWheel(const juce::MidiMessage&);
     void applyWheel();
     juce::ValueTree savePerformance(bool includeLoops = true) const;
-    bool restorePerformance(const juce::ValueTree&, double tempo = 120, bool keepLoops = false);
+    bool restorePerformance(const juce::ValueTree&, double tempo = 120,
+                            bool keepLoops = false, bool keepMidi = false);
     mutable juce::SpinLock lineLock;
     anks::simple::Pattern lineEdit, lineAudio;
     anks::simple::Player linePlayer;

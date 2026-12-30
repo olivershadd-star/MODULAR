@@ -251,7 +251,7 @@ void ModularProcessor::saveLiveHostValues(juce::ValueTree& snapshot) {
     if (!liveBStorage)
         return;
     auto& b = *liveBStorage;
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < macroCount; ++i)
         if (b.midiVersion[size_t(i)].load() != b.midiApplied[size_t(i)].load())
             snapshot.getChildWithProperty("id", "live_b_macro" + juce::String(i + 1))
                 .setProperty("value", b.midiValues[size_t(i)].load(), nullptr);
