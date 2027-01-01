@@ -1,114 +1,113 @@
 # MODULAR sur la Maschine+
 
-Le ZIP contient deux choses, pour la **Maschine+** en système **2.4.0** ou plus récent :
+Trois VST pour la **Maschine+** de Native Instruments, système **2.4.0** ou plus récent :
 
-- **Les briques** (dossier `MODULAR-Briques`) : cinq modules de MODULAR, chacun en **effet séparé**. Tu les poses
-  derrière n'importe quel son de la Maschine, dans l'ordre que tu veux.
-- **MODULAR M+** (`MODULAR-MPlus.vst3`) : un instrument complet, avec un rack fixe (Double corps puis Granulaire).
+| VST | Ce que c'est | Où il se place |
+|---|---|---|
+| **MODULAR OSC** | les oscillateurs A et B de MODULAR, 14 types, 16 réglages chacun | instrument, premier emplacement d'un son |
+| **MODULAR ZCR** | le moteur complet de la RMC7 : 328 sons, 4 couches, 29 effets | instrument, premier emplacement d'un son |
+| **MODULAR BRIQUE** | les 23 briques de MODULAR, au choix, dans un seul effet | derrière n'importe quel son, autant de fois que tu veux |
 
-La Maschine+ n'ouvre jamais la fenêtre d'un plugin : elle montre ses réglages sur ses 8 potards, page par page.
+Exemple : **MODULAR OSC**, puis **BRIQUE** sur Filtre, puis **BRIQUE** sur Granulaire, puis **BRIQUE** sur Bande. Ou
+Massive à la place d'OSC. Ou un de tes WAV dans le Sampler de la Maschine.
 
 ## Installer
 
 1. Télécharge `MODULAR-MaschinePlus-Linux-x64.zip` dans la page **Releases** de MODULAR, puis extrais-le.
 2. Éteins la Maschine+ et mets sa carte SD dans l'ordinateur.
 3. Sur la carte, ouvre `Native Instruments`, puis `VST` (crée `VST` s'il n'existe pas).
-4. Copie dedans le dossier **`MODULAR-Briques`** tel quel. Pour l'instrument, copie aussi **`MODULAR-MPlus.vst3`**.
-   Ne copie pas le grand dossier extrait du ZIP : la Maschine ne chercherait pas aussi loin.
-5. Remets la carte et rallume la Maschine+.
-6. **SETTINGS → SYSTEM → ADVANCED** (bouton 2). La première fois, appuie sur **UNLOCK** : c'est définitif.
-7. Choisis **Custom VSTs** avec l'encodeur 4D, mets-le sur **ON** (bouton 5), puis **RESCAN** (bouton 6).
-8. **LIST** (bouton 7) montre ce qui a été trouvé. On ne charge rien depuis cette page.
+4. Si tu les avais, enlève les anciens : le dossier `MODULAR-Briques` et `MODULAR-MPlus.vst3`. Un projet Maschine qui
+   utilisait MODULAR M+ ne le retrouvera plus : garde-le si c'est ton cas.
+5. Copie dans `VST` le dossier **`MODULAR`** tel quel. Ne copie pas le grand dossier extrait du ZIP : la Maschine ne
+   chercherait pas aussi loin.
+6. Remets la carte et rallume la Maschine+.
+7. **SETTINGS → SYSTEM → ADVANCED** (bouton 2). La première fois, appuie sur **UNLOCK** : c'est définitif.
+8. Choisis **Custom VSTs** avec l'encodeur 4D, mets-le sur **ON** (bouton 5), puis **RESCAN** (bouton 6).
+9. **LIST** (bouton 7) montre ce qui a été trouvé. On ne charge rien depuis cette page.
 
 **Attention** : n'enlève jamais la carte SD pendant qu'un son utilise un de ces plugins. La Maschine+ planterait.
-
-## Les trouver : SHIFT + BROWSER
-
-Le bouton BROWSER seul ne montre pas les plugins. Il faut **SHIFT + BROWSER**.
-
-- **Une brique** : charge d'abord ton son (Massive, un sample, un kick…). Appuie sur **PLUG-IN**, puis va vers la
-  droite avec l'encodeur 4D jusqu'à l'emplacement vide (**EMPTY**). **SHIFT + BROWSER**, vendeur **ANKS Labs**, choisis
-  la brique, charge avec le **bouton 8** (LOAD).
-- **MODULAR M+** : dans un son vide, **SHIFT + BROWSER**, type **Instrument**, vendeur **ANKS Labs**.
-- **Déplacer une brique** : choisis-la, puis **SHIFT + bouton 5** ou **6**. Elle garde ses réglages.
-- **La couper** : **SHIFT + bouton 7**. **L'enlever** : **SHIFT + bouton 8**.
-
-Le bouton INSERT de la Maschine passe par les presets : les briques n'y sont pas.
 
 **Dans LIST mais pas dans le menu ?** Fais **RESCAN** encore une fois. Si ça ne suffit pas, éteins et rallume la
 Maschine+. C'est ce que conseille Native Instruments.
 
-## Les briques
+## Les charger : SHIFT + BROWSER
 
-| Brique | Page 1 | Pages suivantes |
-|---|---|---|
-| **Double corps** | Note, Reson. 1, Reson. 2, Accord 2, Brill. 1, Balance, Mélange, Sortie | Accord 1, Brill. 2, positions, niveaux, Impair, Corps 1 et 2 |
-| **Granulaire** | Grain, Densité, Recul, Dispersion, Hauteur, Geler, Mélange, Sortie | Mode, Parcours, Largeur, Douceur, Fenêtre, Envers |
-| **Filtre** | Mode, Fréquence, Résonance, LFO dose, LFO vitesse, Suivi, Mélange, Sortie | Morph, LFO, puis l'EQ 4 bandes (actif quand Mode = EQ 4 bandes) |
-| **Saturation** | Type, Drive, Couleur, Coupe-bas, Biais, Asymétrie, Mélange, Sortie | |
-| **Bitcrusher** | Bits, Réduction, Entrée, Couleur, Instable, Dither, Mélange, Sortie | |
+Le bouton BROWSER seul ne montre pas les plugins.
 
-- **Mélange** et **Sortie** sont toujours les deux derniers potards de la page 1.
-- **Double corps** : un effet ne sait pas quelle note tu joues. Le potard **Note** accorde les corps à la main.
+- **OSC ou ZCR** : dans un son vide, **SHIFT + BROWSER**, type **Instrument**, vendeur **ANKS Labs**.
+- **BRIQUE** : sur le son, appuie sur **PLUG-IN**, puis va à droite avec l'encodeur 4D jusqu'à l'emplacement vide
+  (**EMPTY**). **SHIFT + BROWSER**, vendeur **ANKS Labs**, **MODULAR BRIQUE**, **bouton 8** (LOAD).
+- **Déplacer** : choisis la brique, puis **SHIFT + bouton 5** ou **6**. Elle garde ses réglages.
+- **Couper** : **SHIFT + bouton 7**. **Enlever** : **SHIFT + bouton 8**.
+
+Le bouton INSERT de la Maschine passe par les presets : MODULAR BRIQUE n'y est pas.
+
+## Des potards qui changent de rôle
+
+La Maschine retient le nom des potards une fois pour toutes. Quand un potard peut changer de rôle, il garde donc un nom
+neutre (« Reglage 1 », « A 1 », « FX 1 », « Source 1 »), et son vrai nom s'affiche devant la valeur : « Grain 80ms ».
+Un tiret veut dire que ce potard ne sert pas dans ce cas.
+
+## MODULAR BRIQUE
+
+**Page 1** : Brique, cinq réglages, Mélange, Sortie. **Pages suivantes** : le reste des réglages de la brique. Chaque
+brique garde ses réglages quand tu en essaies une autre.
+
+| Famille | Briques, dans l'ordre du potard |
+|---|---|
+| Filtres | Filtre (et EQ 4 bandes), Semi-modulaire, Porte LPG |
+| Saturations | Saturation, Saturation à mémoire, Waveshaper, Bitcrusher, Texture, Bande |
+| Grains et temps | Granulaire, Gel spectral, Délai |
+| Résonances | Double corps, Peigne, Combulator |
+| Mouvement | Chorus, Phaser, Rotary |
+| Métal et hauteur | Ring mod, Décalage de fréquence, Treemonster, FM, Table d'onde |
+
+- **Double corps, FM et Table d'onde** : un effet ne sait pas quelle note tu joues. Le potard **Note** les accorde.
+- **Semi-modulaire et Porte LPG** attendent une frappe. Ici, elles suivent les attaques du son qui arrive.
+- **Gel spectral** ne fait rien tant que **Geler** est sur Non.
 - Dans MODULAR, le rack travaille note par note. Ici, la brique traite le son entier : sur un accord, le résultat
   n'est pas le même.
 - Une brique dort après 3 secondes de silence et ne coûte presque plus rien.
-- Les plus lourdes à l'usage devraient être le Double corps et le Granulaire.
 
----
+## MODULAR OSC
 
-# MODULAR M+, l'instrument
+| Page | Potards |
+|---|---|
+| **1 Sources** | Type A, Type B, Niveau A, Niveau B, Accord A, Accord B, Bruit, Sub |
+| **2 et 3** | les 16 réglages de l'oscillateur A, selon son type |
+| **4 et 5** | les 16 réglages de l'oscillateur B, selon son type |
+| **6 Mélange** | Octave A, Octave B, Épaisseur, Sync, FM B>A, Anneau, Couleur du bruit, Octave du sub |
+| **7 Enveloppe** | Attaque, Déclin, Maintien, Relâche, Glisse, Transpo, Molette, Forme du sub |
+| **8 Vie et sortie** | Vie, Dérive, Vitesse, Vie enveloppe, Vie niveau, Fin B, Voix, Sortie |
 
-## Le son de départ (l'ADN)
+Au départ, l'oscillateur B, le bruit et le sub sont coupés : monte leur niveau en page 1.
 
-Chaque nouveau MODULAR M+ démarre sur le même son :
+## MODULAR ZCR
 
-- source : les **oscillateurs A et B**, type **Analogique** ;
-- emplacement A : **Double corps** (deux corps qui résonnent) ;
-- emplacement B : **Granulaire** ;
-- **6 voix**, macros vides, séquenceur arrêté.
+| Page | Potards |
+|---|---|
+| **1 Le son** | Famille, Son, Niveau, Octave, Mono/Poly, Unisson, Désaccord, Glisse |
+| **2 Façonner** | Filtre, Résonance, Attaque, Déclin, Maintien, Relâche, Drive, Couleur (sur les 4 couches à la fois) |
+| **3 et 4 Multi-FX** | l'effet et ses 10 réglages, puis enveloppe du filtre et LFO pour tout le son |
+| **5 Liaisons** | liens entre les couches 1-2 et 3-4 (sync, ring, xmod), largeur, analogique |
+| **6 à 8 Couche** | la couche choisie (1 à 4) : allumée, source, niveau, hauteur, réglages de la source, filtre, saturation |
+| **9 à 12** | enveloppes du volume, du filtre et de la hauteur, EQ |
+| **13 et 14** | LFO 1 et LFO 2 |
+| **15 à 17** | les deux LFO à pas |
+| **18 à 20** | modulations (vélocité, molette…), zones de clavier |
 
-## Les 8 pages
-
-Les potards suivent l'ordre de la Maschine : page 1 = potards 1 à 8, page 2 = potards 9 à 16, etc.
-
-| Page | Potard 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
-|---|---|---|---|---|---|---|---|---|
-| **1 Source** | Source (Oscillateurs / ZCR) | Type A | Type B | Niveau A | Niveau B | Accord B | Bruit | Sub |
-| **2 Osc A** | A 1 | A 2 | A 3 | A 4 | A 5 | A 6 | A 7 | A 8 |
-| **3 Osc B** | B 1 | B 2 | B 3 | B 4 | B 5 | B 6 | B 7 | B 8 |
-| **4 Double corps** | Résonance | Brillance | Position | Accord 1 | Réson. 2 | Accord 2 | Balance | Mix DC |
-| **5 Granulaire** | Grain | Densité | Recul | Dispersion | Hauteur | Douceur | Mode | Mix Gran |
-| **6 Env & Vie** | Attaque | Decay | Sustain | Relâchement | Glisse | Vie | Dérive | Transpo |
-| **7 Mélange** | Octave A | Octave B | Épaisseur | Sync | FM B>A | Anneau | Couleur du bruit | Octave du sub |
-| **8 Sortie** | Sortie | ZCR (preset) | Voix | DC on | Gran on | Bend | Vitesse de la vie | Vitesse de la dérive |
-
-**Pages Osc A et Osc B** : leurs 8 potards sont les 8 premiers réglages du **type** choisi en page 1. Quand tu changes
-de type, les potards pilotent les réglages du nouveau type, et l'écran de la Maschine affiche leur nom avant la valeur
-(par exemple « Couleur 42 % »). Le type **Historique** n'a pas de réglages de type : ses potards affichent « - ».
-
-**ZCR** : le potard Source passe sur **ZCR** ; le potard **ZCR (preset)** de la page 8 choisit un des 200 presets
-de la banque sombre.
-
-## Ce qu'il n'y a pas sur la Maschine+
-
-- Pas de fenêtre ni d'écrans MODULAR (la Maschine+ ne les ouvre pas).
-- Pas de WAV importé, pas de bibliothèque, pas de boucles ni de séquenceur Kinétakt : ce sont des fonctions de la
-  fenêtre.
-- Pas de presets dans le navigateur de la Maschine : **enregistre ton réglage comme son Maschine** (la Maschine garde
-  tout l'état du plugin dans le son).
-- Seuls les 8 premiers réglages de chaque type d'oscillateur sont sur les potards.
+- Dès la page 6, tout agit sur la **couche choisie**. Changer de couche ne change pas le son.
+- Changer de son remplace tes réglages. Enregistre d'abord ton travail comme **son Maschine** : la Maschine garde tout.
+- La source « sample » de la RMC7 n'est pas proposée : il n'y a pas de fenêtre pour choisir un fichier.
 
 ## Ce qui a été vérifié
 
 - Compilé sous Linux x86-64 (glibc 2.35 au plus), **sans instructions AVX** (le processeur de la Maschine+ ne les a pas).
-- Les plugins ne demandent que des bibliothèques présentes dans la Maschine+.
-- Ils passent **pluginval** (outil de contrôle des plugins) et leurs propres tests : potards, sauvegarde et
-  rechargement, son, niveau de départ, réglages poussés à fond.
-- **MODULAR M+** : trouvé et affiché dans le menu d'une vraie Maschine+ le 1er janvier 2027.
-- **Les briques** n'ont **pas encore été essayées sur une vraie Maschine+**.
+- Les trois passent **pluginval** (outil de contrôle des plugins), niveau 8, et leurs propres tests : les 23 briques, les
+  14 types d'oscillateurs et les 328 sons ont été joués ; potards, sauvegarde et rechargement, réglages à fond.
+- Ils n'ont **pas encore été essayés sur une vraie Maschine+**.
 
-## Charge du processeur
+## Si le son craque
 
-La Maschine+ est bien moins puissante qu'un PC. Le Double corps et le Granulaire sont des modules gourmands. Si le son
-craque, baisse le nombre de **Voix** (page 8), coupe un des deux modules (**DC on** / **Gran on**), ou baisse **Vie**.
+Dans OSC, baisse **Voix** (page 8). Dans ZCR, baisse l'**Unisson** (page 1) ou éteins une couche. Dans une chaîne, les
+briques les plus lourdes sont Combulator, Gel spectral, FM, Décalage de fréquence et Semi-modulaire.

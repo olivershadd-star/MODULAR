@@ -79,6 +79,47 @@ void checkState(mplus::Processor& p) {
     check(q.engine().moduleType(1) == Module::Granular, "rechargement : Granulaire");
 }
 
+// MODULAR OSC (1.17.6) : 16 reglages par oscillateur, pas de rack, chaque type sonne et s'affiche.
+void checkOsc() {
+    auto owned = std::make_unique<mplus::Processor>(mplus::oscillators());
+    auto& p = *owned;
+    p.prepareToPlay(44100, 256);
+    check(p.getName() == "MODULAR OSC" && p.getParameters().size() == 64, "OSC : 8 pages");
+    check(raw(p, "rack_on") > .5f && p.engine().moduleType(0) == Module::Empty, "OSC : rack vide");
+    for (int i = 0; i < 64; ++i) {
+        check(p.getParameters()[i]->getName(64).length() <= 10, "OSC : nom court");
+        check(p.target(i) != nullptr, "OSC : potard relie");
+    }
+    for (int type = 1; type < anks::oscTypeCount; ++type) {
+        auto fresh = std::make_unique<mplus::Processor>(mplus::oscillators());
+        auto& q = *fresh;
+        q.prepareToPlay(44100, 256);
+        for (int slot = 0; slot < 2; ++slot)
+            q.knob(slot)->setValueNotifyingHost(q.target(slot)->convertTo0to1(float(type)));
+        float ignored = 0, peak = 0;
+        render(q, 2, false, ignored);
+        render(q, 120, true, peak);
+        check(peak > .001f && peak < 1.5f && std::isfinite(peak), "OSC : le type sonne");
+        juce::StringArray texts;
+        for (int i = 8; i < 24; ++i) {
+            texts.add(q.knob(i)->getCurrentValueAsText());
+            check(q.target(i) != nullptr && texts[i - 8].length() <= 32, "OSC : texte");
+        }
+        std::cout << "  " << q.knob(0)->getCurrentValueAsText() << " (crete " << peak
+                  << ") : " << texts.joinIntoString(", ") << std::endl;
+    }
+    juce::MemoryBlock data;
+    p.knob(23)->setValueNotifyingHost(.75f); // A 16
+    float peak = 0;
+    render(p, 1, false, peak);
+    p.getStateInformation(data);
+    auto second = std::make_unique<mplus::Processor>(mplus::oscillators());
+    second->prepareToPlay(44100, 256);
+    second->setStateInformation(data.getData(), int(data.getSize()));
+    for (int i = 0; i < 64; ++i)
+        check(std::abs(second->knob(i)->getValue() - p.target(i)->getValue()) < 1e-3f, "OSC : rechargement");
+}
+
 int runTests() {
     juce::ScopedJuceInitialiser_GUI gui;
     auto p = std::make_unique<mplus::Processor>();
@@ -90,7 +131,8 @@ int runTests() {
     check(peak > 0.001f && std::isfinite(peak), "son a la note");
     checkForward(*p);
     checkState(*p);
-    std::cout << "MODULAR M+ : tous les tests passent" << std::endl;
+    checkOsc();
+    std::cout << "MODULAR M+ et MODULAR OSC : tous les tests passent" << std::endl;
     return 0;
 }
 } // namespace

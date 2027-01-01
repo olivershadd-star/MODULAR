@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Modular VERSION 1.17.5 LANGUAGES C CXX)
+project(Modular VERSION 1.17.6 LANGUAGES C CXX)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_CXX_STANDARD 20)
 add_compile_definitions(FMT_HEADER_ONLY=1 SIMDE_UNAVAILABLE=1 _USE_MATH_DEFINES=1)
@@ -225,29 +225,46 @@ if(ANKS_BUILD_PLUGIN)
   # Processeur de la Maschine+ (Atom E3940) : pas d'AVX. Bibliotheque C++ incluse dans le plugin.
   target_compile_options(ModularMPlus PUBLIC -march=x86-64-v2 -mtune=goldmont)
   target_link_options(ModularMPlus_VST3 PRIVATE -static-libstdc++ -static-libgcc)
-  # Briques (1.17.4) : un module du rack = un effet VST3 separe, a empiler dans un son de la Maschine+.
-  function(anks_add_brick target module code name file)
-   juce_add_plugin(${target} COMPANY_NAME "ANKS Labs" BUNDLE_ID com.ANKSLabs.${target} IS_SYNTH FALSE
-    NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE VST3_CATEGORIES Fx
+  # Les trois VST de la Maschine+ (1.17.6) : MODULAR OSC, MODULAR ZCR et MODULAR BRIQUE.
+  function(anks_maschine target synth code name file)
+   juce_add_plugin(${target} COMPANY_NAME "ANKS Labs" BUNDLE_ID com.ANKSLabs.${target} IS_SYNTH ${synth}
+    NEEDS_MIDI_INPUT ${synth} NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE
     PLUGIN_MANUFACTURER_CODE Anks PLUGIN_CODE ${code} FORMATS VST3
     PLUGIN_NAME "${name}" PRODUCT_NAME "${file}" COPY_PLUGIN_AFTER_BUILD FALSE)
-   target_sources(${target} PRIVATE plugin/BrickProcessor.cpp plugin/BrickKnobs.cpp)
-   target_include_directories(${target} PRIVATE src plugin)
-   target_compile_definitions(${target} PUBLIC ANKS_BRICK=${module} JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0)
-   target_link_libraries(${target} PRIVATE juce::juce_audio_processors PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+   target_compile_definitions(${target} PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
+    JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_ALSA=0 JUCE_JACK=0)
+   target_link_libraries(${target} PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
    target_compile_options(${target} PUBLIC -march=x86-64-v2 -mtune=goldmont)
    target_link_options(${target}_VST3 PRIVATE -static-libstdc++ -static-libgcc)
-   add_dependencies(ModularBricks ${target}_VST3)
+   add_dependencies(ModularMaschine ${target}_VST3)
   endfunction()
-  add_custom_target(ModularBricks)
-  anks_add_brick(BrickBody Resonator Bcor "Double corps" "MODULAR-DoubleCorps")
-  anks_add_brick(BrickGrain Granular Bgra "Granulaire" "MODULAR-Granulaire")
-  anks_add_brick(BrickFilter Filter Bfil "Filtre" "MODULAR-Filtre")
-  anks_add_brick(BrickDrive Saturation Bsat "Saturation" "MODULAR-Saturation")
-  anks_add_brick(BrickCrush BitCrusher Bbit "Bitcrusher" "MODULAR-Bitcrusher")
+  add_custom_target(ModularMaschine)
+  set(RMC7_SOURCES third_party/rmc7/Core/Params.cpp third_party/rmc7/Core/Presets.cpp
+   third_party/rmc7/Core/Project.cpp third_party/rmc7/Core/DrumSynth.cpp third_party/rmc7/DSP/Wavetables.cpp
+   third_party/rmc7/Engine/ToneEngine.cpp third_party/rmc7/Engine/Mfx.cpp)
+  anks_maschine(ModularOsc TRUE Aosc "MODULAR OSC" "MODULAR-OSC")
+  target_compile_definitions(ModularOsc PUBLIC ANKS_MPLUS=1 ANKS_OSC=1)
+  target_sources(ModularOsc PRIVATE plugin/MPlusProcessor.cpp plugin/PluginProcessor.cpp
+   third_party/kinetakt/ui.cpp ${KINETAKT_SOURCES}
+   third_party/rmc/Core/Params.cpp third_party/rmc/Engine/ToneEngine.cpp third_party/rmc/DSP/Wavetables.cpp third_party/rmc/TonePresets.cpp third_party/rmc/ZcrPresets.cpp)
+  target_include_directories(ModularOsc PRIVATE src plugin third_party/rmc)
+  anks_maschine(ModularZcr TRUE Azcr "MODULAR ZCR" "MODULAR-ZCR")
+  target_compile_definitions(ModularZcr PUBLIC ANKS_ZCR=1)
+  target_sources(ModularZcr PRIVATE plugin/ZcrProcessor.cpp plugin/KnobBoard.cpp ${RMC7_SOURCES})
+  target_include_directories(ModularZcr PRIVATE plugin third_party/rmc7)
+  anks_maschine(ModularBrick FALSE Abri "MODULAR BRIQUE" "MODULAR-BRIQUE")
+  target_compile_definitions(ModularBrick PUBLIC ANKS_BRICK=1)
+  target_sources(ModularBrick PRIVATE plugin/BrickProcessor.cpp plugin/BrickKnobs.cpp plugin/KnobBoard.cpp)
+  target_include_directories(ModularBrick PRIVATE src plugin)
+  juce_add_console_app(test_zcr_full PRODUCT_NAME "test_zcr_full")
+  target_sources(test_zcr_full PRIVATE tests/test_zcr_full.cpp plugin/ZcrProcessor.cpp plugin/KnobBoard.cpp ${RMC7_SOURCES})
+  target_include_directories(test_zcr_full PRIVATE plugin third_party/rmc7)
+  target_compile_definitions(test_zcr_full PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(test_zcr_full PRIVATE juce::juce_audio_utils)
+  target_compile_options(test_zcr_full PRIVATE -march=x86-64-v2 -mtune=goldmont)
+  add_test(NAME zcr_full COMMAND test_zcr_full)
   juce_add_console_app(test_bricks PRODUCT_NAME "ANKS Bricks Tests")
-  target_sources(test_bricks PRIVATE tests/test_bricks.cpp plugin/BrickProcessor.cpp plugin/BrickKnobs.cpp)
+  target_sources(test_bricks PRIVATE tests/test_bricks.cpp plugin/BrickProcessor.cpp plugin/BrickKnobs.cpp plugin/KnobBoard.cpp)
   target_include_directories(test_bricks PRIVATE src plugin)
   target_compile_definitions(test_bricks PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
   target_link_libraries(test_bricks PRIVATE juce::juce_audio_processors)

@@ -22,6 +22,11 @@ Native TONE DSP, parameter model and six adapted preset recipes. Modifications
 and source mapping in third_party/rmc/README.md. Full licence in LICENSE.
 This independent engine is not proprietary Roland ZEN-Core.
 
+## RMC7, moteur complet — MODULAR ZCR 1.17.6
+
+Aniki Shad / ANKS Labs, AGPL-3.0-or-later. https://github.com/olivershadd-star/RMC7
+Fichiers copies sans modification dans third_party/rmc7 (revision dans son README.md).
+
 ## Modules natifs légers — Modular 1.11.1
 
 LPG, Texture slew, Saturation à mémoire et Suiveur assignable sont des

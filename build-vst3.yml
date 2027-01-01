@@ -137,6 +137,8 @@ jobs:
           make_latest: "true"
           files: Livraison/*.zip
           body: |
+            **Nouveau 1.17.6 :** MODULAR pour la Maschine+ en trois VST : **MODULAR OSC** (oscillateurs A et B, 16 reglages chacun), **MODULAR ZCR** (moteur complet de la RMC7 : 328 sons, 4 couches, 29 effets) et **MODULAR BRIQUE** (23 briques dans un seul effet, a empiler derriere n'importe quel son). Ils remplacent MODULAR M+ et les cinq briques de la 1.17.4. Dans `MODULAR-MaschinePlus-Linux-x64.zip`, copie le dossier `MODULAR` dans `Native Instruments/VST`. Premiere version, pas encore essayee sur une vraie Maschine+. MODULAR Windows inchange.
+
             **Nouveau 1.17.5 :** premier volet de l'arrangeur : page de montage de 128 blocs depuis Var., choix variante/pattern, longueur au pas, repetitions, nom/couleur, deplacement et annulation/refaire. Occurrences liees ou variation independante, import du Song par copie, sauvegarde globale du montage. La lecture enchainee des variantes n'est pas encore active ; le transport courant et le DSP restent conserves. Briques Maschine+ 1.17.4 preservees.
 
             **Nouveau 1.17.4 :** cinq briques separees pour la Maschine+ (Double corps, Granulaire, Filtre, Saturation, Bitcrusher) : des effets a empiler et a deplacer derriere n'importe quel son de la Maschine. Dans `MODULAR-MaschinePlus-Linux-x64.zip`, copie le dossier `MODULAR-Briques` dans `Native Instruments/VST`. Premiere version, pas encore essayee sur une vraie Maschine+. MODULAR Windows et MODULAR M+ inchanges.
@@ -175,7 +177,7 @@ jobs:
             2. **Plugin pour Ableton** : copie le dossier `Modular.vst3` dans `C:\Program Files\Common Files\VST3`.
             3. Dans Live : **Préférences → Plug-ins → Dossier système VST3 = On**, puis **Relancer l'analyse**. Le plugin apparaît sous **Plug-ins**.
             4. **Sans Ableton** : lance `Standalone\Modular.exe`. Aucune installation.
-            5. **Maschine+** (expérimental) : télécharge `MODULAR-MaschinePlus-Linux-x64.zip`, copie `MODULAR-MPlus.vst3` dans `Native Instruments/VST` sur la carte SD, puis **Settings → SYSTEM → ADVANCED → Custom VSTs = ON → RESCAN**. Détails dans `LISEZ-MOI-MASCHINE-PLUS.md`.
+            5. **Maschine+** (expérimental) : télécharge `MODULAR-MaschinePlus-Linux-x64.zip`, copie le dossier `MODULAR` dans `Native Instruments/VST` sur la carte SD, puis **Settings → SYSTEM → ADVANCED → Custom VSTs = ON → RESCAN**. Détails dans `LISEZ-MOI-MASCHINE-PLUS.md`.
 
             Dans le ZIP, le VST3 est à la racine du dossier et l'application dans `Standalone`. Le plugin apparaît chez l'éditeur **ANKS Labs**. Le fichier `Mode_emploi.html` explique le fonctionnement et les ressources. Le dossier `Diagnostics` sert à refaire les mesures sur son PC.
 
@@ -213,7 +215,7 @@ jobs:
             build-linux
           key: ubuntu2204-mplus-juce806-${{ github.sha }}
           restore-keys: ubuntu2204-mplus-juce806-
-      - name: Compiler MODULAR M+ et executer ses tests
+      - name: Compiler les trois VST et executer leurs tests
         run: |
           set -e
           commit=51a8a6d7aeae7326956d747737ccf1575e61e209
@@ -223,33 +225,17 @@ jobs:
           fi
           cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release -DANKS_BUILD_PLUGIN=ON -DANKS_BUILD_MPLUS=ON \
             -DANKS_JUCE_PATH="$PWD/.deps/JUCE-$commit" -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12
-          cmake --build build-linux --target test_mplus ModularMPlus_VST3 test_bricks ModularBricks -j4
+          cmake --build build-linux --target test_mplus test_bricks test_zcr_full ModularMaschine -j4
           build-linux/test_mplus_artefacts/Release/test_mplus
           build-linux/test_bricks_artefacts/Release/test_bricks
+          build-linux/test_zcr_full_artefacts/Release/test_zcr_full
       - name: Verifier les regles de la Maschine+
         run: |
           set -e
-          so="build-linux/ModularMPlus_artefacts/Release/VST3/MODULAR-MPlus.vst3/Contents/x86_64-linux/MODULAR-MPlus.so"
-          echo "Bibliotheques demandees :"
-          objdump -p "$so" | grep NEEDED
-          glibc=$(objdump -T "$so" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
-          echo "glibc demandee : $glibc (2.35 au plus)"
-          [ "$(printf '%s\nGLIBC_2.35\n' "$glibc" | sort -V | tail -1)" = "GLIBC_2.35" ]
-          if objdump -p "$so" | grep NEEDED | grep -qE 'libstdc\+\+|libasound|libjack|libcurl'; then
-            echo "Bibliotheque interdite"; exit 1
-          fi
-          ymm=$(objdump -d "$so" | grep -c '%ymm' || true)
-          echo "Instructions AVX : $ymm"
-          [ "$ymm" = "0" ]
           curl -sL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
           unzip -o -q pv.zip
-          ./pluginval --strictness-level 5 --skip-gui-tests --validate-in-process \
-            --validate "build-linux/ModularMPlus_artefacts/Release/VST3/MODULAR-MPlus.vst3"
-      - name: Verifier les briques
-        run: |
-          set -e
           count=0
-          for bundle in build-linux/Brick*_artefacts/Release/VST3/*.vst3; do
+          for bundle in build-linux/Modular{Osc,Zcr,Brick}_artefacts/Release/VST3/*.vst3; do
             so="$bundle/Contents/x86_64-linux/$(basename "$bundle" .vst3).so"
             echo "== $so"
             glibc=$(objdump -T "$so" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
@@ -262,15 +248,14 @@ jobs:
             ./pluginval --strictness-level 8 --skip-gui-tests --validate-in-process --validate "$bundle"
             count=$((count + 1))
           done
-          [ "$count" = "5" ]
+          [ "$count" = "3" ]
       - name: Preparer le ZIP Maschine+
         run: |
           set -e
           stage="$RUNNER_TEMP/MODULAR-MaschinePlus-Linux-x64-${{ needs.build.outputs.version }}"
           mkdir -p "$stage"
-          cp -r build-linux/ModularMPlus_artefacts/Release/VST3/MODULAR-MPlus.vst3 "$stage/"
-          mkdir -p "$stage/MODULAR-Briques"
-          cp -r build-linux/Brick*_artefacts/Release/VST3/*.vst3 "$stage/MODULAR-Briques/"
+          mkdir -p "$stage/MODULAR"
+          cp -r build-linux/Modular{Osc,Zcr,Brick}_artefacts/Release/VST3/*.vst3 "$stage/MODULAR/"
           cp docs/MASCHINE_PLUS.md "$stage/LISEZ-MOI-MASCHINE-PLUS.md"
           cp LICENSE THIRD_PARTY_NOTICES.md "$stage/"
           cp third_party/airwindows/LICENSE "$stage/AIRWINDOWS-LICENSE.txt"
@@ -279,7 +264,7 @@ jobs:
           mkdir -p Livraison
           (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/Livraison/MODULAR-MaschinePlus-Linux-x64.zip" \
             "$(basename "$stage")")
-      - name: Telecharger MODULAR M+
+      - name: Telecharger les VST Maschine+
         uses: actions/upload-artifact@v4
         with:
           name: Modular-MaschinePlus-${{ needs.build.outputs.version }}

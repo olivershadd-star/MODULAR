@@ -1,4 +1,4 @@
-# Modular 1.17.5 — Mode d'emploi
+# Modular 1.17.6 — Mode d'emploi
 
 ## Arrangeur : montage des blocs (1.17.5, premier volet)
 

@@ -1,4 +1,10 @@
-# ANKS LABS / MODULAR 1.17.5
+# ANKS LABS / MODULAR 1.17.6
+
+Nouveau 1.17.6 : **MODULAR pour la Maschine+ en trois VST**. MODULAR OSC (les deux oscillateurs et
+leurs 16 reglages chacun), MODULAR ZCR (le moteur complet de la RMC7 : 328 sons, 4 couches, 29 effets)
+et MODULAR BRIQUE (les 23 briques dans un seul effet, a empiler derriere n'importe quel son). Ils
+remplacent MODULAR M+ et les cinq briques separees de la 1.17.4. MODULAR pour Windows ne change pas.
+[Installation et pages de potards](docs/MASCHINE_PLUS.md).
 
 Nouveau 1.17.5 : **premier volet de l'arrangeur : le montage des blocs**.
 Depuis **Var. > Arrangeur**, organisez jusqu'a 128 occurrences : variante, pattern,
@@ -9,13 +15,11 @@ s'importe par copie, avec annulation/refaire. Le montage est sauvegarde dans le 
 La lecture actuelle reste celle du pattern ou du Song existant. Le moteur audio et les briques Maschine+
 sont conserves. [Portee et verification du lot 6A](docs/VALIDATION_ARRANGEUR_6A.md).
 
-
 Nouveau 1.17.4 : **cinq briques separees pour la Maschine+**. Double corps, Granulaire,
 Filtre, Saturation et Bitcrusher deviennent des effets a empiler et a deplacer derriere
 n'importe quel son de la Maschine (Massive, un sample, un kick...). Meme calcul que dans
 le rack. MODULAR pour Windows et MODULAR M+ ne changent pas.
 [Installation et pages de potards](docs/MASCHINE_PLUS.md).
-
 
 Nouveau 1.17.3 : **copier une piste audio entre variantes**, au meme numero, depuis
 le menu Var. Audio, construction de bounce, region et sequence de la piste sont
@@ -23,7 +27,6 @@ recuperes sans rappeler tout le projet. La console, les autres pistes et les rac
 Live courants sont conserves. Copie a l'arret, avec confirmation si la destination
 contient deja de l'audio. Le rack aval de la piste 1 accompagne sa copie.
 [Utilisation et verification du lot 5B](docs/VALIDATION_COPIE_PISTE_5B.md).
-
 
 Nouveau 1.17.2 : **variantes independantes a l'arret**, jusqu'a seize constructions
 par projet, accessibles par le bouton Var. de la barre superieure. Dupliquer,
@@ -33,7 +36,6 @@ communs. Les variantes partagent les donnees audio identiques dans leur table de
 ressources, sans faire tourner de moteurs supplementaires.
 [Portee et verification du lot 5A](docs/VALIDATION_VARIANTES_5A.md).
 
-
 Nouveau 1.17.1 : **Contrôle Suite pour les familles de modules audio**, quatre banques
 renommables de huit macros par rack Live et **deux mémoires de réglages A/B par module**.
 Les 32 macros restent actives ensemble ; changer la banque affichée ne change pas le son.
@@ -42,7 +44,6 @@ l'instance, y compris après déplacement, rappel et bounce ; un remplacement de
 une nouvelle liaison. Les anciens paramètres VST conservent leur identifiant et leur index.
 [Utilisation et validation du lot 4](docs/VALIDATION_CONTROLES_4.md).
 
-
 Nouveau 1.17.0 : **deux racks Live A/B indépendants et polyphoniques**.
 Chaque rack conserve sa source, ses modules et ses macros. Le transport et le master
 restent communs. **Figer le rack** bounce la construction sélectionnée puis coupe
@@ -50,7 +51,6 @@ son calcul, en conservant l'autre rack. B est désactivé par défaut ; canal MI
 quand il est actif. Sa ligne 16 pas rejoint le transport commun.
 [Utilisation et portée](docs/VALIDATION_LIVE_3.md). Le ZIP inclut les mesures comparées
 CPU/mémoire de la machine de compilation (`performance-live-pair.csv`).
-
 
 Nouveau 1.16.14 : **premier rack aval sur la piste audio 1**. Le bouton Rack ouvre
 un traitement Filtre/Saturation et un FX Rack A/B, avec inversion de l'ordre.
@@ -82,7 +82,6 @@ forme d'onde ; debut et fin se glissent dans le graphique et peuvent etre poses
 sur les pas selectionnes. Les modes Continue, Redeclenchement et Tenue rendent
 le jeu de la boucle explicite. Les anciens projets restent neutres en mode Auto.
 
-
 Nouveau 1.16.10 : **bounces rééditables**. Chaque nouveau bounce conserve sa source,
 son rack, ses macros et sa séquence de synthé. **Reprendre**, sur la piste, rappelle
 cette construction sans restaurer les autres pistes ni le mixage. **Rebouncer**
@@ -91,14 +90,13 @@ si la capture échoue ou est annulée. **Audio** permet de revenir à l'ancien r
 Les constructions sont embarquées dans la création complète. Les anciens bounces
 sans état et les boucles importées restent lisibles, sans bouton de rappel actif.
 
-
 **Instrument de sound design expérimental — gratuit — Windows x64, application autonome et VST3.**
 Une source (wave, oscillateurs riches ou moteur ZCR) passe dans un rack de 10 modules, avec la vie du châssis,
 un séquenceur Kinétakt, 15 pistes audio, une table de mixage, un master et 8 macros qu'on peut dessiner.
 
 [**⬇ TÉLÉCHARGER LA DERNIÈRE VERSION WINDOWS (ZIP)**](https://github.com/olivershadd-star/MODULAR/releases/latest/download/MODULAR-Windows-x64.zip)
 
-[**⬇ MODULAR M+ POUR LA MASCHINE+ (ZIP, expérimental)**](https://github.com/olivershadd-star/MODULAR/releases/latest/download/MODULAR-MaschinePlus-Linux-x64.zip) — [notice](docs/MASCHINE_PLUS.md)
+[**⬇ MODULAR POUR LA MASCHINE+ (ZIP, expérimental)**](https://github.com/olivershadd-star/MODULAR/releases/latest/download/MODULAR-MaschinePlus-Linux-x64.zip) — [notice](docs/MASCHINE_PLUS.md)
 
 [Toutes les versions](https://github.com/olivershadd-star/MODULAR/releases) ·
 [Mode d’emploi](docs/MODE_EMPLOI.md) ·

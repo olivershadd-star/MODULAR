@@ -1,53 +1,63 @@
 #pragma once
-// Une brique de MODULAR seule, en effet stereo pour la Maschine+ (1.17.4). La Maschine empile les effets d'un
-// son et les deplace : c'est elle qui fait le rack. Pas de fenetre, la Maschine montre les potards.
+// MODULAR BRIQUE (1.17.6) : la multibrique de la Maschine+. Le potard 1 choisit la brique, les autres la
+// reglent. Pour une chaine, on pose plusieurs MODULAR BRIQUE a la suite : la Maschine les empile et les deplace.
 #include "BrickKnobs.h"
 #include "Engine.h"
-#include <juce_audio_processors/juce_audio_processors.h>
+#include "KnobBoard.h"
+#include <array>
 
 namespace brick {
 
-class Processor final : public juce::AudioProcessor {
+// Un effet ne recoit pas les notes : les briques qui attendent une frappe suivent les attaques du son.
+class Trigger {
 public:
-    explicit Processor(int moduleType);
-    const juce::String getName() const override { return sheet.name; }
-    bool acceptsMidi() const override { return false; }
-    bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 8.; }
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return "Depart"; }
-    void changeProgramName(int, const juce::String&) override {}
-    bool hasEditor() const override { return false; }
-    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
-    bool isBusesLayoutSupported(const BusesLayout&) const override;
+    void prepare(double rate);
+    bool next(double level); // vrai sur une nouvelle attaque
+    bool held() const { return open; }
+
+private:
+    double fast = 0, slow = 0, up = 1, down = 0, drift = 0;
+    int wait = 0, guard = 1;
+    bool open = false;
+};
+
+class Processor final : public board::Processor {
+public:
+    static constexpr int generic = 24; // potards libres, apres Brique et avec Melange et Sortie
+    Processor();
     void prepareToPlay(double rate, int block) override;
-    void releaseResources() override {}
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
     bool resting() const { return asleep; }
+    int current() const { return chosen.load(); }
+    void choose(int index) { chosen = juce::jlimit(0, int(sheets().size()) - 1, index); }
 
 private:
-    struct Live {
-        juce::RangedAudioParameter* parameter;
-        Knob knob;
+    // Chaque brique garde ses reglages quand on passe a une autre : champs, puis Melange et Sortie.
+    struct Memory {
+        std::array<std::atomic<float>, generic + 2> value;
     };
-    void addKnob(const Knob&);
-    anks::RackParameters read(double& hz) const;
-    void configure();
+    static constexpr int mixPlace = generic, levelPlace = generic + 1;
+    void resetMemory();
+    void addKnobs();
+    board::Line genericLine(int place);
+    board::Line commonLine(int place);
+    anks::RackParameters read(int index, double& hz) const;
+    void configure(int index);
+    void render(juce::AudioBuffer<float>&, float step);
     bool quiet(const juce::AudioBuffer<float>&) const;
 
-    const int type;
-    const Sheet sheet;
-    std::vector<Live> knobs;
+    std::vector<Memory> memory;
+    std::atomic<int> chosen{0};
     std::unique_ptr<anks::StereoRackModule> dsp;
+    Trigger trigger;
     double rate = 44100;
-    int silent = 0;
-    bool first = true, asleep = false;
+    int playing = -1, silent = 0, hush = 0;
+    float gain = 0;
+    bool asleep = false, waits = false, leaving = false;
 };
 
-juce::String describe(Unit, float value);
+juce::String describe(const Field&, float value);
 
 } // namespace brick

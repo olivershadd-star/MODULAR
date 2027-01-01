@@ -103,10 +103,25 @@ inline const std::array<Link, linkCount>& links() {
     return l;
 }
 
+// 1.17.6 : la meme enveloppe sert a deux editions. M+ garde son rack fixe ; OSC ne contient que les
+// oscillateurs, avec leurs 16 reglages, et laisse les briques a MODULAR BRIQUE.
+struct Edition {
+    const char* name;
+    const Link* links;
+    int count;
+    bool rack;
+    int voices;
+};
+inline const Edition& original() {
+    static const Edition e{"MODULAR M+", links().data(), linkCount, true, 6};
+    return e;
+}
+const Edition& oscillators();
+
 class Processor final : public juce::AudioProcessor {
 public:
-    Processor();
-    const juce::String getName() const override { return "MODULAR M+"; }
+    explicit Processor(const Edition& chosen = original());
+    const juce::String getName() const override { return edition.name; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -134,9 +149,11 @@ public:
     juce::RangedAudioParameter* knob(int link) const { return knobs[size_t(link)]; }
 
 private:
+    const Edition& edition;
+    const Link& linkAt(int i) const { return edition.links[i]; }
     ModularProcessor inner;
-    std::array<juce::RangedAudioParameter*, linkCount> knobs{};
-    std::array<float, linkCount> sent{};
+    std::vector<juce::RangedAudioParameter*> knobs;
+    std::vector<float> sent;
     std::array<int, 2> types{{-1, -1}};
     void setupDna();
     void addKnobs();
