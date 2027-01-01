@@ -1,32 +1,63 @@
-# MODULAR M+ — MODULAR sur la Maschine+
+# MODULAR sur la Maschine+
 
-**MODULAR M+** est une édition de MODULAR faite pour la **Maschine+** de Native Instruments
-(mise à jour système **2.4.0** ou plus récente). Le moteur sonore est le même que dans MODULAR. Seule la façon de le
-piloter change : la Maschine+ n'ouvre jamais la fenêtre d'un plugin. Elle montre ses réglages sur ses 8 potards, page
-par page. MODULAR M+ n'a donc pas de fenêtre, mais **64 potards nommés, rangés en 8 pages**.
+Le ZIP contient deux choses, pour la **Maschine+** en système **2.4.0** ou plus récent :
 
-## Ce qu'il faut
+- **Les briques** (dossier `MODULAR-Briques`) : cinq modules de MODULAR, chacun en **effet séparé**. Tu les poses
+  derrière n'importe quel son de la Maschine, dans l'ordre que tu veux.
+- **MODULAR M+** (`MODULAR-MPlus.vst3`) : un instrument complet, avec un rack fixe (Double corps puis Granulaire).
 
-- Une Maschine+ avec la mise à jour système 2.4.0 ou plus récente.
-- La fonction **Custom VSTs** de la Maschine+ (plugins de la carte SD). D'après Native Instruments, elle demande une
-  Maschine+ **déverrouillée** (*unlocked*). Les étapes de déverrouillage sont celles de Native Instruments.
-- La carte SD de la Maschine+ et un ordinateur pour copier le plugin dessus.
+La Maschine+ n'ouvre jamais la fenêtre d'un plugin : elle montre ses réglages sur ses 8 potards, page par page.
 
 ## Installer
 
 1. Télécharge `MODULAR-MaschinePlus-Linux-x64.zip` dans la page **Releases** de MODULAR, puis extrais-le.
 2. Éteins la Maschine+ et mets sa carte SD dans l'ordinateur.
-3. Sur la carte, ouvre le dossier `Native Instruments`, puis le dossier `VST` (crée `VST` s'il n'existe pas).
-4. Copie-y le dossier `MODULAR-MPlus.vst3` tel quel. Le chemin final doit être :
-   `Native Instruments/VST/MODULAR-MPlus.vst3/Contents/x86_64-linux/MODULAR-MPlus.so`
-5. Remets la carte dans la Maschine+ et rallume-la.
-6. Sur la Maschine+ : **Settings → SYSTEM → ADVANCED**, case **Custom VSTs** sur **ON**, puis **RESCAN**.
-7. **LIST** montre le résultat : MODULAR M+ doit apparaître chez l'éditeur **ANKS Labs**. Si un problème est
-   signalé, la ligne marquée donne la raison.
-8. Dans un son, choisis le plugin **MODULAR M+** (instrument).
+3. Sur la carte, ouvre `Native Instruments`, puis `VST` (crée `VST` s'il n'existe pas).
+4. Copie dedans le dossier **`MODULAR-Briques`** tel quel. Pour l'instrument, copie aussi **`MODULAR-MPlus.vst3`**.
+   Ne copie pas le grand dossier extrait du ZIP : la Maschine ne chercherait pas aussi loin.
+5. Remets la carte et rallume la Maschine+.
+6. **SETTINGS → SYSTEM → ADVANCED** (bouton 2). La première fois, appuie sur **UNLOCK** : c'est définitif.
+7. Choisis **Custom VSTs** avec l'encodeur 4D, mets-le sur **ON** (bouton 5), puis **RESCAN** (bouton 6).
+8. **LIST** (bouton 7) montre ce qui a été trouvé. On ne charge rien depuis cette page.
 
-**Attention** : n'enlève jamais la carte SD pendant qu'un son utilise MODULAR M+. La Maschine+ plante quand un plugin
-de la carte disparaît pendant qu'il joue.
+**Attention** : n'enlève jamais la carte SD pendant qu'un son utilise un de ces plugins. La Maschine+ planterait.
+
+## Les trouver : SHIFT + BROWSER
+
+Le bouton BROWSER seul ne montre pas les plugins. Il faut **SHIFT + BROWSER**.
+
+- **Une brique** : charge d'abord ton son (Massive, un sample, un kick…). Appuie sur **PLUG-IN**, puis va vers la
+  droite avec l'encodeur 4D jusqu'à l'emplacement vide (**EMPTY**). **SHIFT + BROWSER**, vendeur **ANKS Labs**, choisis
+  la brique, charge avec le **bouton 8** (LOAD).
+- **MODULAR M+** : dans un son vide, **SHIFT + BROWSER**, type **Instrument**, vendeur **ANKS Labs**.
+- **Déplacer une brique** : choisis-la, puis **SHIFT + bouton 5** ou **6**. Elle garde ses réglages.
+- **La couper** : **SHIFT + bouton 7**. **L'enlever** : **SHIFT + bouton 8**.
+
+Le bouton INSERT de la Maschine passe par les presets : les briques n'y sont pas.
+
+**Dans LIST mais pas dans le menu ?** Fais **RESCAN** encore une fois. Si ça ne suffit pas, éteins et rallume la
+Maschine+. C'est ce que conseille Native Instruments.
+
+## Les briques
+
+| Brique | Page 1 | Pages suivantes |
+|---|---|---|
+| **Double corps** | Note, Reson. 1, Reson. 2, Accord 2, Brill. 1, Balance, Mélange, Sortie | Accord 1, Brill. 2, positions, niveaux, Impair, Corps 1 et 2 |
+| **Granulaire** | Grain, Densité, Recul, Dispersion, Hauteur, Geler, Mélange, Sortie | Mode, Parcours, Largeur, Douceur, Fenêtre, Envers |
+| **Filtre** | Mode, Fréquence, Résonance, LFO dose, LFO vitesse, Suivi, Mélange, Sortie | Morph, LFO, puis l'EQ 4 bandes (actif quand Mode = EQ 4 bandes) |
+| **Saturation** | Type, Drive, Couleur, Coupe-bas, Biais, Asymétrie, Mélange, Sortie | |
+| **Bitcrusher** | Bits, Réduction, Entrée, Couleur, Instable, Dither, Mélange, Sortie | |
+
+- **Mélange** et **Sortie** sont toujours les deux derniers potards de la page 1.
+- **Double corps** : un effet ne sait pas quelle note tu joues. Le potard **Note** accorde les corps à la main.
+- Dans MODULAR, le rack travaille note par note. Ici, la brique traite le son entier : sur un accord, le résultat
+  n'est pas le même.
+- Une brique dort après 3 secondes de silence et ne coûte presque plus rien.
+- Les plus lourdes à l'usage devraient être le Double corps et le Granulaire.
+
+---
+
+# MODULAR M+, l'instrument
 
 ## Le son de départ (l'ADN)
 
@@ -70,13 +101,12 @@ de la banque sombre.
 
 ## Ce qui a été vérifié
 
-- Compilé sous Linux x86-64 (Ubuntu 22.04, glibc 2.35), **sans instructions AVX** (le processeur Atom de la
-  Maschine+ ne les a pas), bibliothèque C++ incluse dans le plugin.
-- Le plugin ne demande que des bibliothèques présentes dans la Maschine+ (freetype, fontconfig et la base du système).
-- Il passe **pluginval** (outil de contrôle des plugins), niveau 5, et ses propres tests (64 potards, son de départ,
-  potards qui pilotent le son, changement de type, sauvegarde et rechargement, son à la note).
-- Il n'a **pas encore été essayé sur une vraie Maschine+** : c'est une première version expérimentale. Si LIST
-  affiche une erreur, note la raison donnée.
+- Compilé sous Linux x86-64 (glibc 2.35 au plus), **sans instructions AVX** (le processeur de la Maschine+ ne les a pas).
+- Les plugins ne demandent que des bibliothèques présentes dans la Maschine+.
+- Ils passent **pluginval** (outil de contrôle des plugins) et leurs propres tests : potards, sauvegarde et
+  rechargement, son, niveau de départ, réglages poussés à fond.
+- **MODULAR M+** : trouvé et affiché dans le menu d'une vraie Maschine+ le 1er janvier 2027.
+- **Les briques** n'ont **pas encore été essayées sur une vraie Maschine+**.
 
 ## Charge du processeur
 

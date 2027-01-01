@@ -1,4 +1,4 @@
-# Modular 1.17.3 — Mode d'emploi
+# Modular 1.17.4 — Mode d'emploi
 
 ## Copier une piste entre variantes (1.17.3)
 

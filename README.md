@@ -1,4 +1,11 @@
-# ANKS LABS / MODULAR 1.17.3
+# ANKS LABS / MODULAR 1.17.4
+
+Nouveau 1.17.4 : **cinq briques separees pour la Maschine+**. Double corps, Granulaire,
+Filtre, Saturation et Bitcrusher deviennent des effets a empiler et a deplacer derriere
+n'importe quel son de la Maschine (Massive, un sample, un kick...). Meme calcul que dans
+le rack. MODULAR pour Windows et MODULAR M+ ne changent pas.
+[Installation et pages de potards](docs/MASCHINE_PLUS.md).
+
 
 Nouveau 1.17.3 : **copier une piste audio entre variantes**, au meme numero, depuis
 le menu Var. Audio, construction de bounce, region et sequence de la piste sont
