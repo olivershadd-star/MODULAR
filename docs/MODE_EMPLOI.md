@@ -1,4 +1,50 @@
-# Modular 1.17.4 — Mode d'emploi
+# Modular 1.17.5 — Mode d'emploi
+
+## Arrangeur : montage des blocs (1.17.5, premier volet)
+
+**Var. > Arrangeur / montage des blocs** ouvre la nouvelle page. **Rack** revient
+au travail du son ; les boutons Live A/B ramènent aussi au rack correspondant.
+Le montage reste dans le projet, indépendamment de la variante actuellement ouverte.
+
+Ce premier volet sert à **construire et sauvegarder le montage**. Il ne commande
+pas encore la lecture enchaînée entre variantes. Le transport et le son restent
+ceux du pattern courant ou du Song existant ; ouvrir cette page ne recharge aucun moteur audio.
+
+Choisissez une variante et un pattern A à P, puis **Ajouter**. Le bloc apparaît
+après la sélection, ou à la fin si rien n'est sélectionné. Choisissez son nom,
+sa longueur, ses répétitions et sa couleur, puis **Appliquer au bloc**. Les mêmes
+sélecteurs permettent de changer la variante et le pattern du bloc sélectionné.
+
+La longueur est en pas : **16 pas = une mesure en 4/4**. 80 pas font cinq mesures ;
+il n'est pas nécessaire de faire des groupes de huit. Le départ affiché est une
+position en mesures à partir de 1. La longueur totale inclut les répétitions.
+Un pattern dont la longueur globale est INF donne au départ un bloc de 16 pas,
+comme un cycle du Song existant ; cette longueur reste modifiable.
+
+**Monter / Descendre** ou le glisser-déposer changent l'ordre. **Réutiliser**
+crée une autre occurrence liée à la même variante et au même pattern. Modifier
+ensuite la construction de cette variante affecte ses occurrences liées.
+Les noms, couleurs, longueurs et répétitions restent propres à chaque occurrence.
+
+**Créer variation** prépare une variante indépendante pour le bloc sélectionné,
+sans changer le rack actuellement ouvert. Si la variante source est celle en cours,
+arrêtez la lecture et terminez le bounce avant de la copier. La limite existante
+est de seize variantes. **Ouvrir la variante**, à l'arrêt, rappelle sa construction
+et sélectionne son pattern pour l'édition ; cela ne démarre pas la lecture.
+
+**Copier le Song** remplace le montage par une copie de l'ordre et des répétitions
+du Song de la variante choisie. Une confirmation protège le montage existant.
+Le Song original est conservé et les changements ultérieurs de son ordre ne
+réécrivent pas le montage. Les blocs importés restent liés à leurs variantes/patterns.
+Aucune conversion inverse vers Song n'est effectuée.
+
+**Annuler / Refaire** portent sur les 32 dernières modifications du montage.
+Supprimer un bloc ne supprime pas sa variante ni ses fichiers. Une variante créée
+par détachement reste disponible après annulation, pour que Refaire puisse la
+retrouver. L'historique n'est pas conservé après fermeture du projet.
+Les presets instruments et les constructions de bounce n'embarquent pas le montage.
+Pensez à sauvegarder le projet complet avant de quitter.
+
 
 ## Copier une piste entre variantes (1.17.3)
 

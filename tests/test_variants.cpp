@@ -28,9 +28,11 @@ void checkCapacity(const juce::ValueTree& first) {
     invalid.setProperty("active", "1.5", nullptr);
     require(!Bank::decode(invalid, full), "fractional active index accepted");
 }
+#include "test_arranger_model.h"
 int main() {
     using namespace modular_variants;
     try {
+        checkArrangerModel();
         Bank bank;
         auto first = fixture("c2hhcmVk", 10);
         bank.capture(first);

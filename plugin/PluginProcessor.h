@@ -16,6 +16,7 @@
 #include "MacroControlModel.h"
 #include "LiveAlignment.h"
 #include "VariantBank.h"
+#include "ArrangerModel.h"
 class ModularProcessor final : public juce::AudioProcessor, private juce::Timer,
                                private juce::AudioProcessorValueTreeState::Listener {
 public:
@@ -70,6 +71,18 @@ public:
     juce::String freezeLiveRack(int rack, int bars);
     std::atomic<uint64_t> liveRenderedSamples{0};
     std::atomic<int> liveEditorFocus{0};
+    modular_arranger::Document arrangerDocument() const;
+    juce::String addArrangerBlock(int variant, int pattern);
+    juce::String editArrangerBlock(int index, modular_arranger::Block);
+    juce::String moveArrangerBlock(int from, int to);
+    juce::String duplicateArrangerBlock(int index);
+    juce::String detachArrangerBlock(int index);
+    juce::String removeArrangerBlock(int index);
+    juce::String importArrangerSong(int variant);
+    juce::String openArrangerBlock(int index);
+    void selectArrangerBlock(int index);
+    bool undoArranger();
+    bool redoArranger();
     juce::String duplicateVariant();
     juce::String copyVariantTrack(int variant, int lane);
     std::vector<std::pair<int, juce::String>> variantTracks(int) const;
@@ -368,6 +381,11 @@ private:
                         juce::StringArray&, int&) const;
     std::array<std::array<std::atomic<float>*, 16>, anks::rackSlotCount> fxPointers{};
     std::array<bool, anks::rackSlotCount> fxPrepared{};
+    modular_arranger::Document arrangement;
+    modular_arranger::History arrangementHistory;
+    bool arrangerReferencesValid(const modular_arranger::Document&, const modular_variants::Bank&) const;
+    juce::String commitArrangement(modular_arranger::Document);
+    bool arrangerSequence(int variant, anks::kinetakt::Project&);
     modular_variants::Bank variants;
     bool recallingVariant = false, capturingVariant = false;
     juce::ValueTree variantSnapshot();

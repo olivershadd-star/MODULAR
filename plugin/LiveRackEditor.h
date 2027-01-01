@@ -1,11 +1,14 @@
 #pragma once
 #include "RackEditor.h"
+#include "ArrangerPanel.h"
 // One editor at a time; changing the view never prepares, resets or clones audio voices.
 class LiveRackEditor final : public juce::AudioProcessorEditor, private juce::Timer {
     KnobLook theme;
     ModularProcessor& processor;
     std::shared_ptr<ModularProcessor> heldB;
     std::unique_ptr<RackEditor> view;
+    std::unique_ptr<ArrangerPanel> arranger;
+    bool showingArrangement = false;
     juce::TextButton a{"Live A"}, b{"Live B"}, freeze{"Figer le rack"}, variant{"Variantes"};
     juce::ToggleButton enabled{"B actif"};
     juce::ComboBox bars;
@@ -25,8 +28,8 @@ public:
         a.setComponentID("live_select_a");
         b.setComponentID("live_select_b");
         enabled.setComponentID("live_b_enabled");
-        a.onClick = [this] { select(false); };
-        b.onClick = [this] { select(true); };
+        a.onClick = [this] { showArrangement(false); select(false); };
+        b.onClick = [this] { showArrangement(false); select(true); };
         enabled.onClick = [this] {
             actionError.clear();
             processor.enableLiveB(enabled.getToggleState());
@@ -61,6 +64,28 @@ public:
         variant.setBounds(bounds(912, 128));
         if (view)
             view->setBounds(0, 32, getWidth(), std::max(1, getHeight() - 32));
+        if (arranger)
+            arranger->setBounds(0, 32, getWidth(), std::max(1, getHeight() - 32));
+    }
+    void showArrangement(bool visible = true) {
+        showingArrangement = visible;
+        if (visible && !arranger) {
+            arranger = std::make_unique<ArrangerPanel>(processor);
+            arranger->onBack = [this] { showArrangement(false); };
+            arranger->onOpen = [this] {
+                select(processor.liveEditorFocus.load() == 1);
+                showArrangement(false);
+            };
+            addAndMakeVisible(*arranger);
+        }
+        if (view)
+            view->setVisible(!visible);
+        if (arranger) {
+            arranger->setVisible(visible);
+            if (visible)
+                arranger->toFront(false);
+        }
+        resized();
     }
     int getControlParameterIndex(juce::Component& control) override {
         for (auto* c = &control; c && c != this; c = c->getParentComponent()) {
@@ -120,9 +145,12 @@ private:
         menu.addItem(100, "Creer une variation independante");
         menu.addItem(101, "Renommer la variante courante");
         addVariantTrackMenu(menu);
+        menu.addItem(200, "Arrangeur / montage des blocs");
         const int chosen = menu.show();
         if (chosen >= 1000)
             copyVariantTrack(chosen);
+        else if (chosen == 200)
+            showArrangement();
         else if (chosen == 101)
             renameCurrentVariant();
         else if (chosen != 0) {
@@ -166,6 +194,9 @@ private:
         view = std::make_unique<RackEditor>(next ? *heldB : processor);
         view->setResizable(false, false);
         addAndMakeVisible(*view);
+        view->setVisible(!showingArrangement);
+        if (showingArrangement && arranger)
+            arranger->toFront(false);
         processor.liveEditorFocus.store(next ? 1 : 0);
         a.setToggleState(!next, juce::dontSendNotification);
         b.setToggleState(next, juce::dontSendNotification);

@@ -137,6 +137,8 @@ jobs:
           make_latest: "true"
           files: Livraison/*.zip
           body: |
+            **Nouveau 1.17.5 :** premier volet de l'arrangeur : page de montage de 128 blocs depuis Var., choix variante/pattern, longueur au pas, repetitions, nom/couleur, deplacement et annulation/refaire. Occurrences liees ou variation independante, import du Song par copie, sauvegarde globale du montage. La lecture enchainee des variantes n'est pas encore active ; le transport courant et le DSP restent conserves. Briques Maschine+ 1.17.4 preservees.
+
             **Nouveau 1.17.4 :** cinq briques separees pour la Maschine+ (Double corps, Granulaire, Filtre, Saturation, Bitcrusher) : des effets a empiler et a deplacer derriere n'importe quel son de la Maschine. Dans `MODULAR-MaschinePlus-Linux-x64.zip`, copie le dossier `MODULAR-Briques` dans `Native Instruments/VST`. Premiere version, pas encore essayee sur une vraie Maschine+. MODULAR Windows et MODULAR M+ inchanges.
 
             **Nouveau 1.17.3 :** copie ciblee d'une piste audio entre variantes depuis le menu Var. Audio, construction de bounce, reglages du sample et sequence du pattern choisi sont recuperes au meme numero de piste. Autres pistes, racks Live et console conserves ; rack aval inclus pour la piste 1. Copie a l'arret, confirmation avant remplacement, scenes et donnees validees avant application. DSP et format des sessions inchanges.

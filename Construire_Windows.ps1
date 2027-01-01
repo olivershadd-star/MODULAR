@@ -33,6 +33,8 @@ Write-Host 'Le script ne copie rien dans les dossiers Ableton ou systeme.'
 $previewApp = Get-ChildItem -Path 'build-win/test_plugin_artefacts/Release' -Filter '*.exe' | Select-Object -First 1
 & $previewApp.FullName --export-presets (Join-Path $PSScriptRoot 'build-win/Presets')
 if ($LASTEXITCODE -ne 0) { throw 'Export de la banque atelier echoue.' }
+& $previewApp.FullName --preview-arranger (Join-Path $PSScriptRoot 'build-win/Modular-preview-arranger.png')
+if ($LASTEXITCODE -ne 0) { throw 'Apercu arrangeur echoue.' }
 & $previewApp.FullName --preview-variants (Join-Path $PSScriptRoot 'build-win/Modular-preview-variants.png')
 if ($LASTEXITCODE -ne 0) { throw 'Apercu des variantes echoue.' }
 & $previewApp.FullName --preview-controls (Join-Path $PSScriptRoot 'build-win/Modular-preview-controls.png')

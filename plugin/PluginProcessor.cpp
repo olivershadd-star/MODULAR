@@ -1075,9 +1075,12 @@ void ModularProcessor::getStateInformation(juce::MemoryBlock& dest) {
                              sourceBytes.getSize() > 0 ? sourceBytes.toBase64Encoding() : juce::String{},
                              nullptr);
     }
+    snapshot.removeChild(snapshot.getChildWithName("ARRANGER"), nullptr);
     snapshot.removeChild(snapshot.getChildWithName("VARIANTS"), nullptr);
     if (!liveOwner && !capturingVariant && variants.enabled())
         snapshot.addChild(saveVariants(snapshot), -1, nullptr);
+    if (!liveOwner && !capturingVariant && !arrangement.blocks.empty())
+        snapshot.addChild(arrangement.encode(), -1, nullptr);
     auto xml = snapshot.createXml();
     copyXmlToBinary(*xml, dest);
 }
@@ -1124,6 +1127,13 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
         && !modular_variants::Bank::decode(variantTree, restoredVariants))
         return false;
     tree.removeChild(variantTree, nullptr);
+    modular_arranger::Document restoredArrangement;
+    const auto arrangerTree = tree.getChildWithName("ARRANGER");
+    if (!instrumentOnly && !liveOwner && !recallingVariant
+        && (!modular_arranger::Document::decode(arrangerTree, restoredArrangement)
+            || !arrangerReferencesValid(restoredArrangement, restoredVariants)))
+        return false;
+    tree.removeChild(arrangerTree, nullptr);
     std::unique_ptr<ModularProcessor> stagedLive;
     std::shared_ptr<ModularProcessor> retiredLive;
     const bool replaceLive = !liveOwner && !instrumentOnly;
@@ -1258,6 +1268,10 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
         liveEditorFocus.store(bounceEditing.load() >= 0 ? editingLiveRack.load() : 0);
     if (!instrumentOnly && !liveOwner && !recallingVariant)
         variants = std::move(restoredVariants);
+    if (!instrumentOnly && !liveOwner && !recallingVariant) {
+        arrangement = std::move(restoredArrangement);
+        arrangementHistory = {};
+    }
     if (previewTrack >= 0) {
         editingLiveRack.store(0);
         bounceEditing.store(previewTrack);
@@ -2066,3 +2080,5 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
 #include "LiveRackIO.h"
 #include "VariantIO.h"
 #include "VariantTrackIO.h"
+
+#include "ArrangerIO.h"

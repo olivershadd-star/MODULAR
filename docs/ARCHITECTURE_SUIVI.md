@@ -141,3 +141,12 @@ selectionne. Installation ciblee avec console et racks Live conserves ; le forma
 5A reste inchange. Contrat, tests et limites :
 [validation de la copie](VALIDATION_COPIE_PISTE_5B.md). Les occurrences liees et
 l'enchainement musical restent des etapes distinctes avant l'arrangeur complet.
+
+## Lot 6A — montage des blocs (1.17.5)
+
+Première page d'arrangement : occurrences liées, détachement en variante,
+longueurs au pas, répétitions, nom/couleur, déplacement, annulation/refaire et
+import Song par copie. Stockage global ARRANGER v1, hors des variantes et des bounces.
+Ce volet ne pilote pas encore la lecture entre variantes ; les transitions doivent
+être préparées hors du thread audio dans le volet suivant.
+[Contrat, vérifications et limites](VALIDATION_ARRANGEUR_6A.md).

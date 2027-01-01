@@ -1,4 +1,14 @@
-# ANKS LABS / MODULAR 1.17.4
+# ANKS LABS / MODULAR 1.17.5
+
+Nouveau 1.17.5 : **premier volet de l'arrangeur : le montage des blocs**.
+Depuis **Var. > Arrangeur**, organisez jusqu'a 128 occurrences : variante, pattern,
+longueur au pas, repetitions, nom, couleur et deplacement par glisser-deposer.
+Reutiliser garde le lien ; Creer variation detache la construction. Le Song existant
+s'importe par copie, avec annulation/refaire. Le montage est sauvegarde dans le projet.
+**Ce volet prepare le montage ; il ne joue pas encore l'enchainement des variantes.**
+La lecture actuelle reste celle du pattern ou du Song existant. Le moteur audio et les briques Maschine+
+sont conserves. [Portee et verification du lot 6A](docs/VALIDATION_ARRANGEUR_6A.md).
+
 
 Nouveau 1.17.4 : **cinq briques separees pour la Maschine+**. Double corps, Granulaire,
 Filtre, Saturation et Bitcrusher deviennent des effets a empiler et a deplacer derriere
