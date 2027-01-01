@@ -15,6 +15,11 @@ class ArrangerPanel final : public juce::Component, private juce::ListBoxModel,
     juce::TextButton detach{"Creer variation"}, remove{"Supprimer"}, up{"Monter"}, down{"Descendre"};
     juce::TextButton undo{"Annuler"}, redo{"Refaire"}, importSong{"Copier le Song"};
     juce::TextButton open{"Ouvrir la variante"}, back{"Rack"};
+    juce::TextButton prepare{"Preparer l'ecoute"}, cancel{"Annuler calcul"}, play{"Lire tout"};
+    juce::TextButton playBlock{"Depuis le bloc"}, stop{"Stop"};
+    juce::ToggleButton loop{"Boucler"};
+    juce::Label transport;
+    int playingBlock = -1;
     static juce::Colour blockColour(int index) {
         constexpr juce::uint32 colours[] = {0xffb53845, 0xffc29d40, 0xffa3645b, 0xff7c6452,
                                            0xff567a70, 0xff8a677b, 0xff747778, 0xffb47f46};
@@ -49,8 +54,9 @@ class ArrangerPanel final : public juce::Component, private juce::ListBoxModel,
     void setupLabels() {
         heading.setText("ARRANGEUR / MONTAGE DES BLOCS", juce::dontSendNotification);
         heading.setFont(juce::Font{juce::FontOptions{20.f}});
-        help.setText("Montage du projet ; lecture actuelle independante. "
-                     "Ajouter cree un bloc ; Appliquer modifie la selection.", juce::dontSendNotification);
+        help.setText("Ecoute preparee : sources et mix des pistes figes, master en direct. "
+                     "Apres un reglage sonore ou un changement de tempo, preparer a nouveau.",
+                     juce::dontSendNotification);
         sourceLabel.setText("SOURCE / VARIANTE ET PATTERN", juce::dontSendNotification);
         nameLabel.setText("NOM DU BLOC", juce::dontSendNotification);
         stepsLabel.setText("LONGUEUR EN PAS", juce::dontSendNotification);
@@ -80,6 +86,7 @@ class ArrangerPanel final : public juce::Component, private juce::ListBoxModel,
             report(processor.importArrangerSong(variant.getSelectedId() - 1));
     }
     void setupActions() {
+        setupTransport();
         add.setComponentID("arranger_add");
         apply.setComponentID("arranger_apply");
         back.setComponentID("arranger_back");
@@ -105,6 +112,41 @@ class ArrangerPanel final : public juce::Component, private juce::ListBoxModel,
             if (onBack)
                 onBack();
         };
+    }
+    void setupTransport() {
+        prepare.setComponentID("arranger_prepare");
+        play.setComponentID("arranger_play");
+        stop.setComponentID("arranger_stop");
+        prepare.onClick = [this] { report(processor.prepareArranger()); };
+        cancel.onClick = [this] { processor.cancelArrangerPreparation(); updateTransport(); };
+        play.onClick = [this] { report(processor.playArranger(-1, loop.getToggleState())); };
+        playBlock.onClick = [this] {
+            report(processor.playArranger(shown.selected, loop.getToggleState()));
+        };
+        stop.onClick = [this] { processor.stopArranger(); };
+        prepare.setTooltip("Calcule le montage hors du traitement audio. Maximum : 10 min / 256 Mio.");
+        loop.setTooltip("Lire tout : boucle du montage. Depuis le bloc : boucle de ce bloc seul.");
+    }
+    void updateTransport() {
+        processor.serviceArrangerPreparation();
+        const auto s = processor.arrangerStatus();
+        prepare.setEnabled(!s.preparing && !s.playing && !shown.blocks.empty());
+        cancel.setEnabled(s.preparing);
+        play.setEnabled(s.ready && !s.preparing && !s.playing);
+        playBlock.setEnabled(s.ready && !s.preparing && !s.playing && shown.contains(shown.selected));
+        stop.setEnabled(s.playing);
+        auto text = s.preparing ? "Calcul " + juce::String(int(s.progress * 100)) + " %"
+            : !s.ready ? "A preparer" : juce::String(s.seconds, 1) + " / "
+                + juce::String(s.duration, 1) + " s / " + juce::String(s.bpm, 1) + " BPM / fige";
+        if (s.error.isNotEmpty())
+            text = s.error;
+        transport.setText(text, juce::dontSendNotification);
+        transport.setTooltip(text);
+        const int next = s.playing ? s.block : -1;
+        if (next != playingBlock) {
+            playingBlock = next;
+            list.repaint();
+        }
     }
     void fillVariants() {
         juce::StringArray names;
@@ -158,6 +200,10 @@ class ArrangerPanel final : public juce::Component, private juce::ListBoxModel,
         g.fillAll(juce::Colour(selected ? 0xff302126 : 0xff18171b));
         g.setColour(blockColour(block.colour));
         g.fillRect(0, 3, 5, height - 6);
+        if (row == playingBlock) {
+            g.setColour(juce::Colour(0xffd0ac57));
+            g.drawRect(1, 1, width - 2, height - 2);
+        }
         g.setColour(juce::Colour(0xffded6c7));
         g.setFont(14.f);
         const auto start = "M " + juce::String(1. + shown.startStep(row) / 16., 2);
@@ -184,8 +230,10 @@ class ArrangerPanel final : public juce::Component, private juce::ListBoxModel,
         return shown.contains(row) ? "MODULAR_BLOCK:" + shown.blocks[size_t(row)].uid : juce::String{};
     }
     void timerCallback() override {
-        if (isShowing())
+        if (isShowing()) {
             refresh();
+            updateTransport();
+        }
     }
 public:
     std::function<void()> onBack, onOpen;
@@ -194,7 +242,8 @@ public:
         for (auto* c : std::vector<juce::Component*>{&list, &variant, &pattern, &colour, &name,
                  &steps, &repeats, &heading, &help, &message, &sourceLabel, &nameLabel, &stepsLabel,
                  &repeatLabel, &add, &apply, &reuse, &detach, &remove, &up, &down, &undo, &redo,
-                 &importSong, &open, &back})
+                 &importSong, &open, &back, &prepare, &cancel, &play, &playBlock, &stop, &loop,
+                 &transport})
             addAndMakeVisible(*c);
         list.setRowHeight(46);
         list.setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff141316));
@@ -202,6 +251,7 @@ public:
         setupLabels();
         setupActions();
         refresh(true);
+        updateTransport();
         startTimerHz(5);
     }
     bool isInterestedInDragSource(const SourceDetails& source) override {
@@ -251,7 +301,14 @@ public:
         place(reuse, 264, 260, 150, 30);
         place(detach, 426, 260, 170, 30);
         place(remove, 608, 260, 130, 30);
-        place(list, 22, 310, 1156, 380);
+        place(prepare, 22, 310, 150, 30);
+        place(cancel, 182, 310, 130, 30);
+        place(play, 322, 310, 110, 30);
+        place(playBlock, 442, 310, 152, 30);
+        place(loop, 604, 310, 106, 30);
+        place(stop, 720, 310, 96, 30);
+        place(transport, 826, 310, 352, 30);
+        place(list, 22, 354, 1156, 336);
         place(message, 22, 702, 1156, 32);
     }
     void paint(juce::Graphics& g) override {

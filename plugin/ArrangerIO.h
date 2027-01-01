@@ -19,6 +19,7 @@ juce::String ModularProcessor::commitArrangement(modular_arranger::Document next
         return {};
     arrangementHistory.commit(next, arrangement);
     arrangement = std::move(next);
+    invalidateArrangerPlayback();
     updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
     return {};
 }
@@ -104,6 +105,8 @@ bool ModularProcessor::undoArranger() {
     const juce::ScopedLock lock(controlSuiteLock);
     const bool changed = arrangementHistory.undo(arrangement);
     if (changed)
+        invalidateArrangerPlayback();
+    if (changed)
         updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
     return changed;
 }
@@ -112,6 +115,8 @@ bool ModularProcessor::redoArranger() {
         return liveOwner->redoArranger();
     const juce::ScopedLock lock(controlSuiteLock);
     const bool changed = arrangementHistory.redo(arrangement);
+    if (changed)
+        invalidateArrangerPlayback();
     if (changed)
         updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
     return changed;

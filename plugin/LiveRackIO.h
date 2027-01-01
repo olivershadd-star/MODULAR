@@ -13,7 +13,7 @@ ModularProcessor& ModularProcessor::liveRackB() {
     if (liveOwner)
         return *this;
     if (!liveBStorage) {
-        auto candidate = std::make_shared<ModularProcessor>(this);
+        auto candidate = std::make_shared<ModularProcessor>(this, offlineRender);
         candidate->liveMirror = std::make_unique<LiveParameterMirror>(state, candidate->state, *candidate);
         std::atomic_store(&liveBStorage, std::move(candidate));
     }
@@ -151,7 +151,7 @@ bool ModularProcessor::stageLiveRackB(const juce::ValueTree& tree,
     if (!tree.hasType("LIVE_RACK_B") || int(tree.getProperty("version", 0)) != 1
         || tree.getNumChildren() != 1 || !tree.getChild(0).hasType("ANKS3"))
         return false;
-    auto candidate = std::make_unique<ModularProcessor>(this);
+    auto candidate = std::make_unique<ModularProcessor>(this, offlineRender);
     candidate->liveMirror = std::make_unique<LiveParameterMirror>(state, candidate->state, *candidate);
     candidate->liveMirror->suspended.store(true);
     juce::MemoryBlock data;

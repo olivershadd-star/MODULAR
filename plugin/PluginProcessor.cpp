@@ -27,9 +27,12 @@ struct AudioBlockTimer {
 };
 } // namespace
 
-ModularProcessor::ModularProcessor(ModularProcessor* owner)
+#include "ArrangerRenderIO.h"
+
+ModularProcessor::ModularProcessor(ModularProcessor* owner, bool offline)
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "ANKS3", layout(owner == nullptr)), liveOwner(owner) {
+    offlineRender = offline;
     initKinetakt();
     const char* bodyIds[] = {"decay", "brightness", "position", "detune", "level", "on", "odd"};
     for (size_t i = 0; i < 2; ++i)
@@ -128,9 +131,11 @@ ModularProcessor::ModularProcessor(ModularProcessor* owner)
         liveBSequence = state.getRawParameterValue("live_b_sequence");
     }
     initTypeListeners();
-    startTimerHz(20);
+    if (!offlineRender)
+        startTimerHz(20);
 }
 void ModularProcessor::prepareToPlay(double sr, int) {
+    invalidateArrangerDevice();
     bounce.abort(anks::performance::BounceCapture::Interrupted);
     synthMuted = synthMute->load() > .5f;
     synthSleeping = synthMuted;
@@ -651,6 +656,8 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
         midi.clear();
         return;
     }
+    if (processArrangerAudio(out, midi))
+        return;
     auto* b = liveBPublished.load(std::memory_order_acquire);
     const juce::ScopedTryLock liveLock(b ? b->getCallbackLock() : getCallbackLock());
     liveBlockReady = b && liveLock.isLocked();
@@ -802,7 +809,8 @@ void ModularProcessor::processBlock(juce::AudioBuffer<float>& out, juce::MidiBuf
     }
     render(out, cursor, out.getNumSamples());
     mixPreview(out);
-    finishMixer(out);
+    if (!offlineRender)
+        finishMixer(out);
     midi.clear();
     if (liveBlockReady) {
         b->activeVoiceCount.store(b->engine.activeVoices(), std::memory_order_relaxed);
@@ -1234,7 +1242,8 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
             liveBStorage->liveMirror->sync();
             liveBStorage->acceptInstanceEpochs();
             liveBStorage->bindRestoredMacros();
-            liveBStorage->startTimerHz(20);
+            if (!offlineRender)
+                liveBStorage->startTimerHz(20);
             if (preparedAudio)
                 liveBPublished.store(liveBStorage.get(), std::memory_order_release);
         }
@@ -1269,6 +1278,7 @@ bool ModularProcessor::restoreState(const void* data, int size, bool instrumentO
     if (!instrumentOnly && !liveOwner && !recallingVariant)
         variants = std::move(restoredVariants);
     if (!instrumentOnly && !liveOwner && !recallingVariant) {
+        resetArrangerPlayback();
         arrangement = std::move(restoredArrangement);
         arrangementHistory = {};
     }
@@ -1976,6 +1986,7 @@ void ModularProcessor::updateLatency() {
         setLatencySamples(latency);
 }
 void ModularProcessor::timerCallback() {
+    serviceArrangerPreparation();
     if (liveMirror)
         liveMirror->sync();
     if (!liveOwner && liveBEnabled() && !liveBPublished.load())

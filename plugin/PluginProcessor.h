@@ -17,19 +17,16 @@
 #include "LiveAlignment.h"
 #include "VariantBank.h"
 #include "ArrangerModel.h"
+#include "ArrangerPlayback.h"
 class ModularProcessor final : public juce::AudioProcessor, private juce::Timer,
                                private juce::AudioProcessorValueTreeState::Listener {
 public:
-    explicit ModularProcessor(ModularProcessor* liveOwner = nullptr);
-    ~ModularProcessor() override {
-        stopTimer();
-        removeTypeListeners();
-        liveBPublished.store(nullptr);
-        liveBStorage.reset();
-    }
+    explicit ModularProcessor(ModularProcessor* liveOwner = nullptr, bool offline = false);
+    ~ModularProcessor() override;
     const juce::String getName() const override { return "Modular"; }
     void prepareToPlay(double, int) override;
     void releaseResources() override {
+        invalidateArrangerDevice();
         bounce.abort(anks::performance::BounceCapture::Interrupted);
         engine.panic();
         linePlayer.reset();
@@ -83,6 +80,19 @@ public:
     void selectArrangerBlock(int index);
     bool undoArranger();
     bool redoArranger();
+    struct ArrangerStatus {
+        bool preparing = false, ready = false, playing = false;
+        float progress = 0;
+        double seconds = 0, duration = 0, bpm = 120;
+        int block = -1;
+        juce::String error;
+    };
+    juce::String prepareArranger();
+    void serviceArrangerPreparation();
+    void cancelArrangerPreparation();
+    juce::String playArranger(int block = -1, bool loop = false);
+    void stopArranger();
+    ArrangerStatus arrangerStatus() const;
     juce::String duplicateVariant();
     juce::String copyVariantTrack(int variant, int lane);
     std::vector<std::pair<int, juce::String>> variantTracks(int) const;
@@ -383,6 +393,20 @@ private:
     std::array<bool, anks::rackSlotCount> fxPrepared{};
     modular_arranger::Document arrangement;
     modular_arranger::History arrangementHistory;
+    struct ArrangerJob;
+    std::unique_ptr<ArrangerJob> arrangerJob;
+    std::unique_ptr<modular_arranger::Prepared> arrangerPrepared;
+    modular_arranger::Cursor arrangerCursor;
+    bool offlineRender = false, arrangerPreparing = false, arrangerAudition = false;
+    bool arrangerReady = false;
+    std::atomic<uint64_t> arrangerEpoch{0};
+    juce::String arrangerError;
+    void resetArrangerPlayback();
+    void invalidateArrangerDevice();
+    void invalidateArrangerPlayback();
+    bool processArrangerAudio(juce::AudioBuffer<float>&, juce::MidiBuffer&);
+    void silenceArrangerSources();
+    juce::String captureArrangerSources(ArrangerJob&);
     bool arrangerReferencesValid(const modular_arranger::Document&, const modular_variants::Bank&) const;
     juce::String commitArrangement(modular_arranger::Document);
     bool arrangerSequence(int variant, anks::kinetakt::Project&);

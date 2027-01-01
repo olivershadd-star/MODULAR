@@ -137,6 +137,8 @@ jobs:
           make_latest: "true"
           files: Livraison/*.zip
           body: |
+            **Nouveau 1.17.7 :** ecoute preparee de l'arrangement : calcul hors du traitement audio, lecture globale ou depuis un bloc, boucle de travail et arret progressif. Sources et mix des pistes figes, master en direct. Preparer de nouveau apres un reglage sonore ou un changement de tempo. Aucun rechargement de rack dans le traitement audio ; projets et editions Maschine+ conserves.
+
             **Nouveau 1.17.6 :** MODULAR pour la Maschine+ en trois VST : **MODULAR OSC** (oscillateurs A et B, 16 reglages chacun), **MODULAR ZCR** (moteur complet de la RMC7 : 328 sons, 4 couches, 29 effets) et **MODULAR BRIQUE** (23 briques dans un seul effet, a empiler derriere n'importe quel son). Ils remplacent MODULAR M+ et les cinq briques de la 1.17.4. Dans `MODULAR-MaschinePlus-Linux-x64.zip`, copie le dossier `MODULAR` dans `Native Instruments/VST`. Premiere version, pas encore essayee sur une vraie Maschine+. MODULAR Windows inchange.
 
             **Nouveau 1.17.5 :** premier volet de l'arrangeur : page de montage de 128 blocs depuis Var., choix variante/pattern, longueur au pas, repetitions, nom/couleur, deplacement et annulation/refaire. Occurrences liees ou variation independante, import du Song par copie, sauvegarde globale du montage. La lecture enchainee des variantes n'est pas encore active ; le transport courant et le DSP restent conserves. Briques Maschine+ 1.17.4 preservees.

@@ -1,4 +1,4 @@
-# Modular 1.17.6 — Mode d'emploi
+# Modular 1.17.7 — Mode d'emploi
 
 ## Arrangeur : montage des blocs (1.17.5, premier volet)
 
@@ -6,9 +6,9 @@
 au travail du son ; les boutons Live A/B ramènent aussi au rack correspondant.
 Le montage reste dans le projet, indépendamment de la variante actuellement ouverte.
 
-Ce premier volet sert à **construire et sauvegarder le montage**. Il ne commande
-pas encore la lecture enchaînée entre variantes. Le transport et le son restent
-ceux du pattern courant ou du Song existant ; ouvrir cette page ne recharge aucun moteur audio.
+Le montage est construit et sauvegardé depuis la 1.17.5. Depuis la 1.17.7,
+**Préparer l'écoute** permet aussi de l'écouter : voir ci-dessous. Ouvrir la page
+ne change pas à lui seul le transport Pattern / Song ni le son.
 
 Choisissez une variante et un pattern A à P, puis **Ajouter**. Le bloc apparaît
 après la sélection, ou à la fin si rien n'est sélectionné. Choisissez son nom,
@@ -44,6 +44,51 @@ par détachement reste disponible après annulation, pour que Refaire puisse la
 retrouver. L'historique n'est pas conservé après fermeture du projet.
 Les presets instruments et les constructions de bounce n'embarquent pas le montage.
 Pensez à sauvegarder le projet complet avant de quitter.
+
+
+## Écoute préparée de l'arrangement (1.17.7)
+
+Arrêtez le séquenceur, le bounce et la lecture de l'hôte. Dans l'Arrangeur,
+**Préparer l'écoute** capture les variantes référencées et le mix actuel des pistes,
+puis calcule le montage en arrière-plan avec le moteur Modular. Le calcul peut
+prendre du temps ; sa progression est affichée et **Annuler calcul** l'interrompt.
+Les sources en direct sont silencieuses pendant ce calcul. Le rack ouvert, ses
+réglages et le projet original ne sont pas remplacés par les variantes calculées.
+
+**Lire tout** part du début. Sélectionnez une ligne puis **Depuis le bloc** pour
+partir de son début jusqu'à la fin du montage. **Boucler** répète tout le montage
+avec Lire tout, ou uniquement le bloc choisi avec Depuis le bloc. **Stop** termine
+par un fondu court. Arrêtez la lecture avant de changer de point de départ.
+Un cadre doré repère le bloc joué ; le compteur indique position, durée et tempo.
+
+La longueur du bloc détermine le cycle du pattern préparé et ses répétitions.
+Deux blocs contigus de même variante, pattern et longueur prolongent le même
+moteur : les effets et les modulations ne sont pas réinitialisés à cette frontière.
+Un changement de pattern relance sa séquence. Un changement de variante relance
+sa construction, avec un raccord de 5 ms ; les longues queues ne traversent pas
+encore cette transition. Le début, l'arrêt et la boucle ont un fondu de 5 ms.
+
+**Cette écoute est figée, à tempo fixe.** Sources, automations locales, effets,
+EQ, panoramiques et niveaux des pistes sont calculés au moment de Préparer.
+Le gain, l'EQ, la compression et le limiteur du **master restent en direct**.
+Si vous modifiez le son, les niveaux des pistes ou le tempo, préparez à nouveau
+pour entendre ces changements. Le tempo affiché est celui du rendu, pas celui
+d'un éventuel réglage ultérieur. Il ne s'agit pas encore d'une timeline multipiste
+modifiable pendant la lecture. Le mode Song d'origine reste disponible séparément.
+
+Une modification musicale du montage invalide son ancienne écoute ; renommer,
+recolorer ou sélectionner une ligne ne nécessite pas de nouveau calcul. Changer
+la fréquence audio invalide aussi le rendu. Le cache audio n'est pas enregistré
+dans le projet : après réouverture, utilisez Préparer. Le montage reste sauvegardé.
+
+Limites de ce premier lecteur : **10 minutes et 256 Mio de rendu stéréo**, selon
+la première limite atteinte, plus les moteurs et leurs sources. Les instantanés
+des sources sont limités à 128 Mio cumulés. Par exemple, quatre minutes à 48 kHz
+occupent environ 88 Mio pour le rendu seul. La lecture ne calcule ensuite que
+le rendu et le master ; les racks lourds ont été calculés avant lecture.
+Les changements suivent les frontières absolues en échantillons, sans cumul
+d'arrondis entre les blocs. La lecture préparée ne suit pas le transport de l'hôte ;
+si le transport externe ou le séquenceur normal démarre, elle s'arrête.
 
 
 ## Copier une piste entre variantes (1.17.3)

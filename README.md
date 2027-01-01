@@ -1,4 +1,12 @@
-# ANKS LABS / MODULAR 1.17.6
+# ANKS LABS / MODULAR 1.17.7
+
+Nouveau 1.17.7 : **ecoute preparee de l'arrangement**. Depuis la page Arrangeur,
+Preparer calcule les variantes hors du traitement audio. Lire tout ou Depuis le bloc
+permet d'ecouter le montage, avec boucle et arret progressif. Les sources et le mix
+par piste sont figes dans cette ecoute ; le master reste reglable en direct.
+Apres modification du son ou du tempo, preparer de nouveau. Aucun rack n'est recharge
+dans le traitement audio. Les projets et les trois editions Maschine+ sont conserves.
+[Portee et verification du lot 6B](docs/VALIDATION_ARRANGEUR_6B.md).
 
 Nouveau 1.17.6 : **MODULAR pour la Maschine+ en trois VST**. MODULAR OSC (les deux oscillateurs et
 leurs 16 reglages chacun), MODULAR ZCR (le moteur complet de la RMC7 : 328 sons, 4 couches, 29 effets)

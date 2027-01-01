@@ -1,5 +1,6 @@
 #pragma once
 #include "LiveRackEditor.h"
+#include "test_arranger_render_plugin.h"
 struct ArrangerStateListener final : juce::AudioProcessorListener {
     ModularProcessor& processor;
     int dirty = 0, parameters = 0;
@@ -123,6 +124,7 @@ void checkArrangerPage() {
     check(!page->isVisible() && get(*p, "output") == -9, "return to rack changed audio");
 }
 void checkArranger() {
+    checkArrangerRender();
     checkArrangerPersistence();
     checkArrangerDetach();
     checkArrangerSongCopy();
