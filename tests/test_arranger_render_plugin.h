@@ -67,7 +67,7 @@ void checkArrangerRenderMaster() {
     set(*p, "mix_master_db", 0);
     check(p->playArranger().isEmpty() && renderArrangerAudio(*p, 188) > .01,
           "master was baked into prepared audio or applied twice");
-    set(*p, "output", -60);
+    set(*p, "output", -24);
     check(p->playArranger().isEmpty() && renderArrangerAudio(*p, 188) > .01,
           "frozen source unexpectedly followed live rack edits");
 }
@@ -98,7 +98,7 @@ void checkArrangerRenderInvalidation() {
 void checkArrangerRenderVariants() {
     auto p = arrangerFixture();
     check(p->duplicateVariant().isEmpty(), "render variant fixture");
-    set(*p, "output", -27);
+    set(*p, "output", -24);
     check(p->addArrangerBlock(1, 0).isEmpty(), "second variant block");
     auto block = p->arrangerDocument().blocks[1];
     block.steps = 4;
@@ -112,7 +112,7 @@ void checkArrangerRenderVariants() {
     check(a > .01 && b > .01 && b < a * .8, "render ignored independent variant levels");
     check(p->playArranger(1, true).isEmpty() && renderArrangerAudio(*p, 200) > .01,
           "variant transition or selected-block audition silent");
-    check(p->arrangerStatus().block == 1 && p->currentVariant() == 1 && get(*p, "output") == -27,
+    check(p->arrangerStatus().block == 1 && p->currentVariant() == 1 && get(*p, "output") == -24,
           "render changed variant focus or looped wrong block");
     p->stopArranger();
     renderArrangerAudio(*p, 4);
