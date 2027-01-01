@@ -133,3 +133,11 @@ rappel par le chemin de projet existant, console commune et ressources audio
 partagees entre variantes. Aucun changement de DSP ou d'identifiant VST.
 Voir [le contrat et les limites](VALIDATION_VARIANTES_5A.md). Les occurrences liees,
 la copie de piste et les transitions musicales restent pour la suite du lot 5/6.
+
+## Lot 5B — copie d'une piste entre variantes (1.17.3)
+
+Copie du meme numero de piste audio avec construction, sample et ligne du pattern
+selectionne. Installation ciblee avec console et racks Live conserves ; le format
+5A reste inchange. Contrat, tests et limites :
+[validation de la copie](VALIDATION_COPIE_PISTE_5B.md). Les occurrences liees et
+l'enchainement musical restent des etapes distinctes avant l'arrangeur complet.

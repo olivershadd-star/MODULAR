@@ -71,6 +71,9 @@ public:
     std::atomic<uint64_t> liveRenderedSamples{0};
     std::atomic<int> liveEditorFocus{0};
     juce::String duplicateVariant();
+    juce::String copyVariantTrack(int variant, int lane);
+    std::vector<std::pair<int, juce::String>> variantTracks(int) const;
+    bool loopHasAudio(int) const;
     juce::String selectVariant(int);
     int currentVariant() const;
     juce::String variantName(int) const;
@@ -378,6 +381,11 @@ private:
         double beats = 4, offset = 0;
         juce::ValueTree construction;
     };
+    juce::String prepareVariantTrack(const juce::ValueTree&, LoopFile&);
+    bool readVariantTrackParameters(const juce::ValueTree&, int,
+                                    std::vector<std::pair<juce::String, float>>&) const;
+    void installVariantTrack(int, LoopFile&, const anks::kinetakt::Project&,
+                             const std::vector<std::pair<juce::String, float>>&);
     std::array<LoopFile, loopCount> loopFiles;
     mutable juce::CriticalSection loopFileLock;
     anks::performance::Loops loopPlayer;

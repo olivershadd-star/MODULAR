@@ -2065,3 +2065,4 @@ void ModularProcessor::restoreLine(const juce::ValueTree& t) {
 #include "PostRackIO.h"
 #include "LiveRackIO.h"
 #include "VariantIO.h"
+#include "VariantTrackIO.h"

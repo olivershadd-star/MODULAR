@@ -200,7 +200,10 @@ void checkSynthRecallIsolation() {
     reader.one(restored);
     assert(reader.finished() && restored.sceneA == 13 && restored.scenes[13].count == 1);
 }
+#include "test_variant_track_sequence.h"
 int main() {
+    checkVariantTrackSequence();
+    checkVariantTrackCapacity();
     checkSynthRecallIsolation();
     timingAndRouting();
     conditionsAndLocks();

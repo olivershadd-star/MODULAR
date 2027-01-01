@@ -1,4 +1,12 @@
-# ANKS LABS / MODULAR 1.17.2
+# ANKS LABS / MODULAR 1.17.3
+
+Nouveau 1.17.3 : **copier une piste audio entre variantes**, au meme numero, depuis
+le menu Var. Audio, construction de bounce, region et sequence de la piste sont
+recuperes sans rappeler tout le projet. La console, les autres pistes et les racks
+Live courants sont conserves. Copie a l'arret, avec confirmation si la destination
+contient deja de l'audio. Le rack aval de la piste 1 accompagne sa copie.
+[Utilisation et verification du lot 5B](docs/VALIDATION_COPIE_PISTE_5B.md).
+
 
 Nouveau 1.17.2 : **variantes independantes a l'arret**, jusqu'a seize constructions
 par projet, accessibles par le bouton Var. de la barre superieure. Dupliquer,

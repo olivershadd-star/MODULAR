@@ -1896,6 +1896,7 @@ void checkOscillatorTypes() {
 #include "test_live_plugin.h"
 #include "test_controls4_plugin.h"
 #include "test_variants_plugin.h"
+#include "test_variant_tracks_plugin.h"
 #include "bench_live_plugin.h"
 int runTests() {
     juce::ScopedJuceInitialiser_GUI init;
@@ -1914,6 +1915,7 @@ int runTests() {
         checkLiveRacks();
         checkLot4Controls();
         checkVariants();
+        checkVariantTrackCopies();
     }
     checkLifeModules();
     checkPitchAndWheel();

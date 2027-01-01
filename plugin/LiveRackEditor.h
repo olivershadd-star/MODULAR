@@ -82,6 +82,34 @@ private:
         if (dialog.runModalLoop() == 1)
             processor.renameVariant(dialog.getTextEditorContents("name"));
     }
+    void addVariantTrackMenu(juce::PopupMenu& menu) {
+        juce::PopupMenu variantsMenu;
+        for (int i = 0; i < modular_variants::count; ++i) {
+            juce::PopupMenu tracks;
+            const auto source = processor.variantTracks(i);
+            for (const auto& [lane, name] : source)
+                tracks.addItem(1000 + i * 16 + lane, "Piste " + juce::String(lane + 1) + " / " + name);
+            if (!source.empty())
+                variantsMenu.addSubMenu(juce::String(i + 1) + " / " + processor.variantName(i), tracks);
+        }
+        menu.addSubMenu("Copier une piste depuis", variantsMenu, variantsMenu.getNumItems() > 0);
+    }
+    void copyVariantTrack(int chosen) {
+        const int from = (chosen - 1000) / 16;
+        const int lane = (chosen - 1000) % 16;
+        if (processor.loopHasAudio(lane)) {
+            const auto message = "Remplacer la piste " + juce::String(lane + 1)
+                + " de la variante courante par celle de " + processor.variantName(from)
+                + " ? Son audio, sa construction et sa sequence seront remplaces. "
+                  "La console et les autres pistes seront conservees.";
+            if (!juce::AlertWindow::showOkCancelBox(juce::AlertWindow::QuestionIcon,
+                    "Copier une piste", message, "Remplacer", "Annuler"))
+                return;
+        }
+        actionError = processor.copyVariantTrack(from, lane);
+        if (actionError.isEmpty())
+            actionError = "Piste " + juce::String(lane + 1) + " copiee depuis " + processor.variantName(from);
+    }
     void chooseVariant() {
         juce::PopupMenu menu;
         for (int i = 0; i < modular_variants::count; ++i)
@@ -91,8 +119,11 @@ private:
         menu.addSeparator();
         menu.addItem(100, "Creer une variation independante");
         menu.addItem(101, "Renommer la variante courante");
+        addVariantTrackMenu(menu);
         const int chosen = menu.show();
-        if (chosen == 101)
+        if (chosen >= 1000)
+            copyVariantTrack(chosen);
+        else if (chosen == 101)
             renameCurrentVariant();
         else if (chosen != 0) {
             actionError = chosen == 100 ? processor.duplicateVariant() : processor.selectVariant(chosen - 1);

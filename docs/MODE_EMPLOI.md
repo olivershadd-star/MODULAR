@@ -1,4 +1,36 @@
-# Modular 1.17.2 — Mode d'emploi
+# Modular 1.17.3 — Mode d'emploi
+
+## Copier une piste entre variantes (1.17.3)
+
+Arretez le sequenceur et la lecture de l'hote. Dans la variante de destination,
+ouvrez **Var. > Copier une piste depuis**, choisissez la variante source puis
+la piste. Seules les pistes contenant de l'audio sont proposees. La copie utilise
+le meme numero de piste : piste 1 vers piste 1, jusqu'a la piste 15. Une confirmation
+est demandee avant de remplacer une piste contenant deja de l'audio.
+
+La copie reprend le fichier, son nom, sa duree musicale, son decalage, ses reglages
+de lecture et sa construction de bounce si elle existe. Pour la piste 1, elle
+reprend aussi son rack aval. **Reprendre**, retoucher puis **Rebouncer** reste
+possible ; la variante source conserve son ancien audio et sa construction.
+
+La sequence copiee est celle du pattern selectionne dans la variante source ;
+elle remplace uniquement cette piste dans le pattern selectionne a destination.
+Notes, micro-timing, conditions, verrous, LFO de piste et reglages du sample sont
+conserves. Les verrous de scene visant cette piste sont copies par numero de scene.
+Les autres patterns, pistes, sequences de synthese et racks Live restent en place.
+La console, le mastering, le tempo, le swing, la longueur globale du pattern et
+les choix globaux de scenes restent ceux de la destination : ils peuvent donc donner une interpretation differente.
+
+Une source sequencee exige Kinetakt deja actif a destination. La copie ne bascule
+pas automatiquement tout le projet vers un autre mode de sequenceur. Une boucle
+libre provenant d'une variante sans Kinetakt reste en lecture Continue dans la
+copie, meme si Kinetakt est actif a destination.
+
+La copie est refusee pendant la lecture, un bounce ou la reprise en cours de cette
+meme piste. Repassez cette piste en lecture audio ou terminez son rebounce avant
+de la remplacer. Une scene qui manquerait de place pour les verrous fait refuser
+la copie entiere ; les donnees ne sont pas tronquees. Pensez a sauvegarder le projet.
+
 
 ## Variantes independantes (1.17.2)
 
