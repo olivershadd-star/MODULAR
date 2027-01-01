@@ -240,6 +240,7 @@ juce::String ModularProcessor::playArranger(int block, bool loop) {
     if (arrangerCursor.running)
         return "Arreter la lecture avant de changer de point de depart.";
     silenceArrangerSources();
+    masterBus.prepare(audioRate, mixMasterDb->load(), 0);
     const auto first = block < 0 ? 0 : plan.cues[size_t(block)];
     const auto end = loop && block >= 0 ? plan.cues[size_t(block + 1)] : plan.frames;
     arrangerCursor.start(plan.frames, first, end, loop, int(audioRate * .005));
