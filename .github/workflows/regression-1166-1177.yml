@@ -1,0 +1,67 @@
+name: Regression MODULAR 1.16.6 vs 1.17.7
+on:
+  push:
+    branches: [regression-1166-1177]
+permissions:
+  contents: read
+concurrency:
+  group: modular-regression-1166-1177
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: a493bd7ccf11079cdfd471def50e4e2abea48c29
+          path: reference
+      - uses: actions/checkout@v4
+        with:
+          ref: 6bc9bc153c9b684087b47b31668664df3e8894d1
+          path: candidate
+      - name: Compiler les deux versions avec les memes bibliotheques JUCE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $juce = Join-Path $env:GITHUB_WORKSPACE '.deps/JUCE-51a8a6d7aeae7326956d747737ccf1575e61e209'
+          if (-not (Test-Path "$juce/CMakeLists.txt")) {
+            New-Item -ItemType Directory -Force .deps | Out-Null
+            Invoke-WebRequest 'https://github.com/juce-framework/JUCE/archive/51a8a6d7aeae7326956d747737ccf1575e61e209.zip' -OutFile .deps/JUCE.zip
+            Expand-Archive .deps/JUCE.zip .deps -Force
+          }
+          cmake -S regression/1166-1177 -B regression-build -A x64 "-DJUCE_SOURCE=$juce" "-DBASE_SOURCE=$env:GITHUB_WORKSPACE/reference" "-DCURRENT_SOURCE=$env:GITHUB_WORKSPACE/candidate"
+          if ($LASTEXITCODE -ne 0) { throw 'Configuration failed' }
+          cmake --build regression-build --config Release --parallel 2 --target probe_before probe_after
+          if ($LASTEXITCODE -ne 0) { throw 'Probe compilation failed' }
+      - name: Comparer audio MIDI presets sauvegarde bounce et allocations
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $before = Join-Path $env:GITHUB_WORKSPACE 'regression-build/Release/probe_before.exe'
+          $after = Join-Path $env:GITHUB_WORKSPACE 'regression-build/Release/probe_after.exe'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'regression-output'
+          & $before generate "$out/before"
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline render failed' }
+          & $after generate "$out/after"
+          if ($LASTEXITCODE -ne 0) { throw 'Current render failed' }
+          & $before replay "$out/before" "$out/before_self"
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline reload failed' }
+          & $after replay "$out/after" "$out/after_self"
+          if ($LASTEXITCODE -ne 0) { throw 'Current reload failed' }
+          & $after replay "$out/before" "$out/compat"
+          if ($LASTEXITCODE -ne 0) { throw 'Old project import failed' }
+          python regression/1166-1177/compare.py "$out" regression-report
+          if ($LASTEXITCODE -ne 0) { throw 'Regression comparison found a contract or source failure' }
+      - name: Rapports de regression
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Modular-Regression-1166-1177
+          path: |
+            regression-report
+            regression-output/**/results.json
+            regression-output/**/parameters.json
+            regression-build/CMakeCache.txt
+          retention-days: 30
