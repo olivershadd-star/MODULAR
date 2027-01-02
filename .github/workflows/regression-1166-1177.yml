@@ -65,3 +65,25 @@ jobs:
             regression-output/**/parameters.json
             regression-build/CMakeCache.txt
           retention-days: 30
+      - name: Temoins audio de reference et relecture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Regression-Raw-Baseline-48k128
+          path: |
+            regression-output/before/*_48000_128*
+            regression-output/before_self/*_48000_128*
+      - name: Temoins audio actuels et relecture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Regression-Raw-Candidate-48k128
+          path: |
+            regression-output/after/*_48000_128*
+            regression-output/after_self/*_48000_128*
+      - name: Temoins anciens projets dans la version actuelle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Regression-Raw-Compatibility-48k128
+          path: regression-output/compat/*_48000_128*

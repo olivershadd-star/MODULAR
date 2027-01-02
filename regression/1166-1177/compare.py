@@ -1,5 +1,4 @@
 import array
-import base64
 import hashlib
 import json
 import math
@@ -66,8 +65,30 @@ def project(file):
 def bounce_audio(folder, key):
     tree = project(ROOT / folder / (key + "-bounced.anksres"))
     loops = tree.find("PERFORMANCE").findall("LOOP")
-    data = base64.b64decode(loops[0].get("audio", ""))
+    data = memory_block(loops[0].get("audio", ""))
     return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def memory_block(text):
+    if not text:
+        return b""
+    length, separator, payload = text.partition(".")
+    if not separator or not length.isdecimal():
+        raise ValueError("Invalid JUCE MemoryBlock length")
+    alphabet = ".ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+"
+    table = {character: index for index, character in enumerate(alphabet)}
+    result = bytearray()
+    accumulator = bits = 0
+    for character in payload:
+        accumulator |= table[character] << bits
+        bits += 6
+        if bits >= 8:
+            result.append(accumulator & 255)
+            accumulator >>= 8
+            bits -= 8
+    if len(result) != int(length):
+        raise ValueError("Incomplete JUCE MemoryBlock payload")
+    return bytes(result)
 
 
 def compare(first, second):
