@@ -11,6 +11,7 @@
 #include "MorphSource.h"
 #include "ModulationTargets.h"
 #include "DriftDsp.h"
+#include "EngineLife.h"
 #include "ChassisSchema.h"
 #include "ChassisSource.h"
 #include "OscillatorSlot.h"
@@ -168,11 +169,15 @@ struct Voice {
     int note = -1, channel = 1, origin = 0;
     uint64_t serial = 0;
     double envelope = 0;
+    // 1.18.0 : niveau de la source apres le melange, entendu par l'alimentation commune.
+    double sourceLevel = 0;
+    void connectLife(const LifeShared* s) { engineLife.connect(s); }
     bool paramsTone() const { return params.toneSource && external; }
     void prepareFx(size_t id) { rackModules[id].prepareFx(rate); }
     void prepare(double sr, int phase = 0) {
         spectralPhase = phase;
         rate = sr;
+        engineLife.prepare(sr, phase);
         fm.prepare(sr);
         morphSource.prepare(sr);
         oscB.prepare(sr);
@@ -205,6 +210,8 @@ struct Voice {
         params = p;
         findDrift(p);
         drift = driftSeed(order, n, ch, p.spectralClock);
+        setLife(p);
+        engineLife.start();
         startLife(p);
         driftSemis = driftPitch();
         refreshDrift(true);
@@ -231,7 +238,8 @@ struct Voice {
         newPath = oscNewPath(p);
         const double hz = midiHz(pitchNow());
         const double startPhase = driftActive ? driftStartPhase(life, drift) : 0;
-        const double phaseA = startPhase + randomPhase(p, 1), phaseB = startPhase + randomPhase(p, 2);
+        const double phaseA = startPhase + randomPhase(p, 1) + engineLife.startPhase(noteChance(drift, 7)),
+                     phaseB = startPhase + randomPhase(p, 2) + engineLife.startPhase(noteChance(drift, 8));
         morphSource.reset(p.oscMorph, p.oscPhase + phaseA);
         morphSource.configure(hz * std::exp2((p.oscTune + oscillatorOffsetA(p)) / 12), p.oscMorph);
         startChassis(p, phaseA, phaseB);
@@ -268,10 +276,11 @@ struct Voice {
             } else if (p.toneSource)
                 external->update(p.tonePreset, p.rack.bpm);
         }
+        setLife(p);
         findDrift(p);
         if (!driftActive)
             driftSemis = 0;
-        if (!sourceLive(p))
+        if (!sourceLive(p) && !engineLife.on())
             sourceCents.fill(0);
         const bool shifted = transposeOf(p) + sourceCents[0] / 100 != shift;
         shift = transposeOf(p) + sourceCents[0] / 100;
@@ -328,6 +337,7 @@ struct Voice {
         choking = true;
     }
     Stereo nextStereo() {
+        sourceLevel = 0;
         if (!active)
             return {};
         const bool native = params.toneSource && external;
@@ -358,6 +368,8 @@ struct Voice {
             x = chassisOscillators();
             if (params.waveMix > 0 && sample && !sample->mono.empty())
                 x += params.waveMix * waveAlongside();
+            if (engineLife.on())
+                x = engineLife.mix(x);
         } else if (params.noSource && !params.fm.enabled)
             x = 0;
         else if (params.fm.enabled)
@@ -382,8 +394,11 @@ struct Voice {
         }
         ++age;
         // La hauteur suit la vie tous les 128 echantillons (1.12 : DERIVE ; 1.15.0 : vie de la source).
-        if (lifeMoves && (age & 127) == 1)
+        if (lifeMoves && (age & 127) == 1) {
+            if (engineLife.on())
+                engineLife.refresh();
             updateDriftPitch();
+        }
         input += slew * (inputTarget - input);
         mix += slew * (params.bodyMix - mix);
         balance += slew * (params.balance - balance);
@@ -403,7 +418,12 @@ struct Voice {
         x *= input * velocity;
         if (params.rack.enabled) {
             double exciterEnvelope = (native || params.fm.enabled) ? 1. : (envelope >= .00001 ? envelope : 0);
-            Stereo signal{x * exciterEnvelope, x * exciterEnvelope};
+            double dry = x * exciterEnvelope;
+            if (engineLife.on()) {
+                sourceLevel = std::abs(dry);
+                dry = engineLife.amplify(dry);
+            }
+            Stereo signal{dry, dry};
             if (stereoSample) {
                 double sourceGain = input * (native ? 1 : velocity);
                 signal = {source.left * sourceGain * exciterEnvelope,
@@ -467,7 +487,9 @@ private:
         int previous = upstreamFollower[id];
         if (previous >= 0)
             applyFollower(m, p.rack.modules[size_t(previous)], rackModules[size_t(previous)].modulation());
-        if (driftActive && int(id) != driftSlot)
+        // 1.18.0 : la vie du chassis reste dans le moteur, les reglages des briques ne bougent plus. Seul un
+        // module Derive encore pose dans le rack (moteur nu, anciens reglages) garde son effet.
+        if (driftSlot >= 0 && int(id) != driftSlot)
             applyDrift(m, driftCache[id]);
         const bool modernGrain = m.type == Module::Granular && m.grainMode > 0;
         // A stopped host still supplies the tempo for Sync grains, but its fixed
@@ -699,7 +721,7 @@ private:
         slotB.start(slotStart(c[ob_start], phaseB, 2));
         menvLevel = 0;
         menvRising = true;
-        lastB = 0;
+        lastA = lastB = 0;
     }
     // Hauteur, type et reglages des deux emplacements ; sous-oscillateur sur A ou B, une ou deux octaves dessous.
     void configureSlots(const Parameters& p) {
@@ -755,6 +777,11 @@ private:
     double slotOscillators() {
         const auto& c = params.chassis;
         osc::OscIn inA, inB;
+        if (engineLife.on()) {
+            // Les deux oscillateurs partagent la meme alimentation : chacun entend une trace de l'autre.
+            inA.pm = engineLife.leak(lastB);
+            inB.pm = engineLife.leak(lastA);
+        }
         inA.env = inB.env = stepModEnvelope();
         if (c[pm_amount] != 0) {
             const double v = c[pm_amount] * (polyFromB ? std::clamp(lastB * 4, -1., 1.) : inA.env);
@@ -766,8 +793,9 @@ private:
                 inA.widthMod = v;
         }
         if (c[fm_amount] > 0)
-            inA.pm = c[fm_amount] * 8 * std::clamp(lastB * 4, -1.5, 1.5) / osc::tau;
+            inA.pm += c[fm_amount] * 8 * std::clamp(lastB * 4, -1.5, 1.5) / osc::tau;
         const double a = slotA.next(inA);
+        lastA = a;
         double b = 0;
         if (bNeeded)
             b = slotB.nextSynced(inB, slotA.wrapped(), slotA.wrapTime(), c[sync_amount]);
@@ -802,7 +830,22 @@ private:
                     break;
                 }
             }
-        lifeMoves = driftActive || sourceLive(p);
+        lifeMoves = driftActive || sourceLive(p) || engineLife.on();
+    }
+    // 1.18.0 : la vie du moteur n'agit que sur les oscillateurs (et la wave jouee avec eux).
+    void setLife(const Parameters& p) {
+        engineLife.setAmount(p.morphSource && !p.toneSource ? p.chassis[life_engine] : 0);
+    }
+    // Ecart de chaque oscillateur : l'ancienne vie de la source, plus la vie du moteur.
+    std::array<double, 3> sourceCentsNow(const Parameters& p) const {
+        std::array<double, 3> cents{};
+        const bool live = sourceLive(p);
+        for (size_t k = 0; k < 3; ++k) {
+            if (live)
+                cents[k] = sourceDriftCents(p.chassis, drift, int(k), driftVoiceTime());
+            cents[k] += engineLife.cents(int(k));
+        }
+        return cents;
     }
     static bool sourceLive(const Parameters& p) { return lifeSwitch(p.chassis) && p.chassis[ls_drift] > 0; }
     static double transposeOf(const Parameters& p) { return std::round(p.chassis[transpose]); }
@@ -817,11 +860,13 @@ private:
                 envScale[k] = 1 + c[ls_env] * sourceLifeSpread * noteChance(drift, int(k));
         if (on && c[ls_level] > 0)
             velocity *= 1 + c[ls_level] * sourceLifeSpread * noteChance(drift, 3);
-        cachedAttack = cachedRelease = -1000;
-        sourceCents.fill(0);
-        if (sourceLive(p))
+        if (engineLife.on()) {
             for (size_t k = 0; k < 3; ++k)
-                sourceCents[k] = sourceDriftCents(c, drift, int(k), driftVoiceTime());
+                envScale[k] *= engineLife.envelopeScale(int(k), noteChance(drift, 9 + int(k)));
+            velocity *= engineLife.levelScale(noteChance(drift, 12));
+        }
+        cachedAttack = cachedRelease = -1000;
+        sourceCents = sourceCentsNow(p);
         shift = transposeOf(p) + sourceCents[0] / 100;
     }
     // Phase de depart au hasard de l'oscillateur A (1) ou B (2) : 0 tant que la vie de la source dort.
@@ -840,7 +885,7 @@ private:
     }
     // Ecarts des modules recalcules toutes les 20 ms : le mouvement dure des secondes.
     void refreshDrift(bool now) {
-        if (!driftActive || (!now && age < driftStamp + uint64_t(rate * .02)))
+        if (driftSlot < 0 || (!now && age < driftStamp + uint64_t(rate * .02)))
             return;
         driftStamp = age;
         for (size_t i = 0; i < rackSlotCount; ++i)
@@ -848,11 +893,12 @@ private:
     }
     void updateDriftPitch() {
         const double semis = driftPitch();
-        auto cents = sourceCents;
-        if (sourceLive(params))
-            for (size_t k = 0; k < 3; ++k)
-                cents[k] = sourceDriftCents(params.chassis, drift, int(k), driftVoiceTime());
-        if (semis == driftSemis && cents == sourceCents)
+        const auto cents = sourceCentsNow(params);
+        // La vie du moteur bouge en secondes : sous trois centiemes de centieme, inutile de tout raccorder.
+        const double apart =
+            std::max({std::abs(cents[0] - sourceCents[0]), std::abs(cents[1] - sourceCents[1]),
+                      std::abs(cents[2] - sourceCents[2])});
+        if (semis == driftSemis && (cents == sourceCents || (engineLife.on() && apart < .03)))
             return;
         driftSemis = semis;
         sourceCents = cents;
@@ -888,6 +934,7 @@ private:
     double shift = 0;
     std::array<double, 3> sourceCents{}, envScale{{1, 1, 1}};
     DriftState drift;
+    VoiceLife engineLife;
     double driftSemis = 0;
     uint64_t driftStamp = 0;
     std::array<DriftOffsets, rackSlotCount> driftCache{};
@@ -901,7 +948,7 @@ private:
     bool newPath = false, bLfo = false, polyFromB = false, bAudible = false, bNeeded = false,
          menvRising = false;
     int polyDest = 0;
-    double gainRing = 0, lastB = 0, menvLevel = 0, menvAttackStep = 1, menvDecayFactor = .999;
+    double gainRing = 0, lastA = 0, lastB = 0, menvLevel = 0, menvAttackStep = 1, menvDecayFactor = .999;
     double cachedMenvAttack = -1, cachedMenvDecay = -1;
     SubOscillator sub;
     ChassisNoise noise;
@@ -936,6 +983,8 @@ public:
     const Sample* sample = nullptr;
     bool clipped = false;
     double peak = 0;
+    // 1.18.0 : deux exemplaires du moteur n'ont pas la meme chaleur au meme moment.
+    void setLifeSeed(uint32_t seed) { lifeSeed = seed; }
     void prepareFx(size_t id) {
         for (auto& v : voices)
             v.prepareFx(id);
@@ -944,7 +993,9 @@ public:
         (void)rackOrders();
         rate = sr;
         slew = 1 - std::exp(-1 / (rate * 0.01));
+        lifeShared.prepare(sr, lifeSeed);
         for (size_t i = 0; i < voices.size(); ++i) {
+            voices[i].connectLife(&lifeShared);
             unsigned k = unsigned(i), phase = 0;
             for (int b = 0; b < 4; ++b) {
                 phase = (phase << 1) | (k & 1);
@@ -1023,11 +1074,15 @@ public:
         reconcilePolyphony();
         size_t id = 0;
         if (activeVoices() < voiceLimit()) {
-            for (size_t i = 0; i < voices.size(); ++i)
+            // 1.18.0 : avec la vie, les cartes tournent dans un ordre irregulier.
+            const size_t first = lifeOn() ? drift::scramble(uint32_t(counter)) % 16 : 0;
+            for (size_t n = 0; n < voices.size(); ++n) {
+                const size_t i = (first + n) % voices.size();
                 if (!voices[i].active) {
                     id = i;
                     break;
                 }
+            }
         } else {
             id = stealCandidate();
             beginReplacement(id);
@@ -1128,6 +1183,7 @@ public:
                 routeStage = 0;
         }
         Stereo out;
+        double sources = 0;
         for (size_t i = 0; i < voices.size(); ++i) {
             auto& v = voices[i];
             if (!v.active && fadeRemaining[i] == 0)
@@ -1135,6 +1191,7 @@ public:
             Stereo s;
             if (v.active) {
                 s = v.nextStereo();
+                sources += v.sourceLevel;
                 double scale = expression[size_t(v.channel - 1)] * volume[size_t(v.channel - 1)];
                 s.left *= scale;
                 s.right *= scale;
@@ -1149,6 +1206,8 @@ public:
             out.left += s.left;
             out.right += s.right;
         }
+        if (lifeOn())
+            lifeShared.push(sources);
         synthBus(out);
         gain += slew * (outputTarget - gain);
         out.left *= gain * routeFade;
@@ -1186,6 +1245,9 @@ private:
             if (m.on && m.type != Module::Empty)
                 dry = false;
         outputCeiling = dry ? 1. : .98;
+    }
+    bool lifeOn() const {
+        return parameters.chassis[life_engine] > 0 && parameters.morphSource && !parameters.toneSource;
     }
     int voiceLimit() const { return std::clamp(parameters.polyphony, 1, 16); }
     size_t stealCandidate() const {
@@ -1249,6 +1311,8 @@ private:
     bool currentNoSource = false, pendingNoSource = false;
     RackConfig currentRack, pendingRack;
     std::array<Voice, 16> voices;
+    LifeShared lifeShared;
+    uint32_t lifeSeed = 1;
     std::array<bool, 16> sustain{}, keyUp{};
     std::array<double, 16> bend{}, expression{}, volume{};
     int lastNote = -1; // 1.14.0 : derniere note jouee, point de depart du glisse.

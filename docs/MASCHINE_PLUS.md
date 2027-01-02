@@ -78,9 +78,15 @@ brique garde ses réglages quand tu en essaies une autre.
 | **4 et 5** | les 16 réglages de l'oscillateur B, selon son type |
 | **6 Mélange** | Octave A, Octave B, Épaisseur, Sync, FM B>A, Anneau, Couleur du bruit, Octave du sub |
 | **7 Enveloppe** | Attaque, Déclin, Maintien, Relâche, Glisse, Transpo, Molette, Forme du sub |
-| **8 Vie et sortie** | Vie, Dérive, Vitesse, Vie enveloppe, Vie niveau, Fin B, Voix, Sortie |
+| **8 Vie et sortie** | **Vie** (un seul potard, voir plus bas), Accord fin A, Départ A, Départ B, Enveloppe vers hauteur, Accord fin B, Voix, Sortie |
 
 Au départ, l'oscillateur B, le bruit et le sub sont coupés : monte leur niveau en page 1.
+
+**Vie (1.18.0, page 8, premier potard).** Il rend le circuit des oscillateurs imparfait : défauts propres à chaque voix,
+chaleur lente, alimentation qui fléchit, mélange et ampli qui résistent, souffle très bas. À 0, le moteur est propre.
+Un nouveau son part à 35 %. Un son de la 1.17 dont la Vie était sur Oui reprend à 35 %. Les quatre potards à sa droite
+ne règlent plus l'ancienne vie : ils servent maintenant à l'accord fin, au départ des oscillateurs et à l'enveloppe de
+hauteur. Les BRIQUES placées derrière ne sont jamais déplacées par la Vie.
 
 ## MODULAR ZCR
 

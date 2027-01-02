@@ -126,6 +126,8 @@ public:
     std::atomic<int> kinetaktLiveTrack{15};
 
     // 1.14.0 : pre-ecoute de la bibliotheque (jouee a cote du synthe, jamais enregistree dans le bounce).
+    // 1.18.0 : chaque exemplaire du plug-in a sa propre chaleur (a appeler avant prepareToPlay).
+    void giveOwnLife() { engine.setLifeSeed(uint32_t(juce::Random::getSystemRandom().nextInt())); }
     juce::String previewFile(const juce::File&);
     void stopPreview();
     // 1.14.0 : racine detectee au chargement d'un WAV (0 : rien, 1 : detectee, 2 : pas de note nette).

@@ -57,6 +57,7 @@ Ne livrer une version que lorsque tous les tests passent.
 | `LightDsp.h` | Modules légers (LPG, slew, power memory, envelope follower) |
 | `LifeSchema.h` | Réglages des modules de vie DÉRIVE et BANDE, puis du KICK (tableau séparé, numéros de macro après le FX Rack) |
 | `DriftDsp.h` | Vie : mouvements lents calculés à partir du temps (DÉRIVE / vie du rack, vie de la source), appliqués par `Engine.h` à la note, aux oscillateurs et aux modules |
+| `EngineLife.h` | 1.18.0 : Vie du moteur (un seul réglage, `life_engine`) : défauts fixes de chaque voix, chaleur et alimentation communes, friction du mélange et de l'ampli, souffle. Oscillateurs seulement, jamais les briques ; à 0, moteur d'avant au bit près |
 | `TapeDsp.h` | BANDE : saturation douce, pertes d'aigus, wow et flutter, souffle, grave intact, usure |
 | `KickDsp.h` | KICK : corps de kick à chaque note (chute de hauteur, longueur, clic), la source se pose dessus |
 | `ChassisSchema.h` | Réglages du châssis (1.14.0) : oscillateur B, bruit, sous-oscillateur, wave, enveloppe, pré-écoute ; 1.15.0 : page Vie, transposition, plage du bend, molette de modulation |

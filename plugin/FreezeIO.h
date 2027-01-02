@@ -139,11 +139,14 @@ juce::String ModularProcessor::freezeSource(bool load) {
         native->prepare(48000);
         engine2->setVoiceSources(native->pointers());
     }
-    const auto& c = engine2->parameters.chassis;
+    const auto c = engine2->parameters.chassis;
     const int mode = juce::jlimit(0, 2, juce::roundToInt(c[anks::fz_mode]));
     const int note = juce::jlimit(24, 96, juce::roundToInt(c[anks::fz_note]));
     const double length = juce::jlimit(.5, 8., c[anks::fz_length]);
     const double rate = 48000, period = rate / anks::midiHz(note);
+    // 1.18.0 : une boucle ou un cycle se referme sur lui-meme, la vie du moteur n'y a pas sa place.
+    if (mode != 0)
+        engine2->parameters.chassis[anks::life_engine] = 0;
     engine2->prepare(rate);
     const int held = mode == 2 ? int(rate * .5) : int(rate * length) + int(rate * (mode == 1 ? .5 : .25));
     const int total = mode == 0 ? held + int(rate * 4) : held;

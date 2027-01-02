@@ -667,7 +667,7 @@ void checkScreenScroll() {
     auto* engine = dynamic_cast<modular_screens::ScreenCase*>(findAny(*editor, "engine_case"));
     auto* brand = findAny(*editor, "brand_case");
     check(engine && brand, "cases missing");
-    for (auto id : {"output", "release", "lr_amount", "transpose"})
+    for (auto id : {"output", "release", "life_engine", "transpose"})
         check(findControl(*brand, id) && !findControl(*engine, id), "direct knob not under the logo");
     auto& screen = engine->screen;
     // 1.16.0 : la page Melange (ecran 2) a le plus de lignes (page 1 depuis 1.16.2).
@@ -1799,6 +1799,9 @@ void checkOscillatorTypes() {
     q->setStateInformation(old.getData(), int(old.getSize()));
     check(get(*q, "osc_layout") == 0 && get(*q, "sub_shape") == 1 && get(*q, "sync_amount") == 1,
           "old project did not keep the 1.15 oscillator mix");
+    // 1.18.0 : un nouveau son part avec un peu de vie, un ancien projet garde son moteur propre.
+    check(std::abs(get(*p, "life_engine") - .35f) < .002f && get(*q, "life_engine") == 0,
+          "engine life start value");
     // 1.16.2 : un ancien projet reste en Historique, et sa wave ne s'ajoute pas aux oscillateurs.
     check(get(*q, "oa_type") == 0 && get(*q, "ob_type") == 0 && get(*q, "wave_level") <= anks::offDb,
           "old project did not keep Historique / a silent wave beside the oscillators");

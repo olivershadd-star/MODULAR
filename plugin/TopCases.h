@@ -10,7 +10,7 @@ public:
         : processor(p), output(p.state, "output", "Sortie"), release(p.state, "release",
                                                                      juce::CharPointer_UTF8("Rel\xc3\xa2"
                                                                                             "chement")),
-          life(p.state, "lr_amount", "Vie"), transpose(p.state, "transpose", "Transposition"),
+          life(p.state, "life_engine", "Vie"), transpose(p.state, "transpose", "Transposition"),
           loopLevel(p.state, "loop_level", "Niveau boucles") {
         setComponentID("brand_case");
         // 1.15.1 : les 4 boutons directs du moteur (tout le synthe) vivent sous le logo.
@@ -855,14 +855,15 @@ inline Page EngineCase::lifePage() {
     };
     Page page;
     page.tab = "Vie";
-    page.title = "Vie du rack";
-    page.lentTitle = "Vie de la source";
-    page.rows = {toggleRow(s, "life_on", "Vie (interrupteur)"),
+    // 1.18.0 : la Vie du moteur est un seul dosage. Dessous, les reglages d'avant (anciens projets).
+    page.title = "Vie du moteur";
+    page.lentTitle = "Ancienne vie : source";
+    page.rows = {parameterRow(s, "life_engine", "Vie du moteur", percentText),
+                 toggleRow(s, "life_on", "Ancienne vie (interrupteur)"),
                  parameterRow(s, "lr_character", juce::CharPointer_UTF8("Caract\xc3\xa8re"), character),
                  parameterRow(s, "lr_amount", juce::CharPointer_UTF8("Quantit\xc3\xa9"), percentText),
                  parameterRow(s, "lr_speed", "Vitesse", seconds),
                  parameterRow(s, "lr_pitch", "Hauteur", cents),
-                 parameterRow(s, "lr_modules", "Modules", percentText),
                  parameterRow(s, "lr_start", juce::CharPointer_UTF8("D\xc3\xa9part au hasard"), percentText),
                  parameterRow(s, "lr_spread",
                               juce::CharPointer_UTF8("\xc3\x89"

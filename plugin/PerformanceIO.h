@@ -197,8 +197,13 @@ void ModularProcessor::readWheel(const juce::MidiMessage& m) {
 }
 void ModularProcessor::applyWheel() {
     const int dest = int(std::lround(chassisPointers[anks::mod_wheel]->load()));
-    if (dest > 0 && dest < int(anks::wheelFields.size()))
-        anks::performance::pushChassis(engine.parameters.chassis, anks::wheelFields[size_t(dest)], modWheel);
+    if (dest <= 0 || dest >= int(anks::wheelFields.size()))
+        return;
+    auto& c = engine.parameters.chassis;
+    // 1.18.0 : « Vie » ouvre la vie du moteur ; un ancien projet garde sa vie d'avant sous la molette.
+    const int field = anks::wheelFields[size_t(dest)];
+    const bool engineLife = field == int(anks::lr_amount) && !anks::lifeSwitch(c);
+    anks::performance::pushChassis(c, engineLife ? int(anks::life_engine) : field, modWheel);
 }
 double ModularProcessor::liveModulation(const juce::String& id) const {
     const juce::SpinLock::ScopedTryLockType guard(performanceLock);

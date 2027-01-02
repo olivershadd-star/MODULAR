@@ -137,6 +137,8 @@ jobs:
           make_latest: "true"
           files: Livraison/*.zip
           body: |
+            **Nouveau 1.18.0 :** la Vie du moteur : un seul bouton rend le circuit des oscillateurs imparfait (defauts propres a chaque voix, chaleur lente, alimentation qui flechit, melange et ampli qui resistent, souffle tres bas). Aucun tour de boucle n'est la copie d'un autre. Les briques ne bougent plus avec la Vie. A zero, moteur d'avant ; nouveaux sons a 35 %, anciens projets a zero. Windows et MODULAR OSC pour la Maschine+. Pas encore sur ZCR.
+
             **Nouveau 1.17.7 :** ecoute preparee de l'arrangement : calcul hors du traitement audio, lecture globale ou depuis un bloc, boucle de travail et arret progressif. Sources et mix des pistes figes, master en direct. Preparer de nouveau apres un reglage sonore ou un changement de tempo. Aucun rechargement de rack dans le traitement audio ; projets et editions Maschine+ conserves.
 
             **Nouveau 1.17.6 :** MODULAR pour la Maschine+ en trois VST : **MODULAR OSC** (oscillateurs A et B, 16 reglages chacun), **MODULAR ZCR** (moteur complet de la RMC7 : 328 sons, 4 couches, 29 effets) et **MODULAR BRIQUE** (23 briques dans un seul effet, a empiler derriere n'importe quel son). Ils remplacent MODULAR M+ et les cinq briques de la 1.17.4. Dans `MODULAR-MaschinePlus-Linux-x64.zip`, copie le dossier `MODULAR` dans `Native Instruments/VST`. Premiere version, pas encore essayee sur une vraie Maschine+. MODULAR Windows inchange.

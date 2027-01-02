@@ -333,13 +333,16 @@ static void testChassisLifeMatchesDrift() {
                   c.skew == d.skew,
               "page Vie range differs from Derive");
     }
+    // 1.18.0 : la vie du chassis ne deplace plus les reglages des briques (Modules sans effet).
     auto slot = engineWith(true);
+    slot->parameters.rack.modules[7].life[anks::dr_modules] = 0;
     auto old = playNote(*slot, 24000);
     auto page = engineWith(false);
     auto& c = page->parameters.chassis;
     c[anks::life_on] = 1;
     for (int n = 0; n < 7; ++n)
         c[size_t(anks::lr_amount + n)] = slot->parameters.rack.modules[7].life[anks::dr_amount + n];
+    c[anks::lr_modules] = 1;
     check(distance(old, playNote(*page, 24000)) == 0, "page Vie does not sound like the old Derive");
     // Interrupteur Vie eteint : rien ne bouge, meme avec des reglages.
     auto plain = playNote(*engineWith(false), 24000);

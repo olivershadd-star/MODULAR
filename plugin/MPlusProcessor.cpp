@@ -133,8 +133,12 @@ static juce::String linkText(const juce::String& id, float v, const juce::String
         return juce::StringArray{"Sinus", "Carre", "Impulsion"}[juce::roundToInt(v)];
     if (id == "sub_octave")
         return v > .5f ? "-2" : "-1";
-    if (id == "life_on")
-        return v > .5f ? "Oui" : "Non";
+    if (id == "life_engine")
+        return v <= 0 ? juce::String("Coupee") : juce::String(juce::roundToInt(v * 100)) + " %";
+    if (id == "oa_start" || id == "ob_start")
+        return juce::StringArray{"Fixe", "Libre", "Hasard"}[juce::roundToInt(v)];
+    if (id == "pm_amount")
+        return juce::String(juce::roundToInt(v * 24)) + " dt";
     return fallback;
 }
 
@@ -185,6 +189,18 @@ void Processor::forward() {
     }
 }
 
+// 1.18.0 : un son OSC enregistre en 1.17 avec la Vie allumee passe a la vie du moteur (il n'a plus de potard
+// pour l'ancienne).
+void Processor::reviveOldSound() {
+    auto* old = inner.state.getParameter("life_on");
+    auto* now = inner.state.getParameter("life_engine");
+    if (edition.rack || old->getValue() < .5f)
+        return;
+    old->setValueNotifyingHost(0);
+    if (now->getValue() <= 0)
+        now->setValueNotifyingHost(now->getDefaultValue());
+}
+
 void Processor::prepareToPlay(double rate, int block) {
     inner.setPlayConfigDetails(0, 2, rate, block);
     inner.prepareToPlay(rate, block);
@@ -200,6 +216,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
 
 void Processor::setStateInformation(const void* data, int size) {
     inner.setStateInformation(data, size);
+    reviveOldSound();
     follow(true);
     for (int i = 0; i < edition.count; ++i)
         if (linkAt(i).slot < 0)
@@ -271,11 +288,12 @@ const Edition& oscillators() {
         {"Molette", "bend_range"},
         {"Forme sub", "sub_shape"},
         // 8 Vie et sortie
-        {"Vie", "life_on"},
-        {"Derive", "ls_drift"},
-        {"Vit. der", "ls_speed"},
-        {"Vie env", "ls_env"},
-        {"Vie niv", "ls_level"},
+        // 1.18.0 : un seul potard dose la vie ; les quatre suivants pilotaient l'ancienne vie.
+        {"Vie", "life_engine"},
+        {"Fin A", "oa_fine"},
+        {"Depart A", "oa_start"},
+        {"Depart B", "ob_start"},
+        {"Env>haut.", "pm_amount"},
         {"Fin B", "ob_fine"},
         {"Voix", "polyphony"},
         {"Sortie", "output"},
@@ -289,7 +307,9 @@ const Edition& oscillators() {
 #ifdef ANKS_MPLUS
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
 #ifdef ANKS_OSC
-    return new mplus::Processor(mplus::oscillators());
+    auto* osc = new mplus::Processor(mplus::oscillators());
+    osc->giveOwnLife();
+    return osc;
 #else
     return new mplus::Processor;
 #endif

@@ -77,6 +77,8 @@ enum ChassisField : std::size_t {
     fz_mode,
     fz_note,
     fz_length,
+    // 1.18.0 : la Vie du moteur (EngineLife.h), un seul dosage. 0 = moteur propre, comme avant.
+    life_engine,
     chassisFieldCount
 };
 struct ChassisFieldInfo {
@@ -158,6 +160,7 @@ inline constexpr std::array<ChassisFieldInfo, chassisFieldCount> chassisFields{{
     {"fz_mode", "Figer mode (note, boucle, cycle)", 0, 2, 1, 0, 1},
     {"fz_note", "Figer note", 24, 96, 1, 60, 1},
     {"fz_length", "Figer duree s", .5f, 8, .01f, 2, .5f},
+    {"life_engine", "Vie du moteur", 0, 1, .001f, 0, 1},
 }};
 // 1.16.0 : valeur d'un nouveau projet (Standalone au demarrage, plug-in neuf). Les anciens projets, qui n'ont
 // pas ces reglages, gardent la valeur ci-dessus (initial) : ils sonnent exactement comme avant.
@@ -170,6 +173,9 @@ inline float newProjectValue(std::size_t field) {
         return 1;
     if (field == sub_shape)
         return 0;
+    // 1.18.0 : un nouveau son n'est jamais mort au depart.
+    if (field == life_engine)
+        return .35f;
     return chassisFields[field].initial;
 }
 // Destinations de la molette de modulation (reglage mod_wheel) : 0 = rien, 1 a 5 = reglages du chassis,

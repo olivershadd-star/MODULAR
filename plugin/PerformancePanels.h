@@ -85,11 +85,11 @@ public:
             auto m = processor.macroInfo(index).settings;
             m.module = module.getSelectedId() - 2;
             const bool engine = m.module == anks::performance::engineTarget;
-            m.field = engine ? int(anks::lr_amount) : 1;
+            m.field = engine ? int(anks::life_engine) : 1;
             processor.setMacro(index, m);
             fill();
             if (m.module >= 0) {
-                auto* base = processor.state.getParameter(engine ? juce::String("lr_amount")
+                auto* base = processor.state.getParameter(engine ? juce::String("life_engine")
                                                                  : "m" + juce::String(m.module + 1) + "_mix");
                 auto* macro = processor.state.getParameter(ModularProcessor::macroParameterId(index));
                 macro->setValueNotifyingHost(base->getValue());

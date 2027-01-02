@@ -1,4 +1,29 @@
-# Modular 1.17.7 — Mode d'emploi
+# Modular 1.18.0 — Mode d'emploi
+
+## La Vie du moteur (1.18.0)
+
+Le bouton **Vie**, sous le logo, dose une seule chose : les imperfections du moteur. Ce n'est pas une
+modulation. En montant, tout arrive ensemble :
+
+- chaque voix a ses petits défauts d'accord, d'enveloppe et de niveau, toujours les mêmes, comme les
+  cartes d'un vieux synthé ; les notes passent d'une carte à l'autre ;
+- le moteur **chauffe** : plus il joue, plus il s'écarte, lentement, et il s'en souvient d'une note à
+  l'autre ;
+- l'alimentation **fléchit** quand le son est fort ;
+- le mélange des oscillateurs et l'ampli **résistent** : plus le son est fort, plus il plie ;
+- un **souffle** très bas naît avant le mélange et traverse tout.
+
+**À 0 %**, le moteur est propre, exactement comme avant. **Vers 35 %** (le départ d'un nouveau son), on ne
+l'entend pas : on le sent quand on laisse tourner. **À 100 %**, c'est une vieille machine fatiguée.
+
+**Ce que la Vie ne fait pas.** Elle ne déplace aucun réglage des briques. Elle agit sur les oscillateurs, et
+sur la wave quand elle joue avec eux ; pas encore sur ZCR, ni sur la wave seule.
+
+**Pour juger** : laisser tourner la même boucle plusieurs minutes à 0 %, puis à 35 %, au même volume.
+
+**Anciens projets.** La Vie du moteur y est à zéro. Si l'ancienne Vie y était allumée, la hauteur vit comme
+avant, mais les réglages des briques ne flottent plus. Ses réglages restent dans la page **Vie**, sous
+« Ancienne vie ». La molette réglée sur Vie ouvre la Vie du moteur.
 
 ## Arrangeur : montage des blocs (1.17.5, premier volet)
 

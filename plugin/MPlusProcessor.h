@@ -137,6 +137,8 @@ public:
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override {
         return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
     }
+    // Deux MODULAR OSC dans un meme projet ne vivent pas au meme rythme.
+    void giveOwnLife() { inner.giveOwnLife(); }
     void prepareToPlay(double rate, int block) override;
     void releaseResources() override { inner.releaseResources(); }
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -160,6 +162,7 @@ private:
     juce::String describe(int link, float value) const;
     int typeOf(int slot) const;
     void pull(int link);
+    void reviveOldSound();
     void follow(bool forced);
     void forward();
 };

@@ -118,6 +118,19 @@ void checkOsc() {
     second->setStateInformation(data.getData(), int(data.getSize()));
     for (int i = 0; i < 64; ++i)
         check(std::abs(second->knob(i)->getValue() - p.target(i)->getValue()) < 1e-3f, "OSC : rechargement");
+    // 1.18.0 : la Vie du moteur sur un potard ; un son 1.17 avec l'ancienne Vie allumee y passe.
+    check(p.knob(56)->getCurrentValueAsText() == "35 %" && std::abs(raw(p, "life_engine") - .35f) < .002f,
+          "OSC : Vie au depart");
+    auto set = [](mplus::Processor& x, const char* id, float v) {
+        x.engine().state.getParameter(id)->setValueNotifyingHost(v);
+    };
+    set(p, "life_on", 1);
+    set(p, "life_engine", 0);
+    juce::MemoryBlock old;
+    p.getStateInformation(old);
+    second->setStateInformation(old.getData(), int(old.getSize()));
+    check(raw(*second, "life_on") < .5f && std::abs(second->knob(56)->getValue() - .35f) < .002f,
+          "OSC : ancien son avec la Vie");
 }
 
 int runTests() {

@@ -1,4 +1,11 @@
-# ANKS LABS / MODULAR 1.17.7
+# ANKS LABS / MODULAR 1.18.0
+
+Nouveau 1.18.0 : **la Vie du moteur**. Un seul bouton, **Vie**, sous le logo. Il ne fait pas bouger les
+reglages : il rend le circuit des oscillateurs imparfait. Chaque voix a ses petits defauts, le moteur
+chauffe lentement, l'alimentation flechit quand ca joue fort, le melange et l'ampli resistent, un souffle
+tres bas traverse le tout. Tout agit sur tout, et aucun tour de boucle n'est la copie d'un autre. Les
+briques ne bougent plus avec la Vie. A zero, le moteur est exactement celui d'avant. Les nouveaux sons
+partent a 35 % ; les anciens projets gardent cette Vie a zero. Aussi dans MODULAR OSC pour la Maschine+.
 
 Nouveau 1.17.7 : **ecoute preparee de l'arrangement**. Depuis la page Arrangeur,
 Preparer calcule les variantes hors du traitement audio. Lire tout ou Depuis le bloc

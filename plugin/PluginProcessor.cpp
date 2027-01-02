@@ -1308,7 +1308,9 @@ bool ModularProcessor::loadPreset(const juce::File& file) {
 }
 #ifndef ANKS_MPLUS // l'edition Maschine+ fournit sa propre enveloppe (MPlusProcessor.cpp)
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
-    return new ModularProcessor;
+    auto* modular = new ModularProcessor;
+    modular->giveOwnLife();
+    return modular;
 }
 #endif
 
